@@ -767,7 +767,8 @@ class Settings(object):
                         ('modern-dotted', T(32986, 'Modern (dotted)')),
                         ('modern-colored', T(32989, 'Modern (colored)')),
                         ('classic', T(32987, 'Classic')),
-                        ('uno', T(35400, 'Gem')),
+                        ('uno', T(35400, 'Modern (2027)')),
+                        ('uno-compact', T(35440, 'Modern (2027) Compact')),
                         #('custom', T(32988, 'Custom')),
                     ), theme_relevant=True
                 ).description(
@@ -922,7 +923,9 @@ class Settings(object):
                 BoolSetting(
                     'hubs_round_robin', T(33043, ''), False
                 ).description(
-                    T(33044, "").format(util.addonSettings.hubsRrMax)
+                    T(33044, "").format(util.addonSettings.hubsRrMax) + (
+                        " " + T(35439, "On Modern (2027), Left on the first item wraps to the end of the row. Press Back to open the sidebar.")
+                        if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
                 ),
                 BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False
@@ -1851,9 +1854,8 @@ class SettingsPickers(object):
 
     @staticmethod
     def picker(heading, options, **kwargs):
-        # no wrap round from one end to the other
         return dialog.showOptionsDialog(heading, options, non_playback=True, trim=False, beside_sidebar=True,
-                                        cls=SettingsPickerDialog, round_robin=False, **kwargs)
+                                        cls=SettingsPickerDialog, **kwargs)
 
     def show(self):
         hidden = providers.active().hiddenSections
@@ -1861,7 +1863,8 @@ class SettingsPickers(object):
         sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
 
         def onSection(sectionID):
-            self.showSection(sectionID)
+            if self.showSection(sectionID):
+                return None  # Close the section picker before Home recompiles its XML.
             return sections, sectionIDs.index(sectionID)
 
         self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
@@ -1878,7 +1881,10 @@ class SettingsPickers(object):
             return options, next((i for i, o in enumerate(options) if o[0] is setting), 0)
 
         def onSetting(setting):
+            previous_theme = setting.get() if setting.ID == 'theme' else None
             self.editSetting(setting)
+            if setting.ID == 'theme' and setting.get() != previous_theme:
+                return None
             return refreshed(setting)
 
         def onContext(setting):
@@ -1887,7 +1893,8 @@ class SettingsPickers(object):
             self.editString(setting, clear=True)
             return refreshed(setting)
 
-        self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        choice = self.picker(label, rows(), on_choice=onSetting, on_context=onContext, menu=True)
+        return choice is not None and choice.ID == 'theme'
 
     def settingRow(self, setting):
         props = {}

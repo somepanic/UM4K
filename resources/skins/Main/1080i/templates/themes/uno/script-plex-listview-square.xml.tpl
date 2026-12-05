@@ -517,19 +517,19 @@
         <ondown>101</ondown>
         <onleft>210</onleft>
         <onright>151</onright>
-        <itemgap>{{ theme.library.buttongroup.itemgap }}</itemgap>
+        <itemgap>0</itemgap>
         <orientation>horizontal</orientation>
         <scrolltime tween="quadratic" easing="out">200</scrolltime>
         <usecontrolcoords>true</usecontrolcoords>
         <visible>!String.IsEmpty(Window.Property(initialized))</visible>
 
-        {# theme.library.buttons (70x70) and its hitrect, not the hardcoded 126x100 this used to
+        {# theme.action_row.buttons (70x70) and its hitrect, not the hardcoded 126x100 this used to
            carry, plus the label-on-focus pills on Play and Shuffle - the same treatment the grid
            view got, so the two match as you switch between them. #}
-        {% with attr = theme.library.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.library.buttons_hitrect & ol = "includes/episode_button_label.xml.tpl" %}
+        {% with attr = theme.action_row.buttons & template = "includes/themed_button.xml.tpl" & hitrect = theme.action_row.hitrect & ol = "includes/episode_button_label.xml.tpl" %}
             {% include template with name="play" & id=301 & overlay=True & visible="String.IsEmpty(Window.Property(disable_playback)) + [!String.IsEqual(Window(10000).Property(script.plex.item.type),collection) | String.IsEqual(Window.Property(media),collection)]" %}
             {% include ol with id=3010 & visible="Control.HasFocus(301)" & name="play" &
-                label="$ADDON[{{ core.addon_id }} 33020]" & label_suffix_info="" &
+                string_id=33020 & label_suffix_info="" &
                 label_width=51 & pill_width=113 & group_width=69 &
                 onleft=301 & onright=302
             %}
@@ -537,7 +537,7 @@
             {# Falls back to the scrubber when More isn't on screen - in a music section neither
                More nor View shows, leaving Shuffle as the row's last button. #}
             {% include ol with id=3020 & visible="Control.HasFocus(302)" & name="shuffle" &
-                label="$ADDON[{{ core.addon_id }} 32935]" & label_suffix_info="" &
+                string_id=32935 & label_suffix_info="" &
                 label_width=84 & pill_width=146 & group_width=102 &
                 onleft=302 & onright=303 & onright_cond="Control.IsVisible(303)" & onright_else=151
             %}

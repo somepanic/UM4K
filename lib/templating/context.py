@@ -200,9 +200,18 @@ TEMPLATE_CONTEXTS = {
                 }
             }
         },
+        "uno-compact": {
+            "INHERIT": "uno",
+            "compact_hubs": True,
+        },
         "uno": {
-            # Plex Uno's look: its own templates live in templates/themes/uno/; parameters as modern-colored
+            "compact_hubs": False,
             "INHERIT": "modern-colored",
+            # The focus pill redraws the icon one 70px cell to the left.
+            "action_row": {
+                "buttons": {"width": 70, "height": 70, "icon_path": "script.plex/uno/buttons/player/modern/"},
+                "hitrect": {"x": 5, "y": 5, "w": 60, "h": 60},
+            },
         },
         "modern-colored": {
             "INHERIT": "modern",
@@ -226,3 +235,10 @@ TEMPLATE_CONTEXTS = {
         }
     }
 }
+
+
+def theme_lineage(theme, definitions):
+    """Search a theme first, then its parents, in the same order as context overrides."""
+    while theme:
+        yield theme
+        theme = definitions.get(theme, {}).get("INHERIT")

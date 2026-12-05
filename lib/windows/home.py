@@ -41,9 +41,6 @@ REACHABILITY_CHECK_INTERVAL = 600  # 10 Minutes
 PATH_MAPPING_PROBE_INTERVAL = 60  # 1 Minute
 HUB_PAGE_SIZE = 10
 
-# HomeWindow.setHubFocus(): one hub.focus change and its slide timer at a time
-_ROWS_SLIDE_LOCK = threading.Lock()
-
 MOVE_SET = frozenset(
     (
         xbmcgui.ACTION_MOVE_LEFT,
@@ -76,6 +73,41 @@ class HubsList(list):
         self.invalid = False
         return self
 
+
+
+def loadWatchlistSection(server):
+    section = plexlibrary.WatchlistSection(None, server=server)
+    if section.has_data():
+        section.title = T(34000, 'Watchlist')
+        return section
+
+
+def reportWatchlistLimit(error):
+    util.LOG('Watchlist temporarily unavailable: {}', error)
+    if not error.from_cooldown:
+        util.showNotification(T(35050, 'Plex is temporarily limiting Watchlist requests. Try again in {} seconds.').format(error.retry_after),
+                              header=T(34000, 'Watchlist'))
+
+
+class WatchlistSectionTask(backgroundthread.Task):
+    def __init__(self, server, callback):
+        super(WatchlistSectionTask, self).__init__()
+        self.server = server
+        self.callback = callback
+        self.accountId = plexapp.ACCOUNT.ID
+        self.selectedServer = plexapp.SERVERMANAGER.selectedServer
+
+    def run(self):
+        if self.isCanceled():
+            return
+        try:
+            section = loadWatchlistSection(self.server)
+        except plexnet.exceptions.RateLimited as error:
+            self.callback(self, None, error)
+        except Exception:
+            util.ERROR('Could not load the Watchlist sidebar item')
+        else:
+            self.callback(self, section)
 
 
 class SectionHubsTask(backgroundthread.Task):
@@ -373,6 +405,13 @@ class HomeSection(VirtualSection):
     type = 'home'
     title = T(32332, 'Home')
 
+    def createListItem(self, rail=True):
+        icon = 'script.plex/home/type/home.png' if rail else ''
+        item = kodigui.ManagedListItem(T(32332, 'Home'), iconImage=icon, data_source=self)
+        item.setProperty('is.home', '1')
+        item.setProperty('item', '1')
+        return item
+
     locations = []
     isMapped = False
 
@@ -555,6 +594,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     # from the template; PM4K's own has neither.
     HERO_GROUP_ID = 9100
     RAIL_BUTTON_IDS = (OPTIONS_GROUP_ID, SERVER_BUTTON_ID, USER_BUTTON_ID, SEARCH_BUTTON_ID)
+    _focusHomeOnLoad = False
+    _watchlistTask = None
+    sidebarRevision = 0
+    _lastSelectedItem = None
     hasRail = False
     hasHero = False
     _heroWritten = None  # the hero's properties as last written (setHeroInfo())
@@ -822,7 +865,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.hubFocusIndexes = tuple(range(hub_count))
 
         self.bottomItem = 0
-        if self.serverRefresh():
+        self._focusHomeOnLoad = self.hasRail
+        if self.serverRefresh() and not self.hasRail:
             self.setFocusId(self.SECTION_LIST_ID)
 
         self.hookSignals()
@@ -864,7 +908,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastFocusID = self.SECTION_LIST_ID
             self.lastSection = home_section
             self.lastHubs = home_section.key
-            if needs_hub_switch:
+            if self.hasRail:
+                self.previewHomeFromSidebar(needs_hub_switch)
+            elif needs_hub_switch:
                 self.showHubs(home_section)
             self.setFocusId(self.SECTION_LIST_ID)
             self.sectionList.setSelectedItemByPos(0)
@@ -2296,6 +2342,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
                 self.sectionHubs[section.key] = sorted_hubs
+            if not self.hasRail:
+                self.setBoolProperty('loading.content', False)
 
                 # Decrement pending cross-section source counter
                 pending = getattr(self, '_pendingCrossSources', 0)
@@ -2356,6 +2404,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def updateProperties(self, *args, **kwargs):
         self.setBoolProperty('bifurcation_lines', util.getSetting('hubs_bifurcation_lines'))
+        if self.hasRail:
+            self.setBoolProperty('wrap.hubs', util.getSetting('hubs_round_robin', False))
 
     def focusFirstValidHub(self, startIndex=None):
         indices = self.hubFocusIndexes
@@ -2398,6 +2448,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
+        if self.hasRail:
+            plexapp.util.APP.on('change:hubs_round_robin', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
         plexapp.util.APP.on('change:spoilers_allowed_genres2', self.setDirty)
         plexapp.util.APP.on('change:path_mapping_indicators', self.setDirty)
@@ -2434,6 +2486,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.off('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
+        if self.hasRail:
+            plexapp.util.APP.off('change:hubs_round_robin', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
         plexapp.util.APP.off('change:spoilers_allowed_genres2', self.setDirty)
         plexapp.util.APP.off('change:path_mapping_indicators', self.setDirty)
@@ -2632,6 +2686,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.lastFocusID:
                     self.setFocusId(self.lastFocusID)
 
+            if action != xbmcgui.ACTION_MOUSE_MOVE:
+                self._focusHomeOnLoad = False
+
             if controlID == self.SECTION_LIST_ID:
                 if self.movingSection:
                     self.sectionMover(self.movingSection, action)
@@ -2761,8 +2818,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.lastNonOptionsFocusID = None
                         return
 
-                if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and not self._checkingForExit:
-                    if util.getSetting('disable_exit_on_back', False):
+                if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) and (self.hasRail or not self._checkingForExit):
+                    if self._checkingForExit or util.getSetting('disable_exit_on_back', False):
                         return
                     try:
                         self._checkingForExit = True
@@ -2795,9 +2852,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     finally:
                         self._checkingForExit = False
 
-                    # 0 passes the action to the BaseWindow and exits HOME
+                    if self.hasRail:
+                        return
         except:
             util.ERROR()
+            # Kodi's default Back closes Home. A failed prompt is not consent to exit.
+            if self.hasRail and action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+                return
 
         kodigui.BaseWindow.onAction(self, action)
 
@@ -2850,6 +2911,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastFocusID = controlID
 
         if 399 < controlID < 500:
+            if self.hasRail:
+                self._lastSelectedItem = (controlID, self.hubControls[controlID - 400].getSelectedPos())
             self.setHubFocus(str(self.hubFocusIndexes[controlID - 400]))
 
         if self.movingSection:
@@ -2864,47 +2927,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         elif controlID != 250 and xbmc.getCondVisibility('ControlGroup(50).HasFocus(0) + !ControlGroup(100).HasFocus(0)'):
             util.setGlobalBoolProperty('off.sections', '1')
 
-    # How long rows.moving stays set once hub.focus changes, in seconds: the rows' slide (200 ms) and the rows above the
-    # focused one hiding once it is over (script-plex-home.xml.tpl), with a margin.
-    ROWS_SLIDE_HOLD = 0.4
-    _rowsSlide = None
-
     def setHubFocus(self, value):
-        """hub.focus: the row the uno Home's rows slide to. A change sets rows.moving for ROWS_SLIDE_HOLD, before the
-        slide starts: the cover over the rows (script-plex-home.xml.tpl) draws only then, as at rest the rows above
-        the focused one are hidden."""
-        with _ROWS_SLIDE_LOCK:
-            if value == self.getProperty('hub.focus'):
-                return
-            if self._rowsSlide is not None:
-                self._rowsSlide.cancel()
-            self.setProperty('rows.moving', '1')
+        if self.getProperty('hub.focus') != value:
             self.setProperty('hub.focus', value)
-            token = object()
-            timer = threading.Timer(self.ROWS_SLIDE_HOLD, self._rowsSlid, (token,))
-            timer.daemon = True
-            timer.token = token
-            self._rowsSlide = timer
-            timer.start()
-
-    def _rowsSlid(self, token):
-        """The end of the slide setHubFocus() started, unless a later change has started its own."""
-        with _ROWS_SLIDE_LOCK:
-            if self._rowsSlide is None or self._rowsSlide.token is not token:
-                return
-            self._rowsSlide = None
-            self.setProperty('rows.moving', '')
 
     def markActiveSection(self, section):
         """The rail's mark on the section Home shows (is.active)."""
         for mli in self.sectionList:
             mli.setBoolProperty('is.active', mli.dataSource is section)
-
-    # the colour panel and its copy over the rows in the uno theme's cover (includes/default_background.xml.tpl)
-    PANEL_TEXTURE_CONTROLS = (2109, 2119)
-    # Both copies read this one property (script-plex-home.xml.tpl's panel_info): set with a setImage() each, they
-    # could start their crossfade a frame apart, drawing the cover's lower edge as a line for the length of the fade.
-    PANEL_TEXTURE_PROPERTY = 'home_panel'
 
     # the uno theme's section tabs over a library section's rows (showSectionTabs())
     TAB_LIST_ID = 320
@@ -2920,17 +2950,25 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         from . import library
         modes = library.sectionTabModes(section) if section is not None else ()
         self.setBoolProperty('hide.section_tabs', not modes)
-        items = []
-        for mode in modes:
-            mli = kodigui.ManagedListItem(T(*library.SECTION_TAB_LABELS[mode]), data_source=section)
-            mli.setProperty('item', '1')
-            mli.setProperty('content.mode', mode)
-            mli.setBoolProperty('current', mode == 'recommended')
-            items.append(mli)
-        self.tabList.reset()
-        self.tabList.addItems(items)
-        if items:
-            self.tabList.selectItem(0)
+        library.fillSectionTabs(self.tabList, section, modes, 'recommended')
+
+    def selectRecommended(self, section_key):
+        """Prepare the destination before Home is shown, including when a child grid is still closing."""
+        self.go_root = False
+        self._goRootHoldUntil = 0
+        self.cancelSectionChange()
+        for item in self.sectionList:
+            if item.dataSource and item.dataSource.key == section_key:
+                self.sectionList.selectItem(item.pos())
+                if self.lastSection is not item.dataSource or self.lastHubs != section_key:
+                    self._sectionReallyChanged(item.dataSource)
+                self.setHubFocus('')
+                self.showSectionTabs(item.dataSource)
+                if self.tabList:
+                    self.tabList.selectItem(0)
+                    self.lastFocusID = self.TAB_LIST_ID
+                    self.setFocusId(self.TAB_LIST_ID)
+                return
 
     def showLibraryEmpty(self, section, empty):
         """Show Uno's empty library message and update its tabs after checking the library's item count."""
@@ -2951,7 +2989,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.processCommand(opener.sectionClicked(section, item_type='collection'))
         elif mode == 'categories':
             from . import genres, library
-            self.processCommand(opener.handleOpen(genres.GenreBrowserWindow, section=library.realSection(section)))
+            result = opener.handleOpen(genres.GenreBrowserWindow, section=library.realSection(section))
+            if result in ('library', 'collections'):
+                result = opener.sectionClicked(section, item_type='collection' if result == 'collections' else section.TYPE)
+            self.processCommand(result)
 
     def updateBackgroundFrom(self, ds):
         """The background from the focused item - and the hero, where there is one, from the same item. With a hero
@@ -3263,7 +3304,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def fullyRefreshHome(self, *args, **kwargs):
         section = kwargs.pop("section", None)
-        self.showSections(focus_section=section or home_section)
+        with self.lock:
+            self.showSections(focus_section=section or home_section)
         self.backgroundSet = False
         # Don't call showHubs() here — showSections() just cleared sectionHubs,
         # so there's nothing to draw. Let background tasks call showHubs() via
@@ -3448,7 +3490,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setFocusId(self.SERVER_BUTTON_ID)
             self.showServers()
             return
-        if command.startswith('HOME:'):
+        if command and command.startswith('HOME:'):
             sectionID = command.split(':', 1)[-1]
             for mli in self.sectionList:
                 if mli.dataSource and mli.dataSource.key == sectionID:
@@ -3508,16 +3550,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         chosen = []
         rows = []
-        for option in [{'key': 'libraries', 'display': T(33722, 'Libraries')}, dropdown.SEPARATOR] + options:
+        divider = False
+        for option in [{'key': 'libraries', 'display': T(33034, 'Library settings')}, dropdown.SEPARATOR] + options:
             if option is dropdown.SEPARATOR:
-                # a heading row between groups: never first or last, nor two together
-                if rows and rows[-1][0] is not dialog.GROUP:
-                    rows.append(dialog.optionGroup())
+                divider = True
             elif option['key'] not in self.RAIL_MENU_DROPPED:
-                rows.append((len(chosen), option['display']))
+                props = {'more': '1'} if option['key'] == 'libraries' else {}
+                if divider:
+                    props['divider'] = '1'
+                rows.append((len(chosen), option['display'], False, props))
                 chosen.append(option)
-        while rows and rows[-1][0] is dialog.GROUP:
-            rows.pop()
+                divider = False
 
         index = dialog.showOptionsDialog(header, rows, non_playback=True, menu=True, beside_sidebar=True,
                                          cls=dialog.SidebarMenuDialog, dialog_props=self.carriedProps)
@@ -3558,8 +3601,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         from .mixins.watchlist import watchlistServer
 
         entries = []
-        if self._libraryHidden(WATCHLIST_KEY) and util.getUserSetting("use_watchlist", True) \
-                and watchlistServer() is not None and not plexapp.ACCOUNT.isOffline:
+        if (WATCHLIST_KEY in self._pickerSections or
+                (self._libraryHidden(WATCHLIST_KEY) and util.getUserSetting("use_watchlist", True)
+                 and watchlistServer() is not None and not plexapp.ACCOUNT.isOffline)):
             entries.append((WATCHLIST_KEY, T(34000, 'Watchlist')))
         entries.append((playlists_section.key, playlists_section.title))
         entries.extend((section.key, section.title) for section in (self.allSections or {}).values())
@@ -4087,14 +4131,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.movingSection = False
             self.setBoolProperty("moving", False)
             item.setBoolProperty("moving", False)
-            homemli = kodigui.ManagedListItem(T(32332, 'Home'), data_source=home_section)
-            homemli.setProperty('is.home', '1')
-            homemli.setProperty('item', '1')
             if reset:
                 if self._initialMovingSectionPos is not None:
                     self.sectionList.moveItem(item, self._initialMovingSectionPos)
                 self._initialMovingSectionPos = None
-            self.sectionList.insertItem(0, homemli)
+            self.sectionList.insertItem(0, home_section.createListItem(self.hasRail))
             if reset:
                 self.sectionList.selectItem(0)
             self.sectionChanged()
@@ -4148,10 +4189,26 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 item = self.sectionList[self.bottomItem]
 
         if item.getProperty('is.home'):
+            if self.hasRail and self.lastSection is home_section and self.getProperty('hub.focus'):
+                self.previewHomeFromSidebar(False)
             self.storeLastBG()
 
         if item.dataSource != self.lastSection or force:
             self.sectionChanged(force=force)
+
+    def wrapHubLeft(self, controlID, control):
+        if control.dataSource.more.asInt():
+            task = ExtendHubTask().setup(control.dataSource, self.extendHubCallback, reselect_pos=(None, -1))
+            self.tasks.append(task)
+            backgroundthread.BGThreader.addTask(task)
+            return
+        pos = len(control) - 1
+        if pos >= 0 and control[pos].dataSource is None:
+            pos -= 1
+        if pos >= 0:
+            control.selectItem(pos)
+            self._lastSelectedItem = (controlID, pos)
+            self.updateBackgroundFrom(control[pos].dataSource)
 
     def checkHubItem(self, controlID, action=None):
         control = self.hubControls[controlID - 400]
@@ -4163,6 +4220,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self._anyItemAction = True
 
         if action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+            if self.hasRail and util.getSetting('hubs_round_robin', False):
+                self.setFocusId(self.SECTION_LIST_ID)
+                return
             pos = control.getSelectedPos()
             if pos is not None and pos > 0:
                 control.selectItem(0)
@@ -4175,7 +4235,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if not mli or not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
             # round robining
-            if mli and util.getSetting("hubs_round_robin"):
+            if mli and util.getSetting("hubs_round_robin", False):
                 mlipos = control.getManagedItemPosition(mli)
 
                 # in order to not round-robin when the next chunk is loading, implement our own cheap round-robining
@@ -4188,26 +4248,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.updateBackgroundFrom(control[0].dataSource)
                         return
                 elif (action == xbmcgui.ACTION_MOVE_LEFT and mlipos == 0
-                      and ((controlID, mlipos) == self._lastSelectedItem)):
-                    if not control.dataSource.more.asInt():
-                        last_item_index = len(control) - 1
-                        control.selectItem(last_item_index)
-                        while control.getSelectedPos() != last_item_index:
-                            util.MONITOR.waitFor()
-
-                        if not control[last_item_index].dataSource:
-                            last_item_index -= 1
-                            control.selectItem(last_item_index)
-                            
-                        self._lastSelectedItem = (controlID, last_item_index)
-                        self.updateBackgroundFrom(control[last_item_index].dataSource)
-                    else:
-                        task = ExtendHubTask().setup(control.dataSource, self.extendHubCallback,
-                                                     canceledCallback=lambda hub: mli.setBoolProperty('is.updating',
-                                                                                                      False),
-                                                     reselect_pos=(None, -1))
-                        self.tasks.append(task)
-                        backgroundthread.BGThreader.addTask(task)
+                      and (controlID, mlipos) == self._lastSelectedItem):
+                    self.wrapHubLeft(controlID, control)
                     return
                 self._lastSelectedItem = (controlID, mlipos)
             return
@@ -4278,11 +4320,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                             self.showBusy(False)
                         self.sectionChangeThread = None
                         return
-                    # Allow hub refreshes up to two seconds to finish, without holding up input.
-                    waiting = now - started < 2 and any(self.tasks)
+                    item = self.sectionList.getSelectedItem() if self.hasRail and now >= deadline else None
+                    # The rail can show the Watchlist placeholder as soon as the sidebar settles.
+                    show_watchlist = (self.hasRail and watchlist_section is not None and item
+                                      and item.dataSource is watchlist_section)
+                    waiting = not show_watchlist and now - started < 2 and any(self.tasks)
                     ready = now >= deadline and not waiting
                     if ready:
-                        item = self.sectionList.getSelectedItem()
+                        if not self.hasRail:
+                            item = self.sectionList.getSelectedItem()
                         self.sectionChangeTimeout = None
 
                 show_busy = waiting and now - started >= 6 * util.MONITOR.wait_interval
@@ -4321,7 +4367,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             util.DEBUG_LOG('Section changed ({0}): {1}', section.key, repr(section.title))
             self.lastSection = section
-            self.showHubs(section)
+            if self.hasRail and section is home_section:
+                self.previewHomeFromSidebar(True)
+            else:
+                self.showHubs(section)
 
         # timing issue
         current = self.sectionList.getSelectedItem()
@@ -4346,12 +4395,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             sorted_hubs.libraryEmpty = hubs.libraryEmpty
 
             self.sectionHubs[section.key] = sorted_hubs
-            self.setBoolProperty('loading.content', False)
+            if not self.hasRail:
+                self.setBoolProperty('loading.content', False)
 
             on_home = self.lastSection and self.lastSection.key is None
             has_cross = self.hasCrossSectionHubs(None) if on_home else False
 
             if is_home:
+                if self.hasRail and not on_home:
+                    return  # Cache this result while another section is on screen.
                 if has_cross:
                     # Cross-section hubs need library data — defer drawing until all sources complete
                     pending_libs = getattr(self, '_pendingLibrarySections', -1)
@@ -4372,7 +4424,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 # Track library section completion. A pinned view is not a library and feeds
                 # no cross-section hub, so counting it here would let Home draw before the
                 # libraries its hubs are built from have arrived.
-                if not isinstance(section, PinnedTypeSection):
+                if not isinstance(section, PinnedTypeSection) and not (self.hasRail and section is watchlist_section):
                     pending = getattr(self, '_pendingLibrarySections', 0)
                     if pending > 0:
                         self._pendingLibrarySections = pending - 1
@@ -4454,37 +4506,69 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                                                                             reselect_pos))
         self.updateHubCallback(hub, items, reselect_pos=reselect_pos)
 
+    def sectionOrder(self, section):
+        order = self.librarySettings.get("order", ())
+        if section.key in order:
+            return order.index(section.key), 0
+        if isinstance(section, PinnedTypeSection) and section.librarySection.key in order:
+            return order.index(section.librarySection.key), 1
+        return -1, 0
+
+    def watchlistSectionLoaded(self, task, section, error=None):
+        global watchlist_section
+        with self.lock:
+            if (task is not self._watchlistTask or task.isCanceled() or self._shuttingDown or self._closing
+                    or task.selectedServer is not plexapp.SERVERMANAGER.selectedServer
+                    or task.accountId != plexapp.ACCOUNT.ID or plexapp.ACCOUNT.isOffline
+                    or not util.getUserSetting('use_watchlist', True) or self._libraryHidden(WATCHLIST_KEY)):
+                return
+            self._watchlistTask = None
+            if error is not None:
+                reportWatchlistLimit(error)
+                return
+            if section is None:
+                return
+            watchlist_section = section
+            item = kodigui.ManagedListItem(section.title, thumbnailImage='script.plex/home/type/watchlist.png',
+                                           data_source=section)
+            item.setProperty('item', '1')
+            rank = self.sectionOrder(section)
+            # Watchlist precedes libraries with the same rank, including an unsorted list.
+            pos = next((i for i, row in enumerate(self.sectionList)
+                        if i and self.sectionOrder(row.dataSource) >= rank), len(self.sectionList))
+            self.sectionList.insertItem(pos, item)
+            self.bottomItem = len(self.sectionList) - 1
+            self.sidebarRevision += 1
+            if not section.server.DEFER_HUBS and task.selectedServer.hasHubs():
+                hubs = SectionHubsTask().setup(section, self.sectionHubsCallback, self.wantedSections)
+                self.tasks.append(hubs)
+                backgroundthread.BGThreader.addTask(hubs)
+
     def showSections(self, focus_section=None):
         global watchlist_section
         self.sectionHubs = {}
-        items = []
-
-        homemli = kodigui.ManagedListItem(T(32332, 'Home'), data_source=home_section)
-        homemli.setProperty('is.home', '1')
-        homemli.setProperty('item', '1')
-        items.append(homemli)
+        items = [home_section.createListItem(self.hasRail)]
 
         sections = []
 
         from .mixins.watchlist import watchlistServer
-        # https://discover.provider.plex.tv/library/sections/watchlist/all?includeAdvanced=1&includeMeta=1
-        # (a server type without a watchlist, Jellyfin, has no watchlist server and no Watchlist section)
-        if watchlistServer() is not None and not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True) and ("/library/sections/watchlist" not in self.librarySettings
-                or ("/library/sections/watchlist" in self.librarySettings and self.librarySettings["/library/sections/watchlist"].get("show", True))):
-            # get watchlist
-            from plexnet import plexlibrary
-            try:
-                wl = plexlibrary.WatchlistSection(None, server=watchlistServer())
-            except plexnet.exceptions.RateLimited as error:
-                util.LOG('Watchlist temporarily unavailable: {}', error)
-                if not error.from_cooldown:
-                    util.showNotification(T(35050, 'Plex is temporarily limiting Watchlist requests. Try again in {} seconds.').format(error.retry_after),
-                                          header=T(34000, 'Watchlist'))
+        if self._watchlistTask is not None:
+            self._watchlistTask.cancel()
+            self._watchlistTask = None
+        watchlist_section = None
+        server = watchlistServer()
+        discover = None
+        if (server is not None and not plexapp.ACCOUNT.isOffline and util.getUserSetting("use_watchlist", True)
+                and not self._libraryHidden(WATCHLIST_KEY)):
+            if self.hasRail and getattr(focus_section, 'key', None) != WATCHLIST_KEY:
+                discover = WatchlistSectionTask(server, self.watchlistSectionLoaded)
             else:
-                watchlist_section = wl
-                if wl.has_data():
-                    wl.title = T(34000, 'Watchlist')
-                    sections.append(wl)
+                try:
+                    watchlist_section = loadWatchlistSection(server)
+                except plexnet.exceptions.RateLimited as error:
+                    reportWatchlistLimit(error)
+                if watchlist_section is not None:
+                    sections.append(watchlist_section)
 
         if "playlists" not in self.librarySettings \
                 or ("playlists" in self.librarySettings and self.librarySettings["playlists"].get("show", True)):
@@ -4519,18 +4603,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         # sort libraries
         if "order" in self.librarySettings:
-            order = self.librarySettings["order"]
-
-            def orderPos(s):
-                if s.key in order:
-                    return order.index(s.key), 0
-                if isinstance(s, PinnedTypeSection) and s.librarySection.key in order:
-                    # pinned after the order was stored: follow its library instead of
-                    # ending up in front of everything
-                    return order.index(s.librarySection.key), 1
-                return -1, 0
-
-            sections = sorted(sections, key=orderPos)
+            sections = sorted(sections, key=self.sectionOrder)
 
         # speedup if we don't have any hidden libraries
         if not self.anyLibraryHidden:
@@ -4551,7 +4624,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                           for s in [home_section] + fetch_sections if not s.server.DEFER_HUBS]
             # Track pending library sections for cross-section hub rendering. Pinned views
             # are not hub sources for anything, so they're counted nowhere and fetched apart.
-            self._pendingLibrarySections = len([s for s in fetch_sections if not s.server.DEFER_HUBS])
+            self._pendingLibrarySections = sum(1 for s in fetch_sections if not s.server.DEFER_HUBS
+                                               and not (self.hasRail and s is watchlist_section))
             self.tasks += [PinnedTypeHubsTask().setup(s, self.sectionHubsCallback)
                            for s in sections if isinstance(s, PinnedTypeSection)
                            and not s.server.DEFER_HUBS]
@@ -4581,9 +4655,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         self.bottomItem = len(items) - 1
 
-        for x in range(len(items), 8):
-            mli = kodigui.ManagedListItem()
-            items.append(mli)
+        # Only the horizontal section menu uses padding. Each row on the sidebar can receive focus.
+        if not self.hasRail:
+            for _ in range(len(items), 8):
+                items.append(kodigui.ManagedListItem())
 
         self.lastSection = focus_section or home_section
         self.sectionList.reset()
@@ -4592,6 +4667,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if pmm.mapping:
             self.startPathMappingProbe(sections)
 
+        if discover is not None:
+            self._watchlistTask = discover
+            backgroundthread.BGThreader.addTask(discover)
+        if self.hasRail:
+            self.sidebarRevision += 1
+
+        if self._focusHomeOnLoad and plexapp.SERVERMANAGER.selectedServer.hasHubs():
+            return
         if not focus_section:
             if items:
                 self.setFocusId(self.SECTION_LIST_ID)
@@ -4664,6 +4747,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # that previously bypassed it — mutually exclusive, so two _showHubs()
         # passes can never mutate the same hub controls concurrently.
         with self.lock:
+            if self.hasRail:
+                self.setBoolProperty('loading.content', False)
             self.setBoolProperty('no.content', False)
             self.setBoolProperty('library.empty', False)
             if not update:
@@ -4676,6 +4761,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
             finally:
                 self.setProperty('drawing', '')
+            if self._focusHomeOnLoad and section is home_section:
+                self._focusHomeOnLoad = False
+                self.focusFirstValidHub()
 
     def getCurrentHubsPositions(self, section):
         is_home = not section or section.key is None
@@ -4715,9 +4803,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if hubs is None and section.server.DEFER_HUBS:
             util.DEBUG_LOG('Showing deferred hubs - Section: {0} - Update: {1}', section.key, update)
+            self.setBoolProperty('loading.content', True)
+            if self.hasRail:
+                for task in self.tasks:
+                    if isinstance(task, SectionHubsTask) and task.section == section and task.isValid():
+                        backgroundthread.BGThreader.moveToFront(task)
+                        return
             force = True
             hubs = HubsList()
-            self.setBoolProperty('loading.content', True)
 
         if not force:
             if hubs is not None:
@@ -4740,6 +4833,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 return
 
         if section_stale or force:
+            if self.hasRail and section.server.DEFER_HUBS and (not update or not hubs):
+                self.setBoolProperty('loading.content', True)
             util.DEBUG_LOG('Section is stale: {0} REFRESHING - update: {1}, failed before: {2}'.format(
                 "Home" if section.key is None else section.key, update, "Unknown" if not hubs else hubs.invalid))
             hubs.lastUpdated = time.time()
@@ -5290,12 +5385,32 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 mli.setProperty('unwatched.count', str(obj.unViewedLeafCount))
                 mli.setBoolProperty('unwatched.count.large', obj.unViewedLeafCount > 999)
 
+    def previewHomeFromSidebar(self, switch_section):
+        with self.lock:
+            self.setHubFocus('')
+            self.backgroundSet = False
+            if switch_section:
+                self.setBoolProperty('no_hero_art', True)
+                self.lastSection = home_section
+                self.showHubs(home_section)
+            for control in self.hubControls:
+                if control and control[0].dataSource is not None:
+                    control.selectItem(0)
+                    self._lastSelectedItem = None
+                    self.backgroundSet = self.updateBackgroundFrom(control[0].dataSource)
+                    return
+            self.setBoolProperty('no_hero_art', True)
+
     def sectionClicked(self):
         item = self.sectionList.getSelectedItem()
         if not item:
             return
 
         section = item.dataSource
+        if self.hasRail and section is home_section:
+            self.cancelSectionChange()
+            self.previewHomeFromSidebar(self.lastSection is not section or self.lastHubs != section.key)
+            return
         self.lastSection = section
 
         if section.type in ('show', 'movie', 'artist', 'photo', 'mixed'):
@@ -5535,6 +5650,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if option == 'settings':
             from . import settings
             settings.openWindow()
+            # The Modern settings dialogs leave Home active, so Kodi needn't call onReInit.
+            if self.hasRail and self._applyTheme and not self._closing:
+                self.closeWRecompileTpls()
         elif option == 'update':
             self.setBoolProperty('show.options', False)
             self.showBusy()
@@ -5613,6 +5731,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.processCommand(opener.handleOpen(musicplayer.MusicPlayerWindow))
 
     def finished(self):
+        if self._watchlistTask is not None:
+            self._watchlistTask.cancel()
         if self.tasks:
             for task in self.tasks:
                 task.cancel()

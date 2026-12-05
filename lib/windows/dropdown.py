@@ -581,8 +581,7 @@ class CardListDialog(DropdownHeaderDialog):
         # before it's shown, so the other list never shows
         self.setProperty('tall', tall and '1' or '')
         # Over an open picker (a sidebar menu's Manage recommended rows) its dim is already behind this: none of its own
-        from .dialog import pickerOpen
-        if pickerOpen():
+        if xbmc.getCondVisibility('Window.IsVisible(script-plex-settings_picker.xml)'):
             self.setProperty('nested', '1')
 
     @property
@@ -622,6 +621,13 @@ class CardListDialog(DropdownHeaderDialog):
         if mli and mli.dataSource is not None:
             mli.dataSource['column'] = self.column
         DropdownHeaderDialog.setChoice(self)
+
+
+def actionRowMenuPosition(left, top):
+    """Place More just beyond its expanded focus pill in the horizontal action row."""
+    slot = int(xbmc.getInfoLabel('Container(300).Position') or 0)
+    # Each visible button occupies 70px. The More label reserves another 79px.
+    return left + (slot + 1) * 70 + 79, util.vscalei(top)
 
 
 def showDropdown(
