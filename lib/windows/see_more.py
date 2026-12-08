@@ -216,16 +216,19 @@ class SquareGridWindow(HubGridWindow):
 
 
 class Ar16x9GridWindow(HubGridWindow):
-    """The 16:9 row's card, three to a row: a film shows its art, as in the row; episodes and clips their own thumb,
-    16:9 already."""
+    """The 16:9 row's card, three to a row: a film, show, season or episode as its row draws it
+    (SpoilersMixin.wideArt(), as HomeWindow._showHub() with_art), not its poster cropped to 16:9 (an episode's default
+    thumb is its season's or show's poster); clips their own thumb, 16:9 already."""
     xmlFile = 'script-plex-see_more_ar16x9.xml'
     THUMB_DIM = util.scaleResolution(512, 288)
-    FALLBACKS = dict(HubGridWindow.FALLBACKS, movie='movie16x9', clip='movie16x9')
+    ART_TYPES = ('movie', 'show', 'season', 'episode')
+    FALLBACKS = dict(HubGridWindow.FALLBACKS, **{kind: 'movie16x9' for kind in ART_TYPES + ('clip',)})
 
     def thumbFor(self, obj):
-        if obj.TYPE == 'movie':
+        if obj.TYPE in self.ART_TYPES:
             # an empty path never falls back (util.standInThumb())
-            return (obj.defaultArt or obj.defaultThumb).asTranscodedImageURL(*self.THUMB_DIM)
+            image, opts = self.wideArt(obj, self.hub.hubIdentifier)
+            return image.asTranscodedImageURL(*self.THUMB_DIM, **opts)
         return HubGridWindow.thumbFor(self, obj)
 
 

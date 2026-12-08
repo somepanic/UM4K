@@ -5486,8 +5486,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         items = []
 
-        check_spoilers = False
-
         # fetch previously seen item states
         # date, view count, last viewed at
         hub_item_state_key = "_".join([plexapp.util.INTERFACE.getRCBaseKey(), identifier])
@@ -5507,8 +5505,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             wide = with_art
             no_spoilers = False
-            if obj.type == 'episode' and hub.hubIdentifier in ("continueWatching", "home.continue", "home.ondeck", "watchlist.continueWatching") and self.spoilerSetting != "off":
-                check_spoilers = True
+            if obj.type == 'episode' and hub.hubIdentifier in self.RESUME_ROWS and self.spoilerSetting != "off":
                 obj._noSpoilers = no_spoilers = self.hideSpoilers(obj, use_cache=False)
 
             if obj.type == 'episode' and util.addonSettings.continueUseThumb and wide:
@@ -5545,15 +5542,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if with_progress:
                     mli.setProperty('progress', util.getProgressImage(mli.dataSource))
                 if with_art:
-                    extra_opts = {}
-                    thumb = mli.dataSource.art
-                    # use episode thumbnail for in progress episodes
-                    if mli.dataSource.type == 'episode' and util.addonSettings.continueUseThumb and check_spoilers:
-                        # blur them if we don't want any spoilers and the episode hasn't been fully watched
-                        if self.noResumeImages and mli.dataSource._noSpoilers:
-                            extra_opts = {"blur": util.addonSettings.episodeNoSpoilerBlur}
-                        thumb = mli.dataSource.thumb
-
+                    # as the row's See more grid draws it (SpoilersMixin.wideArt()): an in-progress episode's own
+                    # thumbnail with "use episode thumbnail" on, a hidden episode's show art, else art, else the poster
+                    thumb, extra_opts = self.wideArt(mli.dataSource, hub.hubIdentifier)
                     mli.setThumbnailImage(thumb.asTranscodedImageURL(*self.THUMB_AR16X9_DIM, **extra_opts))
                     mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
                 if ar16x9:

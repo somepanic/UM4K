@@ -185,6 +185,31 @@ class SpoilersMixin(object):
         return ((nspoil == 'funwatched' and not fullyWatched) or
                 (nspoil == 'unwatched' and not watched))
 
+    # rows whose episodes are their own thumbnail with "use episode thumbnail" on (wideArt())
+    RESUME_ROWS = ("continueWatching", "home.continue", "home.ondeck", "watchlist.continueWatching")
+
+    def wideArt(self, obj, row_identifier=None):
+        """
+        The image a wide (16:9) tile shows, and its image options: Home's wide rows (HomeWindow._showHub(), with_art)
+        and their See more grid (see_more.Ar16x9GridWindow) both draw with it, so a tile looks the same in each.
+        - an episode in a Continue Watching row with "use episode thumbnail" on: its own thumbnail, blurred while its
+          spoilers are hidden and resume images are to be blurred
+        - an episode whose spoilers are hidden while images are to be blurred (spoilerCovered(): no request on this
+          thread): its show's art, as its own can be a still from it (Jellyfin's and Silo's backdrops), else the poster
+          it inherits
+        - anything else: its art, else its poster
+        """
+        if getattr(obj, 'TYPE', None) == 'episode':
+            if util.addonSettings.continueUseThumb and row_identifier in self.RESUME_ROWS:
+                hidden = obj.__dict__.get('_noSpoilers')
+                if hidden is None:
+                    hidden = obj._noSpoilers = self.hideSpoilers(obj, use_cache=False)
+                blur = self.noResumeImages and hidden
+                return obj.thumb, blur and {"blur": util.addonSettings.episodeNoSpoilerBlur} or {}
+            if self.noImages and self.spoilerCovered(obj):
+                return getattr(obj, 'grandparentArt', None) or obj.defaultThumb, {}
+        return obj.defaultArt or obj.defaultThumb, {}
+
     def getThumbnailOpts(self, ep, fully_watched=None, watched=None, hide_spoilers=None):
         if not self.noImages or self.getNoSpoilers(item=ep) == "off":
             return {}
