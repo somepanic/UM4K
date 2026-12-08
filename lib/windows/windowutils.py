@@ -48,8 +48,14 @@ class GoHomeMixin():
 
         HOME.show()
 
-    def goRecommended(self, section_key):
-        HOME.selectRecommended(section_key)
+    def goRecommended(self, section_key, focus_sidebar=False):
+        if focus_sidebar:
+            # Kodi restores Home's old native sidebar cursor as it reactivates.
+            HOME.go_root = False
+            HOME._goRootHoldUntil = 0
+            HOME._sidebarReturnSection = section_key
+        else:
+            HOME.selectRecommended(section_key)
         self.closeWithCommand('HOME')
         HOME.show()
 
@@ -185,7 +191,7 @@ class SidebarMixin(object):
                 elif mli.getProperty('is.home'):
                     self.goHomeRoot()
                 else:
-                    self.goHome(mli.dataSource.key)
+                    self.goRecommended(mli.dataSource.key, focus_sidebar=True)
             return True
         if controlID == SIDEBAR_USER_BUTTON_ID:
             self.goHome('@user')
@@ -219,6 +225,10 @@ class SidebarMixin(object):
             return False
         self.goHomeRoot()
         return True
+
+    def sidebarHasFocus(self, controlID):
+        return self.sidebarList is not None and controlID in (
+            SIDEBAR_GROUP_ID, SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID)
 
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""

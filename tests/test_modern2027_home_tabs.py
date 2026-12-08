@@ -39,6 +39,7 @@ def section(kind='movie', key='7'):
 
 def window():
     win = home.HomeWindow.__new__(home.HomeWindow)
+    win.lastFocusID = None
     win.props = {}
     win.setProperty = lambda key, value: win.props.__setitem__(key, value)
     win.tabList = Tabs()
@@ -101,6 +102,35 @@ class HomeTabsTest(KodiTestCase):
         self.assertEqual(win.lastFocusID, 320)
         self.assertEqual(win.tabList.selected.getProperty('content.mode'), 'recommended')
         grid.assert_not_called()
+
+    def test_related_sidebar_selects_the_destination_when_home_reactivates(self):
+        win = window()
+        old_section = section(kind='show', key='8')
+        films = section()
+        win.lastSection, win.lastHubs = old_section, old_section.key
+        win.sectionList = mock.MagicMock()
+        win.sectionList.__iter__.return_value = [SimpleNamespace(dataSource=films, pos=lambda: 1)]
+        win.cancelSectionChange = win.setHubFocus = mock.Mock()
+        win.setFocusId = mock.Mock()
+        win._sectionReallyChanged = mock.Mock()
+        win.show = mock.Mock()
+        child = windowutils.GoHomeMixin()
+        child.closeWithCommand = mock.Mock()
+        events = mock.Mock()
+        for obj, name in ((win._sectionReallyChanged, 'select'), (win.setFocusId, 'focus'),
+                          (child.closeWithCommand, 'close'), (win.show, 'show')):
+            events.attach_mock(obj, name)
+        with mock.patch.object(windowutils, 'HOME', win):
+            child.goRecommended(films.key, focus_sidebar=True)
+        self.assertEqual(events.mock_calls, [mock.call.close('HOME'), mock.call.show()])
+        self.assertEqual(win._sidebarReturnSection, films.key)
+        win._shuttingDown = win._closing = win._ignoreReInit = win._applyTheme = win._reloadOnReinit = False
+        win._odHubsDirty = False
+        with mock.patch.object(home.player.PLAYER, 'bgmPlaying', False):
+            win.onReInit()
+        self.assertIsNone(win._sidebarReturnSection)
+        self.assertEqual(events.mock_calls[-2:], [mock.call.select(films), mock.call.focus(win.SECTION_LIST_ID)])
+        self.assertEqual(win.lastFocusID, win.SECTION_LIST_ID)
 
     def test_none_on_homes_root(self):
         # Home's own section and Playlists, as Home has them: not libraries, so no TYPE
