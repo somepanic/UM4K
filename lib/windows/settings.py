@@ -829,6 +829,19 @@ class Settings(object):
                 ).description(
                     T(34088, 'Number of hub rows displayed on the home screen. More rows require more memory.')
                 ),
+                OptionsSetting(
+                    'row_style',
+                    T(35442, 'Jellyfin and Silo row style'),
+                    'server',
+                    (('server', T(35444, "Server's own")), ('plex', T(35443, 'Plex'))),
+                ).description(
+                    T(
+                        35445,
+                        "How rows from a Jellyfin or Silo server look. Server's own: the shapes the server's own app "
+                        "uses, such as wide tiles for Continue Watching and Next Up. Plex: posters, as Plex's rows "
+                        "are. Rows from a Plex server don't change.",
+                    )
+                ),
                 BoolSetting(
                     'clear_logos', T(35046, 'Show title logos on detail screens'), True
                 ).description(

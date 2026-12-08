@@ -226,3 +226,38 @@ class RedrawTest(RowsTestCase):
         self.win.updateHubCallback(self.recent, reselect_pos=(None, -1))
 
         self.assertEqual((self.selected(0), self.win._lastSelectedItem), (3, (400, 3)))
+
+
+class RowStyleTest(RowsTestCase):
+    """Jellyfin's and Silo's rows by the Row style setting (lib/row_style.py): each server's own shapes unless Plex's
+    look is chosen; a new style redraws the rows Home holds, in place, fetching nothing."""
+
+    def latest(self):
+        # a mixed Jellyfin library's Latest row: wide in Jellyfin's own app (jellynet tags it cardShape)
+        row = Hub('jellyfin.home.9.latest', 'Latest Everything', [film(1), film(2), film(3)])
+        row.cardShape, row.type = 'ar16x9', 'movie'
+        return row
+
+    def test_the_servers_own_shapes_by_default(self):
+        self.win.sectionHubs[None] = rows(self.latest())
+
+        self.win.showHubs(HOME)
+
+        self.assertEqual(self.win.props['hub.display.400'], 'ar16x9')
+
+    def test_a_new_style_redraws_the_rows_home_holds_without_fetching(self):
+        held = self.win.sectionHubs[None] = rows(self.latest())
+        self.win.lastSection = HOME
+        self.win.showHubs(HOME)
+        self.win.hubControls[0].selectItem(2)
+        # even rows due a refresh: a shape needs no new data, and a slow or offline server mustn't hold the change up
+        held.lastUpdated = time.time() - home.HUBS_REFRESH_INTERVAL - 1
+
+        util.setSetting('row_style', 'plex')
+        self.win.onRowStyleChanged()
+
+        self.assertEqual(
+            (self.win.props['hub.display.400'], self.labels(0), self.selected(0), self.fetches()),
+            ('poster', ['Film 1', 'Film 2', 'Film 3'], 2, []),
+        )
+        self.assertIs(self.win.sectionHubs[None], held)

@@ -18,6 +18,7 @@ from lib import backgroundthread
 from lib import panel_texture
 from lib import player
 from lib import providers
+from lib import row_style
 from lib import util
 from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
@@ -660,6 +661,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         With dynamic hub templating, all hubs support all display types via
         conditional visibility based on the hub.display.4XX window property.
         """
+        # Jellyfin's and Silo's rows go by the Row style setting
+        shape = row_style.shapeFor(hub) if hub else None
+        if shape:
+            return shape
+
         # Mixed content hubs (like Continue Watching) always use poster
         if identifier in self.HUBS_MIXED_CONTENT:
             return 'poster'
@@ -737,6 +743,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # Watchlist/discovery hubs don't show progress
         if identifier in self.HUBS_NO_PROGRESS:
             flags['with_progress'] = False
+
+        # Jellyfin's and Silo's rows go by the Row style setting; wide ones use art, as wide Plex rows do
+        shape = row_style.shapeFor(hub) if hub else None
+        if shape:
+            flags['ar16x9'] = flags['with_art'] = shape == 'ar16x9'
+            return flags
 
         # Mixed content hubs (continue watching, on deck, in progress) always use poster
         # Don't auto-detect from content as they contain both movies and episodes
@@ -2525,6 +2537,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:hub_season_thumbnails', self.setDirty)
         plexapp.util.APP.on('change:use_watchlist', self.setDirty)
         plexapp.util.APP.on('change:hubs_linear', self.onLinearHubsChanged)
+        plexapp.util.APP.on('change:{}'.format(row_style.SETTING), self.onRowStyleChanged)
         plexapp.util.APP.on('change:hubs_use_new_continue_watching', self.onContinueWatchingModeChanged)
         plexapp.util.APP.on('change:force_pd_mapping', self.setHostsDirty)
         plexapp.util.APP.on('change:debug', self.setDebugFlag)
@@ -2563,6 +2576,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:hub_season_thumbnails', self.setDirty)
         plexapp.util.APP.off('change:use_watchlist', self.setDirty)
         plexapp.util.APP.off('change:hubs_linear', self.onLinearHubsChanged)
+        plexapp.util.APP.off('change:{}'.format(row_style.SETTING), self.onRowStyleChanged)
         plexapp.util.APP.off('change:hubs_use_new_continue_watching', self.onContinueWatchingModeChanged)
         plexapp.util.APP.off('change:force_pd_mapping', self.setHostsDirty)
         plexapp.util.APP.off('change:debug', self.setDebugFlag)
@@ -3388,6 +3402,19 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def setThemeDirty(self, *args, **kwargs):
         self._applyTheme = util.getSetting("theme")
+
+    def onRowStyleChanged(self, *args, **kwargs):
+        """The Row style setting changed (lib/row_style.py): draw the rows Home holds again, in their new shapes. A shape
+        needs no new data, so nothing is fetched (a slow or offline server can't hold the change up), and each row keeps
+        its selected item. Other sections take the new shapes when next shown; Plex's rows have none to change."""
+        section = self.lastSection
+        held = self.sectionHubs.get(section.key) if section is not None else None
+        if not held or not any(getattr(hub, 'cardShape', None) for hub in held):
+            return
+        try:
+            self.showHubs(section, reselect_pos_dict=self.getCurrentHubsPositions(section), redraw=True)
+        except Exception as e:
+            util.ERROR("Error in onRowStyleChanged: {}".format(e))
 
     def onLinearHubsChanged(self, *args, **kwargs):
         """Handle change in Linear Hubs setting - clear all hub caches and re-fetch."""
@@ -4939,7 +4966,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # hub's source is Home
             hub._displayTitle = u'{} — {}'.format(hub.title, T(32332, 'Home'))
 
-    def showHubs(self, section=None, update=False, force=False, reselect_pos_dict=None):
+    def showHubs(self, section=None, update=False, force=False, reselect_pos_dict=None, redraw=False):
         # Single choke point for all hub drawing. The lock (RLock) makes every
         # entry point — background callbacks AND the wake/tick/reinit/click paths
         # that previously bypassed it — mutually exclusive, so two _showHubs()
@@ -4956,7 +4983,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.hasRail:
                     self.markActiveSection(section or home_section)
                     self.showSectionTabs(section or home_section)
-                self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict)
+                self._showHubs(section=section, update=update, force=force, reselect_pos_dict=reselect_pos_dict,
+                               redraw=redraw)
             finally:
                 self.setProperty('drawing', '')
             if self._focusHomeOnLoad and section is home_section:
@@ -5020,7 +5048,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return rp
 
     @busy.busy_property()
-    def _showHubs(self, section=None, update=False, force=False, reselect_pos_dict=None):
+    def _showHubs(self, section=None, update=False, force=False, reselect_pos_dict=None, redraw=False):
+        """redraw: draw the rows held as they are, fetching nothing even when they're due a refresh (a new row style:
+        onRowStyleChanged()); they stay due, so the regular refresh still fetches them."""
         if not update:
             self.clearHubs()
 
@@ -5064,7 +5094,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.setBoolProperty('no.content', True)
                 return
 
-        if section_stale or force:
+        if (section_stale or force) and not redraw:
             if self.hasRail and section.server.DEFER_HUBS and (not update or not hubs):
                 self.setBoolProperty('loading.content', True)
             util.DEBUG_LOG('Section is stale: {0} REFRESHING - update: {1}, failed before: {2}'.format(

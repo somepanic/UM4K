@@ -78,6 +78,27 @@ class HomeRowsTest(KodiTestCase):
         self.assertEqual(session.asked('GET /api/v2/home/sections/3/items'), [{'item_limit': 10}])
         self.assertEqual(session.asked('GET /api/v2/favorites'), [{'limit': 10}])
 
+    def test_rows_name_the_shape_silos_own_app_gives_them(self):
+        # Silo's web app draws Continue Watching and Next Up wide and every other row as posters (Home's "Server's own"
+        # row style, lib/row_style.py)
+        layout = dict(
+            LAYOUT, sections=LAYOUT['sections'] + [{'id': '4', 'section_type': 'next_up', 'title': 'Next Up'}]
+        )
+        server, _ = make_server(
+            routes(**{'GET /api/v2/home/layout': layout, 'GET /api/v2/home/sections/4/items': {'items': [movie(6)]}})
+        )
+
+        self.assertEqual(
+            [(hub.title, hub.cardShape) for hub in server.hubs(count=10)],
+            [
+                ('Continue Watching', 'ar16x9'),
+                ('Recently Added', 'poster'),
+                ('Drama', 'poster'),
+                ('Next Up', 'ar16x9'),
+                ('Favorites', 'poster'),
+            ],
+        )
+
     def test_limits_never_past_what_silo_offers(self):
         server, session = make_server(routes())
 

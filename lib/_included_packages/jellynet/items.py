@@ -317,6 +317,19 @@ def itemElements(items, section_id=None, member_type=None, section_title=None, s
     return elements
 
 
+# A row's own tile shape, as Jellyfin's web app draws it: what Home's "Server's own" row style shows (lib/row_style.py)
+CARD_SHAPE = 'cardShape'
+POSTER = 'poster'
+WIDE = 'ar16x9'
+
+
+def withCardShape(hub, shape):
+    """The <Hub> element (None stays None) with its own tile shape set."""
+    if hub is not None:
+        hub.set(CARD_SHAPE, shape)
+    return hub
+
+
 def hubElement(hub_id, title, elements, key, total=None, more=False):
     """Build a Plex <Hub> element from already-mapped child elements."""
     kinds = {e.get('type') for e in elements if e.get('type')}

@@ -334,6 +334,24 @@ class RecommendedRowsTest(KodiTestCase):
 
         self.assertEqual([h.get('title') for h in root], ['Continue Watching', 'Next Up', 'Recently Added'])
 
+    def test_rows_name_the_shape_jellyfins_own_app_gives_them(self):
+        # jellyfin-web's Suggestions tabs: resume and next up backdrop, latest films portrait, a show library's latest
+        # episodes backdrop (Home's "Server's own" row style, lib/row_style.py)
+        server, _ = self.rows_server()
+
+        shapes = {
+            library: [(h.get('title'), h.get('cardShape')) for h in server.query(f'/hubs/sections/{library}')]
+            for library in (FILMS, TV)
+        }
+
+        self.assertEqual(
+            shapes,
+            {
+                FILMS: [('Continue Watching', 'ar16x9'), ('Recently Added', 'poster')],
+                TV: [('Continue Watching', 'ar16x9'), ('Next Up', 'ar16x9'), ('Recently Added', 'ar16x9')],
+            },
+        )
+
     def test_more_marks_a_row_with_more_than_it_shows(self):
         server, _ = self.rows_server(resume=page([movie(jid(1))], total=9))
 
