@@ -206,6 +206,9 @@ TEMPLATE_CONTEXTS = {
         },
         "modern-2027": {
             "compact_hubs": False,
+            # The colour every screen on the default background clears to (default.xml.tpl): these themes draw no
+            # opaque base layer, so the clear has to cover what the colour panel doesn't.
+            "clear_colour": "0xff111111",
             # Seconds without input after which the hero's long titles stop scrolling (script-plex-home.xml.tpl).
             "hero_scroll_rest": 20,
             "INHERIT": "modern-colored",
