@@ -8,7 +8,7 @@ from kodienv import ENV
 
 from .base import KodiTestCase, ensure_plex_interface
 from .silonet_fakes import problem
-from .silonet_items import make_server, movie, page
+from .silonet_items import card, make_server, movie, page
 
 CAPABILITIES = {'include_items_max': 3, 'row_item_limit_max': 50, 'section_item_limit_max': 100}
 LAYOUT = {
@@ -64,6 +64,23 @@ class HomeRowsTest(KodiTestCase):
             ],
         )
         self.assertEqual([h.get('key') for h in hubs][1:], ['/hubs/silo/2', '/hubs/silo/3', '/hubs/silo/favorites'])
+
+    def test_row_items_carry_their_clear_logo(self):
+        # Silo's artwork links are signed: the logo keeps its exp and sig, or Silo answers 404
+        logo = '/api/v2/artwork/tmdb/movies/1/logo/original.x.webp?exp=2000000000&sig=bWFkZS11cC1zaWc'
+        show_logo = '/api/v2/artwork/tmdb/tv/7/logo/original.y.webp?exp=2000000000&sig=bWFkZS11cC1zaWc'
+        new_episode = card('episode-7-1-2', 'episode', 'Episode 2', series_id='series-7', logo_url=show_logo)
+        layout = dict(
+            LAYOUT,
+            included_sections=[
+                {'id': '1', 'items': [movie(1, logo_url=logo), new_episode, movie(3)], 'has_more': False}
+            ],
+        )
+        server, _ = make_server(routes(**{'GET /api/v2/home/layout': layout}))
+
+        hub = server.hubs(count=10)[0]
+
+        self.assertEqual([item.clearLogo for item in hub.items], [logo, show_logo, None])
 
     def test_only_rows_silo_cut_short_are_asked_again(self):
         server, session = make_server(routes())

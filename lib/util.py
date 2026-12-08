@@ -1069,9 +1069,16 @@ def clearLogoFrom(item, width, height, cache_only=False, *, allow_tall=False):
     if not logo:
         return ''
 
+    # a signed link that has run out (Silo's: SiloServer.imageExpired()) loads nothing, and the skins hide the
+    # title while there's a logo: the title instead
+    server = getattr(item, 'server', None)
+    if getattr(server, 'imageExpired', None) and server.imageExpired(logo):
+        return ''
+
     # too square to read as a wordmark: fall back to the written title. Unmeasurable logos are shown, so a
-    # server that won't answer the probe costs nothing more than the odd squarish logo slipping through.
-    if not allow_tall:
+    # server that won't answer the probe costs nothing more than the odd squarish logo slipping through. A server
+    # that hands its images back full size (Silo: resizesImages) has no small copy to probe: shown unmeasured.
+    if not allow_tall and getattr(server, 'resizesImages', True):
         ratio = clearLogoAspect(item, logo, cache_only=cache_only)
         if cache_only and ratio is None:
             return None
