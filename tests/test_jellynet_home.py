@@ -138,6 +138,18 @@ class HomeRowsTest(KodiTestCase):
 
         self.assertNotIn('Next Up', self.titles(server))
 
+    def test_row_items_carry_their_clear_logo(self):
+        show = series(jid(6), 'Logo show', ImageTags={'Primary': 'show-poster', 'Logo': 'show-logo'})
+        new_episode = episode(jid(7), jid(8), jid(9), 1, ParentLogoItemId=jid(8), ParentLogoImageTag='parent-logo')
+        server, _ = home_server(**{'GET /Items/Latest': lambda params: [show, new_episode]})
+
+        hub = next(h for h in server.hubs() if h.title == 'Latest Films')
+
+        self.assertEqual(
+            [item.clearLogo for item in hub.items],
+            [f'/Items/{jid(6)}/Images/Logo?tag=show-logo', f'/Items/{jid(8)}/Images/Logo?tag=parent-logo'],
+        )
+
     def test_empty_rows_are_left_out(self):
         server, _ = home_server(**{'GET /UserItems/Resume': page([]), 'GET /Items/Latest': [], 'GET /Items': page([])})
 

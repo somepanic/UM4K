@@ -125,6 +125,19 @@ def itemThumb(item):
     return buildImageUrl('', item_id, 'Primary', tag=tag) if tag else ''
 
 
+def clearLogoUrl(item):
+    """Relative Logo image path for a BaseItemDto: its own, else its parent's (an episode's or season's show), or ''."""
+    item_id = item.get('Id')
+    image_tags = item.get('ImageTags')
+    if item_id and isinstance(image_tags, dict) and image_tags.get('Logo'):
+        return buildImageUrl('', item_id, 'Logo', tag=image_tags['Logo'])
+    parent_logo_id = item.get('ParentLogoItemId')
+    parent_logo_tag = item.get('ParentLogoImageTag')
+    if parent_logo_id and parent_logo_tag:
+        return buildImageUrl('', parent_logo_id, 'Logo', tag=parent_logo_tag)
+    return ''
+
+
 def itemArt(item):
     """Relative Backdrop image path for a BaseItemDto (falling back to parent backdrop), or ''."""
     item_id = item.get('Id')
@@ -298,6 +311,10 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
     elem = ElementTree.Element(tag, attrs)
     for genre in _genreNames(item):
         ElementTree.SubElement(elem, 'Genre', {'tag': genre})
+    # Video.clearLogo: Home's hero and rows read it from listings, not only from the detail screen
+    logo_url = clearLogoUrl(item)
+    if logo_url:
+        ElementTree.SubElement(elem, 'Image', {'type': 'clearLogo', 'url': logo_url})
     return elem
 
 
