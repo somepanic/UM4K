@@ -6,7 +6,18 @@ then Favorites (decision D19); each row's See more pages through /jellyfin/home/
 
 from .base import KodiTestCase, ensure_plex_interface
 from .jellynet_fakes import problem
-from .jellynet_items import episode, jid, make_server, movie, page, series, user_data, view
+from .jellynet_items import (
+    episode,
+    grouped_latest,
+    jid,
+    make_server,
+    mixed_library_latest,
+    movie,
+    page,
+    series,
+    user_data,
+    view,
+)
 
 FILMS, TV, KIDS, MUSIC, BOXSETS = jid(90), jid(91), jid(92), jid(93), jid(94)
 VIEWS = page(
@@ -103,7 +114,8 @@ class HomeRowsTest(KodiTestCase):
         self.assertEqual(self.titles(server), ['Continue Watching', 'Next Up', 'Favorites'])
 
     def test_row_identity_and_see_more_keys(self):
-        server, _ = home_server()
+        latest = [movie(jid(500), 'New'), movie(jid(501), 'Newer')]
+        server, _ = home_server(**{'GET /Items/Latest': lambda params: latest[: params['limit']]})
 
         hubs = server.hubs(count=1)
 
@@ -116,6 +128,42 @@ class HomeRowsTest(KodiTestCase):
             ],
         )
         self.assertEqual(str(hubs[2].get('more')), '1')
+
+    def test_a_latest_row_longer_than_its_page_keeps_paging(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(15)]
+        server, _ = home_server(**{'GET /Items/Latest': lambda params: latest[: params['limit']]})
+
+        hub = next(h for h in server.hubs(count=10) if h.title == 'Latest Films')
+        hub.reset()  # Home reads more again from the row's size and totalSize when it shows the row
+
+        self.assertEqual((len(hub.items), hub.more.asBool()), (10, True))
+
+    def test_a_mixed_librarys_latest_row_keeps_paging_when_jellyfin_groups_it_short(self):
+        server, _ = home_server(**{'GET /Items/Latest': grouped_latest(mixed_library_latest())})
+
+        hub = next(h for h in server.hubs(count=10) if h.title == 'Latest Films')
+        hub.reset()
+
+        self.assertEqual((len(hub.items), hub.more.asBool()), (10, True))
+
+    def test_the_row_and_its_see_more_read_one_window(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(125)]
+        server, _ = home_server(**{'GET /Items/Latest': lambda params: latest[: params['limit']]})
+
+        hub = next(h for h in server.hubs(count=10) if h.title == 'Latest Films')
+        first_page = server.query(f'/jellyfin/home/latest/{FILMS}', offset=0, limit=10)
+
+        # BaseHub.reset() reads the row's total from its items' container
+        self.assertEqual(hub.items[0].container.totalSize.asInt(), int(first_page.get('totalSize')))
+
+    def test_a_latest_row_that_fits_its_page_ends(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(10)]
+        server, _ = home_server(**{'GET /Items/Latest': lambda params: latest[: params['limit']]})
+
+        hub = next(h for h in server.hubs(count=10) if h.title == 'Latest Films')
+        hub.reset()
+
+        self.assertEqual((len(hub.items), hub.more.asBool()), (10, False))
 
     def test_continue_watching_takes_its_own_count(self):
         server, session = home_server()
@@ -189,7 +237,22 @@ class HomeSeeMoreTest(KodiTestCase):
         self.assertEqual([e.get('title') for e in root], [f'New {n}' for n in range(25, 30)])
         self.assertEqual(root.get('totalSize'), '30')
         asked = session.asked('GET /Items/Latest')[0]
-        self.assertEqual((asked['parentId'], asked['limit']), (FILMS, 100))
+        self.assertEqual((asked['parentId'], asked['limit']), (FILMS, 101))  # the shared window, one past it
+
+    def test_latest_pages_past_a_hundred_titles(self):
+        latest = [movie(jid(100 + n), f'New {n}') for n in range(125)]
+        server, _ = make_server({'GET /Items/Latest': lambda params: latest[: params['limit']]})
+
+        pages = [server.query(f'/jellyfin/home/latest/{FILMS}', offset=start, limit=10) for start in (90, 100, 120)]
+
+        # Home asks for the next page while offset + size < totalSize (BaseHub.reset())
+        self.assertEqual(
+            [
+                (len(p), p[0].get('title'), int(p.get('totalSize')) > start + 10)
+                for p, start in zip(pages, (90, 100, 120))
+            ],
+            [(10, 'New 90', True), (10, 'New 100', True), (5, 'New 120', False)],
+        )
 
     def test_favorites_row_key_pages_the_favorites(self):
         server, session = make_server({'GET /Items': page([movie(jid(1))], total=3)})

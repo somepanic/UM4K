@@ -101,7 +101,11 @@ JUMP_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 # Prefix for a library Recommended row's "See more" path (<Hub key="...">)
 LIBRARY_ROW_PATH = '/hubs/jellyfin/library/'
-LATEST_SEE_MORE_MIN = 100
+# /Items/Latest has no startIndex and no total, and in film and mixed libraries Jellyfin groups episodes into their show
+# only after cutting the newest limit * 5 items (UserViewManager.GetItemsForLatestItems), so an answer shorter than
+# asked can be grouping, not the end. A Latest row and its See more ask the same window (latestParams()): at least this
+# many, and always one past the page, so a full answer says there's more.
+LATEST_WINDOW_MIN = 100
 
 
 def isTruthy(value):
@@ -395,6 +399,18 @@ def itemsAndTotal(answer):
     return [], 0
 
 
+def latestParams(library_id, fields, start=0, size=None):
+    """/Items/Latest's query for the page (start, size) of a library's Latest row: the window its row and See more share,
+    at least LATEST_WINDOW_MIN items and one past the page's end."""
+    return {
+        'parentId': library_id,
+        'groupItems': 'true',
+        'fields': fields,
+        'enableUserData': 'true',
+        'limit': max(LATEST_WINDOW_MIN, start + (size or 0)) + 1,
+    }
+
+
 def libraryRows(client, library_id, count=None, section_type='', collection_type=''):
     """Recommended rows for one Jellyfin library as Plex <Hub> elements (empty rows omitted):
     - Continue Watching (/UserItems/Resume?parentId=...&mediaTypes=Video)
@@ -451,26 +467,21 @@ def libraryRows(client, library_id, count=None, section_type='', collection_type
                     )
                 )
 
-    latest_params = {
-        'parentId': library_id,
-        'groupItems': 'true',
-        'fields': GRID_FIELDS,
-        'enableUserData': 'true',
-        **limit_param,
-    }
+    # the window its See more pages through (latestParams()): Home reads more from totalSize > size (BaseHub.reset())
+    latest_params = latestParams(library_id, GRID_FIELDS, size=int(count) if count else None)
     latest_ans = fetchRow(client, '/Items/Latest', latest_params, 'latest')
     latest_items, _ = itemsAndTotal(latest_ans)
     latest_els = itemElements(latest_items, section_id=library_id)
-    if latest_els:
-        full = bool(count) and len(latest_els) >= int(count)
+    latest_shown = latest_els[: int(count)] if count else latest_els
+    if latest_shown:
         rows.append(
             hubElement(
                 f'jellyfin.{library_id}.latest',
                 'Recently Added',
-                latest_els,
+                latest_shown,
                 f'{LIBRARY_ROW_PATH}{library_id}/latest',
                 total=len(latest_els),
-                more=full,
+                more=len(latest_els) > len(latest_shown),
             )
         )
 
@@ -503,17 +514,7 @@ def libraryRowItems(client, library_id, row_kind, args=None, offset=None, limit=
         return container(itemElements(items, section_id=library_id), totalSize=total, offset=start)
 
     if row_kind == 'latest':
-        want = LATEST_SEE_MORE_MIN if size is None else max(LATEST_SEE_MORE_MIN, start + size)
-        answer = client.get(
-            '/Items/Latest',
-            params={
-                'parentId': library_id,
-                'groupItems': 'true',
-                'fields': GRID_FIELDS,
-                'enableUserData': 'true',
-                'limit': want,
-            },
-        )
+        answer = client.get('/Items/Latest', params=latestParams(library_id, GRID_FIELDS, start, size))
         items, _ = itemsAndTotal(answer)
         elements = itemElements(items, section_id=library_id)
         page = [] if size == 0 else elements[start : None if size is None else start + size]

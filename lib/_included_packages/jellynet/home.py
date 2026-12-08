@@ -44,7 +44,6 @@ HOME_SECTION_SLOTS = 10
 LATEST_COLLECTION_TYPES = frozenset(('movies', 'tvshows', library.MIXED))
 
 HOME_FIELDS = library.GRID_FIELDS
-LATEST_SEE_MORE_MIN = library.LATEST_SEE_MORE_MIN
 
 
 def latestHubId(library_id):
@@ -190,25 +189,21 @@ def _nextUpHub(client, limit):
 
 
 def _latestHub(client, limit, library_id, library_name):
-    params = {
-        'parentId': library_id,
-        'groupItems': 'true',
-        'fields': HOME_FIELDS,
-        'enableUserData': 'true',
-    }
-    if limit:
-        params['limit'] = int(limit)
+    # the window its See more pages through (library.latestParams()): Home reads more from totalSize > size
+    # (BaseHub.reset())
+    params = library.latestParams(library_id, HOME_FIELDS, size=int(limit) if limit else None)
     answer = library.fetchRow(client, '/Items/Latest', params, f'latest:{library_id}')
     items, _ = library.itemsAndTotal(answer)
     elements = itemElements(items, section_id=library_id, section_title=library_name or None)
-    if elements:
+    shown = elements[: int(limit)] if limit else elements
+    if shown:
         return hubElement(
             latestHubId(library_id),
             f'Latest {library_name}' if library_name else 'Recently Added',
-            elements,
+            shown,
             f'{ROW_PATH}latest/{quote(library_id, safe="")}',
             total=len(elements),
-            more=bool(limit) and len(items) >= int(limit),
+            more=len(elements) > len(shown),
         )
 
 
@@ -263,17 +258,7 @@ def rowItems(client, row_spec, args=None, offset=None, limit=None):
 
     if row_kind == 'latest' and raw_target and '/' not in raw_target:
         library_id = unquote(raw_target)
-        want = LATEST_SEE_MORE_MIN if size is None else max(LATEST_SEE_MORE_MIN, start + size)
-        answer = client.get(
-            '/Items/Latest',
-            params={
-                'parentId': library_id,
-                'groupItems': 'true',
-                'fields': HOME_FIELDS,
-                'enableUserData': 'true',
-                'limit': want,
-            },
-        )
+        answer = client.get('/Items/Latest', params=library.latestParams(library_id, HOME_FIELDS, start, size))
         items, _ = library.itemsAndTotal(answer)
         elements = itemElements(items, section_id=library_id)
         page = [] if size == 0 else elements[start : None if size is None else start + size]
