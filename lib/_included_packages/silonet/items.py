@@ -38,6 +38,14 @@ def setIf(attrs, key, value):
         attrs[key] = str(value)
 
 
+def withClearLogo(element, item):
+    """The element with Silo's logo (an episode's is its show's) as the clear logo plexnet's Video.clearLogo reads;
+    the presigned URL whole, as its exp and sig are what Silo checks."""
+    if item.get('logo_url'):
+        ElementTree.SubElement(element, 'Image', {'type': 'clearLogo', 'url': item['logo_url']})
+    return element
+
+
 def itemElement(item):
     """A Silo catalog item as the Plex element its tile is built from; None for media PM4K has no screens for."""
     kind = item.get('type')
@@ -79,7 +87,7 @@ def itemElement(item):
                     attrs['parentKey'] = f'/library/metadata/{item["series_id"]}/season/{item["season_number"]}'
             setIf(attrs, 'parentIndex', item.get('season_number'))
             setIf(attrs, 'index', item.get('episode_number'))
-        return ElementTree.Element('Video', attrs)
+        return withClearLogo(ElementTree.Element('Video', attrs), item)
 
     # a show's and a season's children: its seasons, its episodes (silonet.shows)
     attrs['key'] += '/children'
@@ -98,7 +106,7 @@ def itemElement(item):
         if item.get('series_id'):
             attrs['parentKey'] = '/library/metadata/' + item['series_id']
         setIf(attrs, 'index', item.get('season_number'))
-    return ElementTree.Element('Directory', attrs)
+    return withClearLogo(ElementTree.Element('Directory', attrs), item)
 
 
 def itemElements(items):

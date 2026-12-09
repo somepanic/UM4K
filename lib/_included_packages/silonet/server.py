@@ -6,7 +6,8 @@ empty container (logged once): each port phase maps the paths its screens need.
 
 import functools
 import re
-from urllib.parse import parse_qsl
+import time
+from urllib.parse import parse_qsl, urlsplit
 from xml.etree import ElementTree
 
 from lib.provider_server import ProviderServer, videoPart
@@ -64,6 +65,9 @@ class SiloServer(ProviderServer):
     THEME_FORMATS = ('mp3', 'mp4', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac')
     rawVersion = ''
     sourceType = 'silo'  # not a stored or plex.tv server: Home's plex.direct host check skips it
+    # getImageTranscodeURL() hands artwork back as Silo serves it, full size: there's no small copy to measure a clear
+    # logo's shape with (util.clearLogoFrom())
+    resizesImages = False
 
     def __init__(self, stored, client):
         ProviderServer.__init__(self, stored, client, client.baseUrl)
@@ -254,6 +258,16 @@ class SiloServer(ProviderServer):
 
     def getImageTranscodeURL(self, path, width, height, **extraOpts):
         return self.buildUrl(path)
+
+    def imageExpired(self, path):
+        """Whether a signed artwork link has run out, or will within a minute (its exp, seconds since the epoch): Silo
+        answers 404 then. Its links last about a day, so only an item kept that long meets one; an unsigned path never
+        expires."""
+        exp = dict(parse_qsl(urlsplit(str(path)).query)).get('exp')
+        try:
+            return int(exp) <= time.time() + 60
+        except (TypeError, ValueError):
+            return False
 
     def isLocalConnection(self):
         return True  # Silo applies its own local and remote stream limits to each attempt
