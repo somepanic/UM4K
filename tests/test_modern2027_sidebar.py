@@ -1,8 +1,9 @@
 """
 The Modern (2027) theme's sidebar on a screen other than Home (windowutils.SidebarMixin): Search, Home and Home's own sections
 (what Home's section list shows, in its order), the screen's own section marked active; a click goes back to Home on
-that section (Home swaps its rows in place), Search opens Search, the user and server buttons open Home's user menu and
-server list. A screen whose template has no sidebar (PM4K's own) does none of it.
+that section (Home swaps its rows in place), Search opens Search, the user button opens Home's user menu over the screen
+(test_modern2027_user_menu_in_place.py) and the server button Home's server list. A screen whose template has no sidebar
+(PM4K's own) does none of it.
 """
 
 import os
@@ -120,8 +121,10 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
             else:
                 screen.goRecommended.assert_called_once_with(expected[1], focus_sidebar=True)
         screen.goHome.reset_mock()
-        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
-        screen.goHome.assert_called_once_with('@user')
+        # Home's user menu over the screen: an option Home runs goes back to it
+        with mock.patch.object(windowutils.HOME, 'pickUserOption', create=True, return_value='switch'):
+            self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_USER_BUTTON_ID))
+        screen.goHome.assert_called_once_with('@user:switch')
         screen.goHome.reset_mock()
         self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_SERVER_BUTTON_ID))
         screen.goHome.assert_called_once_with('@server')
@@ -268,12 +271,12 @@ class HomeSidebarTest(KodiTestCase):
 
 
 class HomeCommandsTest(KodiTestCase):
-    def test_home_opens_its_user_menu_and_server_list(self):
+    def test_home_runs_a_user_option_and_opens_its_server_list(self):
         win = home.HomeWindow.__new__(home.HomeWindow)
         win.setFocusId = mock.Mock()
-        win.showUserMenu = mock.Mock()
+        win.doUserOption = mock.Mock()
         win.showServers = mock.Mock()
-        win.processCommand('HOME:@user')
-        win.showUserMenu.assert_called_once_with()
+        win.processCommand('HOME:@user:switch')
+        win.doUserOption.assert_called_once_with(force_option='switch')
         win.processCommand('HOME:@server')
         win.showServers.assert_called_once_with()

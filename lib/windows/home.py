@@ -3632,10 +3632,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.processCommand(command)
 
     def processCommand(self, command):
-        # another screen's Modern (2027) sidebar: its user and server buttons open Home's (windowutils.SidebarMixin)
-        if command == 'HOME:@user':
+        # another screen's Modern (2027) sidebar: an option picked from Home's user menu over that screen, which Home
+        # runs (windowutils.SidebarMixin.showSidebarUserMenu()), and its server button opens Home's server list
+        if command and command.startswith('HOME:@user:'):
             self.setFocusId(self.USER_BUTTON_ID)
-            self.showUserMenu()
+            self.doUserOption(force_option=command.split(':', 2)[2])
             return
         if command == 'HOME:@server':
             self.setFocusId(self.SERVER_BUTTON_ID)
@@ -5944,17 +5945,23 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items.append(kodigui.ManagedListItem(T(32336, 'Exit'), data_source='exit'))
         return items
 
-    def showUserMenu(self, mouse=False):
+    def pickUserOption(self):
+        """The Modern (2027) theme's user menu: the option picked, or None. Its own dialog beside the sidebar, where PM4K's
+        Home has an in-screen dropdown; Home's user button opens it, and the other screens' sidebars over themselves
+        (windowutils.SidebarMixin.showSidebarUserMenu())."""
         items = self.userMenuItems()
+        # non_playback: it stays open whether anything plays or not, where a playback picker closes once nothing does
+        return dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
+                                        user_menu=True, hold_dim=True, non_playback=True)
+
+    def showUserMenu(self, mouse=False):
         if self.hasRail:
-            # the Modern (2027) theme's own dialog beside the sidebar, where PM4K's Home has an in-screen dropdown
-            # non_playback: it's opened with nothing playing, where a playback picker closes itself
-            choice = dialog.showOptionsDialog('', [(mli.dataSource, mli.getLabel()) for mli in items], menu=True,
-                                              user_menu=True, hold_dim=True, non_playback=True)
+            choice = self.pickUserOption()
             if choice:
                 self.doUserOption(force_option=choice)
             return
 
+        items = self.userMenuItems()
         if len(items) > 1:
             items[0].setProperty('first', '1')
             items[-1].setProperty('last', '1')
