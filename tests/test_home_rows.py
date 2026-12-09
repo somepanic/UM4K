@@ -15,6 +15,7 @@ from unittest import mock
 from lib import backgroundthread, util
 from lib.windows import home
 
+from . import home_fixture
 from .home_fixture import FILMS, HOME, Hub, RowsTestCase, Value, film, rows
 
 
@@ -78,6 +79,52 @@ class DrawTest(RowsTestCase):
                 self.win.showHubs(FILMS)
 
                 self.assertEqual((self.win.props['hub.400'], self.labels(0)), (title, labels))
+
+
+def image(name):
+    return SimpleNamespace(asTranscodedImageURL=lambda w, h, **kwargs: 'image://' + name)
+
+
+def episode(n, watched=False):
+    """An episode whose own art is a still from it, as Jellyfin's and Silo's backdrops can be."""
+    still = image('still-{0}'.format(n))
+    return home_fixture.Item(
+        type='episode',
+        TYPE='episode',
+        ratingKey=str(n),
+        title='Episode {0}'.format(n),
+        grandparentTitle='Andor',
+        index=Value(str(n)),
+        parentIndex=Value('1'),
+        isWatched=watched,
+        isPlayed=watched,
+        art=still,
+        defaultArt=still,
+        thumb=still,
+        grandparentArt=image('show-art'),
+        defaultThumb=image('season-poster'),
+        viewOffset=Value('0'),
+        duration=Value('2700000'),
+    )
+
+
+class WideArtTest(RowsTestCase):
+    def test_a_hidden_episodes_wide_tile_is_its_shows_art(self):
+        # the default spoiler settings (settings.py): unwatched episodes, their images blurred; no genre exemptions.
+        # The row's See more grid draws its tiles the same way (see_more.Ar16x9GridWindow).
+        self.win.spoilerSetting, self.win.noImages, self.win.spoilersAllowedFor = (
+            ['unwatched', 'blur_images', 'hide_summary'],
+            True,
+            (),
+        )
+        self.win.sectionHubs[None] = rows(Hub('home.videos.recent', 'New Episodes', [episode(1), episode(2, True)]))
+
+        self.win.showHubs(HOME)
+
+        self.assertEqual(
+            (self.win.props['hub.display.400'], [mli.thumbnailImage for mli in self.win.hubControls[0]][:2]),
+            ('ar16x9', ['image://show-art', 'image://still-2']),
+        )
 
 
 class FetchTest(RowsTestCase):

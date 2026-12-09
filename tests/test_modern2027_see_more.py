@@ -27,7 +27,7 @@ class Value(str):
 
 class Item(object):
     def __init__(self, TYPE, **data):
-        self.TYPE = TYPE
+        self.TYPE = self.type = TYPE
         self.data = data
         for key, value in data.items():
             setattr(self, key, value)
@@ -113,8 +113,8 @@ class Grid(list):
         return self[self.selected] if self.selected is not None and self else None
 
 
-def gridWindow(row):
-    win = see_more.PosterGridWindow.__new__(see_more.PosterGridWindow)
+def gridWindow(row, cls=see_more.PosterGridWindow):
+    win = cls.__new__(cls)
     win.hub = row
     win.rowTitle = row.title
     win.base = grid_labels.baseIdentifier(row)
@@ -200,6 +200,83 @@ class HubGridTest(Modern2027TestCase, KodiTestCase):
         self.assertTrue(win.backToFirst())
         self.assertEqual(win.gridControl.selected, 0)
         self.assertFalse(win.backToFirst())
+
+
+class Image(str):
+    def asTranscodedImageURL(self, width, height, **kwargs):
+        return '{0}@{1}x{2}{3}'.format(self, width, height, ' blurred' if kwargs.get('blur') else '') if self else ''
+
+
+class WideGridTest(Modern2027TestCase, KodiTestCase):
+    """The 16:9 grid's tiles show what the 16:9 row's tiles show (HomeWindow._showHub(), with_art): an item's art, not
+    its poster cropped to 16:9; a clip its own thumb, 16:9 already."""
+
+    def test_art_not_a_cropped_poster(self):
+        win = gridWindow(hub(6), see_more.Ar16x9GridWindow)
+        items = [
+            Item('episode', defaultArt=Image('/show/art'), defaultThumb=Image('/season/poster')),
+            Item('season', defaultArt=Image('/show/art'), defaultThumb=Image('/season/poster')),
+            Item('show', defaultArt=Image('/show/art'), defaultThumb=Image('/show/poster')),
+            Item('movie', defaultArt=Image('/film/art'), defaultThumb=Image('/film/poster')),
+            Item('clip', defaultArt=Image('/clip/art'), defaultThumb=Image('/clip/thumb')),
+            Item('episode', defaultArt=Image(''), defaultThumb=Image('/season/poster')),
+        ]
+
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        paths = ('/show/art', '/show/art', '/show/art', '/film/art', '/clip/thumb', '/season/poster')
+        self.assertEqual([win.thumbFor(item) for item in items], [path + size for path in paths])
+
+    def spoilerWindow(self, identifier='tv.recentlyadded.2', blur_resume=False):
+        win = gridWindow(hub(6, identifier=identifier), see_more.Ar16x9GridWindow)
+        # the default spoiler settings (settings.py): unwatched episodes, their images blurred; no genre exemptions
+        win.spoilerSetting, win.noImages, win.noResumeImages, win.spoilersAllowedFor = (
+            ['unwatched', 'blur_images', 'hide_summary'] + (['blur_resume_images'] if blur_resume else []),
+            True,
+            blur_resume,
+            (),
+        )
+        return win
+
+    def episode(self, watched=False, show_art='/show/art'):
+        return Item(
+            'episode',
+            isWatched=watched,
+            isPlayed=watched,
+            art=Image('/episode/still'),
+            grandparentArt=Image(show_art),
+            thumb=Image('/episode/thumb'),
+            defaultArt=Image('/episode/still'),
+            defaultThumb=Image('/season/poster'),
+        )
+
+    def test_a_hidden_episode_shows_its_shows_art_not_its_own(self):
+        # an episode's own art can be a still from it (Jellyfin's and Silo's backdrops): while its spoilers are hidden
+        # and images are blurred, the tile is its show's art, or the poster it inherits when there's none
+        win = self.spoilerWindow()
+        items = [self.episode(), self.episode(show_art=''), self.episode(watched=True)]
+
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        self.assertEqual(
+            [win.thumbFor(item) for item in items],
+            ['/show/art' + size, '/season/poster' + size, '/episode/still' + size],
+        )
+
+    def test_a_continue_watching_grid_uses_the_episodes_own_thumbnail_as_its_row_does(self):
+        size = '@{0}x{1}'.format(*see_more.Ar16x9GridWindow.THUMB_DIM)
+        for blur_resume, shown in ((False, '/episode/thumb' + size), (True, '/episode/thumb' + size + ' blurred')):
+            with self.subTest(blur_resume=blur_resume), mock.patch.object(
+                see_more.util.addonSettings, 'continueUseThumb', True, create=True
+            ):
+                win = self.spoilerWindow(identifier='continueWatching', blur_resume=blur_resume)
+
+                self.assertEqual(win.thumbFor(self.episode()), shown)
+
+    def test_the_stand_in_is_wide(self):
+        win = gridWindow(hub(1, [Item('episode')]), see_more.Ar16x9GridWindow)
+
+        win.setup()
+
+        self.assertEqual(win.gridControl[0].getProperty('thumb.fallback'), 'script.plex/thumb_fallbacks/movie16x9.png')
 
 
 class HomePagingTest(KodiTestCase):
