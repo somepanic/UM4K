@@ -15,6 +15,9 @@ from .items import itemElements
 # section_ids.CONTINUE_WATCHING_ID: Home merges the row with this identifier across servers
 CONTINUE_WATCHING = 'continueWatching'
 CONTINUE_WATCHING_TYPE = 'continue_watching'
+# Rows Silo's web app draws wide; every other row is posters. Home's "Server's own" row style shows these shapes
+# (lib/row_style.py).
+WIDE_SECTION_TYPES = (CONTINUE_WATCHING_TYPE, 'next_up')
 # a Home row's own path, its <Hub> key: SiloServer.query() answers it for the row's See more grid
 ROW_PATH = '/hubs/silo/'
 
@@ -39,6 +42,7 @@ def hubElement(section, key=None):
             'totalSize': str(section.get('total_count') or len(items)),
             'more': '1' if section.get('has_more') else '0',
             'key': key or ROW_PATH + section['id'],
+            'cardShape': 'ar16x9' if section.get('section_type') in WIDE_SECTION_TYPES else 'poster',
         },
     )
     hub.extend(items)

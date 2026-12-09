@@ -203,6 +203,24 @@ class HomeRowsTest(KodiTestCase):
 
         self.assertEqual(self.titles(server), ['Next Up'])
 
+    def test_rows_name_the_shape_jellyfins_own_app_gives_them(self):
+        # jellyfin-web's Home sections: resume and next up backdrop, latest portrait for films and shows, backdrop for
+        # a mixed library (Home's "Server's own" row style, lib/row_style.py)
+        views = page([view(FILMS, 'Films', 'movies'), view(TV, 'TV', 'tvshows'), view(jid(95), 'Everything')])
+        server, _ = home_server(**{'GET /UserViews': views})
+
+        self.assertEqual(
+            [(hub.title, hub.cardShape) for hub in server.hubs()],
+            [
+                ('Continue Watching', 'ar16x9'),
+                ('Next Up', 'ar16x9'),
+                ('Latest Films', 'poster'),
+                ('Latest TV', 'poster'),
+                ('Latest Everything', 'ar16x9'),
+                ('Favorites', 'poster'),
+            ],
+        )
+
     def test_a_refused_session_gives_no_home(self):
         server, _ = home_server(**{'GET /UserItems/Resume': problem(401, 'Unauthorized')})
 

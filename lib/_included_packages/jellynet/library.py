@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from .client import log
 from .errors import JellyfinAuthError, JellyfinError
-from .items import container, hubElement, itemElements
+from .items import POSTER, WIDE, container, hubElement, itemElements, withCardShape
 
 # Plex SEARCHTYPES values relevant to library listings
 MOVIE_TYPE = '1'
@@ -37,6 +37,10 @@ SECTION_TYPE_TO_JELLYFIN = {
 # tiles open as their own type (SiloMod's D24), listing both kinds
 MIXED = 'mixed'
 MIXED_ITEM_TYPES = 'Movie,Series'
+
+# A library page's Recently Added shape when not a poster (libraryRows()): a show library's latest episodes wide, as on
+# jellyfin-web's TV Suggestions tab; a mixed library's wide, as on its Home row
+LIBRARY_LATEST_SHAPES = {'tvshows': WIDE, MIXED: WIDE}
 
 
 def collectionType(view):
@@ -485,6 +489,11 @@ def libraryRows(client, library_id, count=None, section_type='', collection_type
             )
         )
 
+    # their own tile shapes, as jellyfin-web's Suggestions tabs draw them (moviesrecommended.js, tvrecommended.js):
+    # resume and next up backdrop, latest films portrait, a show library's latest episodes backdrop (lib/row_style.py)
+    shapes = {'continue_watching': WIDE, 'next_up': WIDE, 'latest': LIBRARY_LATEST_SHAPES.get(collection_type, POSTER)}
+    for row in rows:
+        withCardShape(row, shapes[row.get('hubIdentifier').rsplit('.', 1)[-1]])
     return rows
 
 
