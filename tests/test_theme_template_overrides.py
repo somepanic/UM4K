@@ -66,6 +66,14 @@ class ThemeTemplateOverridesTest(KodiTestCase):
         self.assertEqual(out['script-plex-b.xml'], 'modern-2027-b compact-part')
         self.assertEqual(out['script-plex-c.xml'], 'modern-2027-only-c')
 
+    def test_a_theme_window_can_extend_the_base_window_of_its_name(self):
+        write(os.path.join(self.tpl, "script-plex-d.xml.tpl"),
+              '{% block top %}base-top{% endblock %} {% include "includes/part.xml.tpl" %}')
+        write(os.path.join(self.tpl, "themes", "modern-2027", "script-plex-d.xml.tpl"),
+              '{% extends "base:script-plex-d.xml.tpl" %}{% block top %}modern-2027-top{% endblock %}')
+        self.assertEqual(self.rendered("modern-2027")["script-plex-d.xml"], "modern-2027-top modern-2027-part")
+        self.assertEqual(self.rendered("modern-colored")["script-plex-d.xml"], "base-top base-part")
+
     def test_templates_only_in_the_theme_are_compiled(self):
         self.assertEqual(self.rendered("modern-2027")["script-plex-c.xml"], "modern-2027-only-c")
 
