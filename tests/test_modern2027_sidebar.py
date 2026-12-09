@@ -176,21 +176,27 @@ class HomeSidebarTest(KodiTestCase):
         self.assertEqual(win.sectionList[1].getProperty('is.mapped.broken'), '')
         self.assertEqual(win.sidebarRevision, revision + 2)
 
-    def test_last_sidebar_cursor_position_is_a_visible_row(self):
+    def test_every_screens_rail_starts_at_the_top(self):
+        # A fixedlist with a focus position keeps its first rows off the top when it has few: Kodi's
+        # GUIFixedListContainer::GetCursorRange() raises the lowest cursor slot until the cursor's range fits the item
+        # count, so on a server with four libraries or fewer a blank row opened between the avatar and Search. A list
+        # starts at the top whatever the count, on every screen (the one rail template) and with every server type.
         target = self.mktemp()
         engine = make_engine(target)
-        engine.apply('modern-2027', lambda *args: None, templates=['home', 'pre_play'])
-        for window, list_id in [('home', '101'), ('pre_play', '9001')]:
-            with self.subTest(window=window):
-                root = ET.parse(os.path.join(target, 'script-plex-{}.xml'.format(window)))
-                rail = root.find(".//control[@id='{}']".format(list_id))
-                if window == 'home':
-                    self.assertEqual(rail.get('type'), 'list')
-                    self.assertEqual(rail.findtext('posy'), '206')
-                    continue
-                self.assertEqual(rail.get('type'), 'fixedlist')
-                rows = int(rail.findtext('height')) // int(rail.find('itemlayout').get('height'))
-                self.assertEqual(int(rail.findtext('focusposition')) + int(rail.findtext('movement')), rows - 1)
+        engine.apply('modern-2027', lambda *args: None)
+        rails = {}
+        for name in sorted(os.listdir(target)):
+            if name.endswith('.xml'):
+                group = ET.parse(os.path.join(target, name)).find(".//control[@id='9000']")
+                if group is not None:
+                    rails[name] = [c for c in group.iter('control') if c.get('type') in ('list', 'fixedlist')]
+        self.assertIn('script-plex-pre_play.xml', rails)
+        self.assertGreater(len(rails), 10)
+        for name, lists in rails.items():
+            with self.subTest(window=name):
+                self.assertEqual([(c.get('type'), c.findtext('focusposition')) for c in lists], [('list', None)])
+                # Search's row at the same height everywhere: Home's Search is a button above its list
+                self.assertEqual(lists[0].findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
 
     def test_short_home_sidebar_has_only_selectable_sections(self):
         win = home.HomeWindow.__new__(home.HomeWindow)
