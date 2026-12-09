@@ -290,8 +290,11 @@ class GenresTest(KodiTestCase):
         win.setupSectionTabs()
         self.assertEqual(win.props['hide.section_tabs'], '')
         self.assertEqual([m.getProperty('content.mode') for m in win.tabList if m.getProperty('current')], ['categories'])
-        win.onClick(windowutils.SIDEBAR_USER_BUTTON_ID)
-        win.goHome.assert_called_once_with('@user')
+        # Home's user menu over the screen: an option Home runs goes back to it
+        user_menu = SimpleNamespace(pickUserOption=mock.Mock(return_value='switch'), _applyTheme=False)
+        with mock.patch.object(windowutils, 'HOME', user_menu):
+            win.onClick(windowutils.SIDEBAR_USER_BUTTON_ID)
+        win.goHome.assert_called_once_with('@user:switch')
 
     def test_legacy_categories_open_the_original_grid(self):
         for theme in ('classic', 'modern', 'modern-colored', 'modern-dotted'):
