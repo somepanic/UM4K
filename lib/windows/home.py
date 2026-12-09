@@ -4347,8 +4347,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 item = self.sectionList[self.bottomItem]
 
         if item.getProperty('is.home'):
-            if self.hasRail and self.lastSection is home_section and self.getProperty('hub.focus'):
-                self.previewHomeFromSidebar(False)
             self.storeLastBG()
 
         if item.dataSource != self.lastSection or force:

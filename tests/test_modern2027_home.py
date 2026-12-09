@@ -127,9 +127,26 @@ class SidebarHomePreviewTest(KodiTestCase):
         self.assertPreview(lambda: self.win.onClick(self.win.SECTION_LIST_ID))
         self.win.setFocusId.assert_called_once_with(401)
 
-    def test_highlighting_the_active_home_entry_updates_the_preview(self):
-        self.assertPreview(self.win.checkSectionItem)
-        self.win.setFocusId.assert_not_called()
+    @mock.patch('lib.windows.windowutils._SIDEBAR_FOCUS', [''])
+    def test_left_from_a_scrolled_home_row_keeps_the_rows_in_place(self):
+        # Left from the third row: Kodi moves focus to the rail (onFocus), then hands the key to Home (onAction).
+        # Home's rows stay where they were, as a library's rows do.
+        win = self.win
+        win._ignoreInput = win._shuttingDown = win._skipNextAction = False
+        win.changingServer = win._checkingForExit = False
+        win._goRootHoldUntil = 0
+        win.movingSection = win.tabList = None
+        win._previousSidebarFocus = win.lastFocusID = 402
+        win.getFocusId = lambda: win.SECTION_LIST_ID
+        with mock.patch.object(kodigui.BaseWindow, 'onAction'), \
+                mock.patch.object(kodigui.BaseWindow, 'updateBackgroundFrom') as background:
+            win.onFocus(win.SECTION_LIST_ID)
+            win.onAction(Act(xbmcgui.ACTION_MOVE_LEFT))
+        self.assertEqual((win.props['hub.focus'], win.props['title'], win.props['background']),
+                         ('2', 'Old movie', 'Old art'))
+        self.row.selectItem.assert_not_called()
+        background.assert_not_called()
+        win.setFocusId.assert_not_called()
 
     def test_selecting_home_before_its_debounce_finishes_loads_home_rows_first(self):
         self.win.lastSection = mock.Mock()
