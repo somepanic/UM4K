@@ -179,6 +179,23 @@ class HomeRowsTest(KodiTestCase):
 
         self.assertEqual(session.asked('GET /api/v2/favorites'), [{'limit': 20}])
 
+    def test_continue_watching_scrolls_on_to_its_next_page(self):
+        # Home's infinite scroll (Hub.extend) asks for the next page in the row's path, not as offset/limit
+        films = [movie(n) for n in range(1, 5)]
+        layout = {
+            'sections': [{'id': '1', 'section_type': 'continue_watching', 'title': 'Continue Watching'}],
+            'included_sections': [{'id': '1', 'items': films[:2], 'has_more': True, 'total_count': 4}],
+        }
+        server, _ = make_server(
+            routes(**{'GET /api/v2/home/layout': layout, 'GET /api/v2/home/sections/1/items': {'items': films}})
+        )
+        row = next(hub for hub in server.hubs(count=2) if hub.hubIdentifier == 'continueWatching')
+
+        nextPage = row.extend(start=2, size=2)
+
+        self.assertEqual([item.ratingKey for item in nextPage], ['movie-3', 'movie-4'])
+        self.assertFalse(row.more)  # the last page: Home stops asking
+
 
 class SeeMoreTest(KodiTestCase):
     def test_a_home_rows_items(self):

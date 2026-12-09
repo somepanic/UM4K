@@ -115,7 +115,9 @@ class SiloServer(ProviderServer):
         if userState:
             handler = functools.partial(lists.userState, self.client, userState.group(1))
         if handler is None and route.startswith(home.ROW_PATH):
-            handler = functools.partial(self._row, route, kwargs.get('offset'), kwargs.get('limit'))
+            # Home's infinite scroll (Hub.extend) asks for a page in the path: X-Plex-Container-Start/Size
+            start, size = library.window(dict(parse_qsl(queryString)), kwargs.get('offset'), kwargs.get('limit'))
+            handler = functools.partial(self._row, route, start, size)
         libraryPath = LIBRARY_PATH.match(route) if handler is None else None
         if libraryPath and libraryPath.group(2) == 'sorts':
             handler = library.sortsContainer
@@ -205,7 +207,7 @@ class SiloServer(ProviderServer):
                 items = home.rowItems(self.client, rowId, self.homeCapabilities())
         start = offset or 0
         page = [] if limit == 0 else items[start : None if limit is None else start + limit]
-        root = container(page)
+        root = container(page, offset=start)
         root.set('totalSize', str(len(items)))
         return root
 
