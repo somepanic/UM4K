@@ -130,17 +130,20 @@
 
         {% include "includes/critic_audience_row.xml.tpl" with source="Window.Property" & x=61 & y=224 & ratings_id=7850 %}
 
-        <!-- posx=61, not the old 376: no poster to clear any more, matching the rest of this column. -->
-        {% include "includes/wl_availability.xml.tpl" with posx=61 %}
         <control type="group">
             <animation effect="slide" end="0,{{ vscale(-30) }}" time="0" condition="!Control.IsVisible(7850)">Conditional</animation>
+            <!-- A watchlist show's availability (or release date) takes the summary's third line: this screen has no
+                 free line between the summary and the season row's buttons, as Pre-play has. The summary keeps its
+                 three lines whenever there's none, and scrolls the rest either way. -->
+            {% for lines in (3, 2) %}
             <control type="textbox">
                 <!-- Matches Pre-play's own summary box exactly - single fixed position, no more poster-
                      shown/poster-hidden slide. -->
+                <visible>{% if lines == 2 %}!{% endif %}String.IsEmpty(Window.Property(wl_server_availability_verbose))</visible>
                 <posx>61</posx>
                 <posy>{{ vscale(265) }}</posy>
                 <width>813</width>
-                <height>{{ vscale(90) }}</height>
+                <height>{% if lines == 3 %}{{ vscale(90) }}{% else %}{{ vscale(60) }}{% endif %}</height>
                 <font>font10</font>
                 <align>left</align>
                 <textcolor>FFD2CCCE</textcolor>
@@ -149,6 +152,10 @@
                 <autoscroll delay="2000" time="2000" repeat="10000">true</autoscroll>
                 <label>$INFO[Window.Property(summary)]</label>
             </control>
+            {% endfor %}
+            <!-- 331: 6 below the two-line summary's 325, and 18 above the season row's buttons (358 + 25 + their own
+                 inset); posx=61, the rest of this column's. -->
+            {% include "includes/wl_availability.xml.tpl" with posx=61 & posy=331 %}
         </control>
     </control>
 
