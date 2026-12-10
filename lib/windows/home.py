@@ -968,38 +968,53 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.lastFocusID = self.SECTION_LIST_ID
             self.lastSection = home_section
             self.lastHubs = home_section.key
-            if self.hasRail:
+            self.go_root = False
+            # back from playback by the sidebar's Home entry: the on-deck rows are reloaded as on any other return -
+            # or all of Home, if a setting changed what it shows (Settings over another screen)
+            reloaded = self.applyPendingReload()
+            if reloaded:
+                self.sectionList.setSelectedItemByPos(0)
+            elif self.hasRail:
                 self.sectionList.setSelectedItemByPos(0)
                 self.previewHomeFromSidebar(needs_hub_switch)
             elif needs_hub_switch:
                 self.showHubs(home_section)
             self.setFocusId(self.SECTION_LIST_ID)
-            if not self.hasRail:
+            if not reloaded and not self.hasRail:
                 self.sectionList.setSelectedItemByPos(0)
             # somehow we need to do this as well.
             xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
-            self.go_root = False
-            # back from playback by the sidebar's Home entry: the on-deck rows are reloaded as on any other return
-            self._refreshDirtyOnDeckHubs()
+            if not reloaded:
+                self._refreshDirtyOnDeckHubs()
             # set the hold deadline AT THE END so the 150ms window is measured from when the
             # post-branch event queue starts draining (showHubs can take several hundred ms,
             # which would otherwise blow past the deadline before any stray fires).
             self._goRootHoldUntil = time.time() + 0.15
             return
 
-        if self._reloadOnReinit:
-            if self._recheckPD:
-                self.checkPlexDirectHosts(list(plexapp.SERVERMANAGER.serversByUuid.values()))
-            self.serverRefresh()
-            self._reloadOnReinit = False
-            self._recheckPD = False
-
         if self._sidebarReturnSection is not None:
             section_key = self._sidebarReturnSection
             self._sidebarReturnSection = None
+            if self._reloadOnReinit:
+                target = next(
+                    (item.dataSource for item in (getattr(self, 'sectionList', None) or ())
+                     if item.dataSource and item.dataSource.key == section_key),
+                    None,
+                )
+                self.applyPendingReload(section=target)
+                self._goRootHoldUntil = 0
+                if self.tabList is not None and getattr(self, 'lastSection', None) is not None:
+                    self.showSectionTabs(self.lastSection)
+                    if self.tabList:
+                        self.tabList.selectItem(0)
+                self.lastFocusID = self.SECTION_LIST_ID
+                self.setFocusId(self.SECTION_LIST_ID)
+                return
             self.selectRecommended(section_key, focus_sidebar=True)
             self._refreshDirtyOnDeckHubs()
             return
+
+        reloaded = self.applyPendingReload()
 
         if self.lastFocusID:
             # try focusing the last focused ID. if that's a hub, and it's empty (=not focusable), try focusing the
@@ -1016,7 +1031,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.focusFirstValidHub(hubControlIndex)
 
             elif self.lastFocusID == self.SECTION_LIST_ID:
-                if self.lastSection and self.lastHubs != self.lastSection.key:
+                if not reloaded and self.lastSection and self.lastHubs != self.lastSection.key:
                     self.showHubs(self.lastSection)
 
             else:
@@ -3381,6 +3396,29 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self._reloadOnReinit = True
         self.cacheSpoilerSettings()
 
+    _CURRENT_SECTION = object()
+
+    def applyPendingReload(self, section=_CURRENT_SECTION):
+        """
+        Reloads Home if something marked it dirty (setDirty(), setHostsDirty(), a Continue Watching mode or Linear hubs
+        change); True if it did. onReInit() runs it as Home is shown again, and so does Settings in the Modern (2027) theme:
+        its dialogs leave Home active, so Kodi never calls onReInit() after them.
+        """
+        if not self._reloadOnReinit:
+            return False
+        if self._recheckPD:
+            self.checkPlexDirectHosts(list(plexapp.SERVERMANAGER.serversByUuid.values()))
+        if section is self._CURRENT_SECTION:
+            section = getattr(self, 'lastSection', None)
+        if section is not None and section.key is not None:
+            self.serverRefresh(section=section)
+        else:
+            self.serverRefresh()
+        self._reloadOnReinit = False
+        self._recheckPD = False
+        self._odHubsDirty = False
+        return True
+
     def onAccountOnline(self, *args, **kwargs):
         """plex.tv answers after the account went offline (MyPlexAccount.scheduleOfflineRetry()): what offline mode
         turned off - the Watchlist's sidebar entry and rows - comes back as Home is shown again (onReInit()'s
@@ -3422,10 +3460,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Clear hub caches for all sections since random hubs can appear anywhere
             self.sectionHubs.clear()
 
+            # Mark for reload: Home fetches its rows anew once Settings close (applyPendingReload()). Showing them now,
+            # under Settings, cleared Home and failed on the cleared cache.
             self._reloadOnReinit = True
-
-            if self.lastSection:
-                self.showHubs(self.lastSection, force=True)
         except Exception as e:
             util.ERROR("Error in onLinearHubsChanged: {}".format(e))
 
@@ -3445,13 +3482,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Clear the available hubs cache so Manage Hubs shows updated options
             self.availableHubs = {}
 
-            # Mark for reload and trigger refresh if we're on Home
+            # Mark for reload: Home fetches its rows anew in the new mode once Settings close (applyPendingReload()).
+            # Showing them now, under Settings, cleared Home and failed on the dropped cache.
             self._reloadOnReinit = True
-
-            # If currently showing Home, refresh immediately with force=True
-            # to ensure fresh hub fetch from server with new continue watching mode
-            if self.lastSection and self.lastSection.key is None:
-                self.showHubs(self.lastSection, force=True)
         except Exception as e:
             util.ERROR("Error in onContinueWatchingModeChanged: {}".format(e))
 
@@ -3544,6 +3577,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     if mli.dataSource and mli.dataSource.key == section.key:
                         self.sectionList.selectItem(mli.pos())
                         self.lastSection = mli.dataSource
+                        if getattr(getattr(mli.dataSource, 'server', None), 'DEFER_HUBS', False):
+                            self.showHubs(self.lastSection)
+                        break
+                else:
+                    self.lastSection = home_section
+                    if self.sectionList:
+                        self.sectionList.selectItem(0)
+                    if self.lastFocusID == self.TAB_LIST_ID:
+                        self.lastFocusID = self.SECTION_LIST_ID
             return True
 
     def seeMoreOpensGrid(self, hub):
@@ -6018,6 +6060,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # The Modern settings dialogs leave Home active, so Kodi needn't call onReInit.
             if self.hasRail and self._applyTheme and not self._closing:
                 self.closeWRecompileTpls()
+            elif self.hasRail and not self._closing:
+                self.applyPendingReload()
         elif option == 'update':
             self.setBoolProperty('show.options', False)
             self.showBusy()
