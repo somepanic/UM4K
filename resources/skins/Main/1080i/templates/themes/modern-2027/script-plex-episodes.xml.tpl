@@ -286,7 +286,10 @@
             <ondown condition="Control.IsVisible(504)">404</ondown>
             <ondown>noop</ondown>
             <onleft condition="!String.IsEmpty(Container(400).ListItem.Property(left.boundary))">noop</onleft>
-            <onleft>9000</onleft>
+            <!-- Other hubs round-robin on: the row holds still, and EpisodesWindow.checkForHeaderFocus() wraps it to the
+                 season's last episode (ContinuousEpisodesPaginator.wrap()) - Kodi would wrap only to the last one it holds. -->
+            <onleft condition="!String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onleft>
+            <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
             <onright>noop</onright>
             <control type="fixedlist" id="400">
                 <!-- focusposition=0: the focused episode pinned to the row's first cell, the row
@@ -317,7 +320,8 @@
                 <ondown condition="Control.IsVisible(504)">404</ondown>
                 <ondown>noop</ondown>
                 <onleft condition="!String.IsEmpty(Container(400).ListItem.Property(left.boundary))">noop</onleft>
-                <onleft>9000</onleft>
+                <onleft condition="!String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onleft>
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
                 <onright>noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
@@ -799,9 +803,11 @@
                 <ondown condition="Control.IsVisible(503)">403</ondown>
                 <ondown condition="Control.IsVisible(504)">404</ondown>
                 <ondown>noop</ondown>
-                <onleft>9000</onleft>
+                <!-- Other hubs round-robin (hubs_round_robin_other, published by Home as script.plex.wrap.rows): on, none of
+                     these moves holds, so Kodi wraps the row both ways (CGUIBaseContainer::OnLeft()/OnRight()). -->
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
                 <!-- Hard stop, not Kodi's native wrap-to-first-item - matches Seasons' own Roles list. -->
-                <onright>noop</onright>
+                <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
@@ -862,9 +868,9 @@
                      self-loop: Extras is the last row everywhere else. -->
                 <ondown condition="Control.IsVisible(504)">404</ondown>
                 <ondown>403</ondown>
-                <onleft>9000</onleft>
+                <onleft condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">9000</onleft>
                 <!-- Hard stop, not Kodi's native wrap-to-first-item - matches Seasons' own Extras list. -->
-                <onright>noop</onright>
+                <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as

@@ -2487,6 +2487,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.setBoolProperty('bifurcation_lines', util.getSetting('hubs_bifurcation_lines'))
         if self.hasRail:
             self.setBoolProperty('wrap.hubs', util.getSetting('hubs_round_robin', False))
+        # the other screens' rows (the Modern (2027) theme's movie, show, season and person screens) read it from here
+        util.setGlobalBoolProperty('wrap.rows', util.getSetting('hubs_round_robin_other', False))
 
     def focusFirstValidHub(self, startIndex=None):
         indices = self.hubFocusIndexes
@@ -2531,6 +2533,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)
         if self.hasRail:
             plexapp.util.APP.on('change:hubs_round_robin', self.updateProperties)
+        plexapp.util.APP.on('change:hubs_round_robin_other', self.updateProperties)
         plexapp.util.APP.on('change:no_episode_spoilers4', self.setDirty)
         plexapp.util.APP.on('change:spoilers_allowed_genres2', self.setDirty)
         plexapp.util.APP.on('change:path_mapping_indicators', self.setDirty)
@@ -2570,6 +2573,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:hubs_bifurcation_lines', self.updateProperties)
         if self.hasRail:
             plexapp.util.APP.off('change:hubs_round_robin', self.updateProperties)
+        plexapp.util.APP.off('change:hubs_round_robin_other', self.updateProperties)
         plexapp.util.APP.off('change:no_episode_spoilers4', self.setDirty)
         plexapp.util.APP.off('change:spoilers_allowed_genres2', self.setDirty)
         plexapp.util.APP.off('change:path_mapping_indicators', self.setDirty)

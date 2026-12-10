@@ -941,6 +941,14 @@ class Settings(object):
                         if util.getSetting('theme', util.DEF_THEME) in util.MODERN_2027_THEMES else "")
                 ),
                 BoolSetting(
+                    'hubs_round_robin_other', T(35446, 'Other hubs round-robin'), False
+                ).description(
+                    T(35447, "On Modern (2027), Left on the first item of a row on a movie's, show's, season's or "
+                             "person's screen wraps to the end of the row, and Right on the last item to its start. Off, "
+                             "Left opens the sidebar. Related and collection rows don't wrap; other themes always wrap "
+                             "the rest.")
+                ),
+                BoolSetting(
                     'hubs_linear', T(34091, 'Linear Hubs'), False
                 ).description(
                     T(34092, "Certain hubs, such as Top Unwatched Movies, are randomized by Plex by default, "
