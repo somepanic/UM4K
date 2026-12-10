@@ -122,9 +122,14 @@
     {# Only sections with tabs need the full header above their hero. #}
     {% if theme.compact_hubs %}
     <animation effect="slide" end="0,{{ vscale(-102) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
+    {% else %}
+    <animation effect="slide" end="0,{{ vscale(-40) }}" time="0" condition="!String.IsEmpty(Window.Property(hide.section_tabs))">Conditional</animation>
     {% endif %}
     {# Center the 205-high Compact hero between the tab bar (125) and the hubs (396).
-       Without tabs the same block is centered between the screen edge and the hubs (316). #}
+       Without tabs the same block is centered between the screen edge and the hubs (316).
+       The full hero, 317 high with its summary, starts below the 125 tab header on library
+       Recommended views (above the 486 hubs). Without tabs (Home root, pinned views, empty
+       libraries) it slides up 40 to posy 85, centered between the screen edge and the hubs. #}
     <posy>{% if theme.compact_hubs %}{{ vscale(158) }}{% else %}{{ vscale(125) }}{% endif %}</posy>
     <height>{{ vscale(388) }}</height>
     {# A scrolling label keeps Kodi redrawing at 60 FPS while it scrolls, and some builds never stop it:
