@@ -230,6 +230,7 @@ class SeasonsTest(KodiTestCase):
                 for k in (
                     'type',
                     'thumb',
+                    'grandparentArt',
                     'summary',
                     'parentRatingKey',
                     'parentIndex',
@@ -242,6 +243,7 @@ class SeasonsTest(KodiTestCase):
             {
                 'type': 'episode',
                 'thumb': '/api/v2/artwork/episode-1-2-1/still.x',
+                'grandparentArt': '/api/v2/artwork/series-1/b.x',
                 'summary': 'It starts.',
                 'parentRatingKey': 'season-1-2',
                 'parentIndex': '2',
@@ -256,6 +258,33 @@ class SeasonsTest(KodiTestCase):
             [('f1', '4k', '/library/parts/f1/file'), ('f2', '720', '/library/parts/f2/file')],
         )
         self.assertEqual(root[1].findall('Media'), [])
+
+    def test_a_seasons_episodes_prefer_series_backdrop_and_keep_child_backdrop_when_detail_has_none(self):
+        season_with_show_bg = dict(
+            SEASON_DETAIL,
+            backdrop_url='/api/v2/artwork/season-1-2/b.x',
+            series_backdrop_url='/api/v2/artwork/series-1/show-b.x',
+        )
+        server, _ = make_server(routes(**{'GET /api/v2/catalog/items/season-1-2': season_with_show_bg}))
+
+        root = server.query('/library/metadata/season-1-2/children')
+
+        self.assertEqual(root[0].get('grandparentArt'), '/api/v2/artwork/series-1/show-b.x')
+
+        season_without_bg = {k: v for k, v in SEASON_DETAIL.items() if k != 'backdrop_url'}
+        child_with_show_bg = episode(1, 2, 1, series_backdrop_url='/api/v2/artwork/series-1/row-b.x')
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/season-1-2': season_without_bg,
+                    'GET /api/v2/catalog/items/season-1-2/episodes': {'items': [child_with_show_bg]},
+                }
+            )
+        )
+
+        root = server.query('/library/metadata/season-1-2/children')
+
+        self.assertEqual(root[0].get('grandparentArt'), '/api/v2/artwork/series-1/row-b.x')
 
     def test_a_movie_has_no_children(self):
         server, session = make_server(routes())
@@ -301,6 +330,24 @@ class AllEpisodesTest(KodiTestCase):
         )
         self.assertEqual(root.get('totalSize'), '5')
         self.assertEqual([e.get('parentRatingKey') for e in root][2:4], ['season-1-1', 'season-1-2'])
+        self.assertEqual([e.get('grandparentArt') for e in root], ['/api/v2/artwork/series-1/b.x'] * 5)
+
+    def test_all_leaves_keeps_child_series_backdrop_when_series_has_none(self):
+        show_without_bg = series(1, 'Harbor Lights')
+        child_with_show_bg = episode(1, 1, 1, series_backdrop_url='/api/v2/artwork/series-1/row-b.x')
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/series-1': show_without_bg,
+                    'GET /api/v2/catalog/series/series-1/seasons': {'items': [season(1, 1)]},
+                    'GET /api/v2/catalog/items/season-1-1/episodes': {'items': [child_with_show_bg]},
+                }
+            )
+        )
+
+        root = server.query('/library/metadata/series-1/allLeaves')
+
+        self.assertEqual(root[0].get('grandparentArt'), '/api/v2/artwork/series-1/row-b.x')
 
     def test_all_episodes_carry_the_shows_clear_logo(self):
         own_episode = '/api/v2/artwork/tmdb/tv/1/ep-2/logo.x.webp?exp=2000000000&sig=ZXBpc29kZQ'

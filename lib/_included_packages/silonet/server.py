@@ -68,6 +68,7 @@ class SiloServer(ProviderServer):
     # getImageTranscodeURL() hands artwork back as Silo serves it, full size: there's no small copy to measure a clear
     # logo's shape with (util.clearLogoFrom())
     resizesImages = False
+    blursImages = False
 
     def __init__(self, stored, client):
         ProviderServer.__init__(self, stored, client, client.baseUrl)

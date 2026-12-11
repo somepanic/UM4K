@@ -78,6 +78,7 @@ def itemElement(item):
         if kind == 'episode':
             setIf(attrs, 'grandparentTitle', item.get('series_title'))
             setIf(attrs, 'grandparentThumb', item.get('series_poster_url'))
+            setIf(attrs, 'grandparentArt', item.get('series_backdrop_url'))
             setIf(attrs, 'grandparentRatingKey', item.get('series_id'))
             if item.get('series_id'):
                 attrs['grandparentKey'] = '/library/metadata/' + item['series_id']

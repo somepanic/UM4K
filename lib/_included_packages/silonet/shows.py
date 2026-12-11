@@ -30,12 +30,16 @@ def showOf(detail):
             'series_poster_url': detail.get('poster_url'),
             'backdrop_url': detail.get('backdrop_url'),
         }
+        series_backdrop = detail.get('backdrop_url')
     else:
         show = {
             'series_id': detail.get('series_id'),
             'series_title': detail.get('series_title'),
             'backdrop_url': detail.get('backdrop_url'),
         }
+        series_backdrop = detail.get('series_backdrop_url') or detail.get('backdrop_url')
+    if series_backdrop:
+        show['series_backdrop_url'] = series_backdrop
     if detail.get('logo_url'):
         show['logo_url'] = detail['logo_url']
     return show

@@ -138,17 +138,22 @@ def clearLogoUrl(item):
     return ''
 
 
+def parentArt(item):
+    """Relative parent Backdrop image path for a BaseItemDto, or ''."""
+    parent_id = item.get('ParentBackdropItemId')
+    parent_backdrops = item.get('ParentBackdropImageTags') or []
+    if parent_id and parent_backdrops and parent_backdrops[0]:
+        return buildImageUrl('', str(parent_id), 'Backdrop', tag=parent_backdrops[0])
+    return ''
+
+
 def itemArt(item):
     """Relative Backdrop image path for a BaseItemDto (falling back to parent backdrop), or ''."""
     item_id = item.get('Id')
     backdrops = item.get('BackdropImageTags') or []
-    if item_id and backdrops:
+    if item_id and backdrops and backdrops[0]:
         return buildImageUrl('', item_id, 'Backdrop', tag=backdrops[0])
-    parent_id = item.get('ParentBackdropItemId')
-    parent_backdrops = item.get('ParentBackdropImageTags') or []
-    if parent_id and parent_backdrops:
-        return buildImageUrl('', parent_id, 'Backdrop', tag=parent_backdrops[0])
-    return ''
+    return parentArt(item)
 
 
 def _leafCounts(item, user_data, is_season=False):
@@ -274,6 +279,7 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
                     attrs['grandparentThumb'] = buildImageUrl(
                         '', series_id, 'Primary', tag=item['SeriesPrimaryImageTag']
                     )
+            setIf(attrs, 'grandparentArt', parentArt(item))
             season_id = item.get('SeasonId')
             if season_id:
                 season_id = str(season_id)
