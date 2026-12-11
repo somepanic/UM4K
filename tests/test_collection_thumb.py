@@ -12,6 +12,8 @@ from kodienv import ENV
 ENV.abort_requested = True
 from plexnet import plexlibrary  # noqa: E402
 
+from lib.windows.mixins import spoilers  # noqa: E402
+
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 from .silonet_items import BASE, make_server  # noqa: E402
 
@@ -21,6 +23,11 @@ SIGNED_POSTER = '/api/v2/artwork/c1/poster/w300.webp?exp=2000000000&sig=bWFkZS11
 class FakePlexServer:
     def buildUrl(self, path, includeToken=False):
         return 'http://plex.lan:32400' + path
+
+    def getImageTranscodeURL(self, path, width, height, **extraOpts):
+        if not path:
+            return ''
+        return self.buildUrl(path)
 
 
 class SiloCollectionCoverTest(KodiTestCase):
@@ -45,9 +52,11 @@ class SiloCollectionCoverTest(KodiTestCase):
 
 
 class PlexCompositeCoverTest(KodiTestCase):
-    def collection(self, thumb):
+    def collection(self, thumb=None, **attrib):
         ensure_plex_interface()
-        elem = ElementTree.Element('Directory', type='collection', ratingKey='7', thumb=thumb)
+        if thumb is not None:
+            attrib['thumb'] = thumb
+        elem = ElementTree.Element('Directory', type='collection', ratingKey='7', **attrib)
         return plexlibrary.Collection(elem, server=FakePlexServer())
 
     def test_its_own_size_replaces_plexs(self):
@@ -63,3 +72,16 @@ class PlexCompositeCoverTest(KodiTestCase):
         collection = self.collection('')
 
         self.assertEqual((collection.defaultThumb, collection.artCompositeURL(256, 256)), ('', ''))
+
+    def test_default_thumb_without_a_thumb_transcodes_empty(self):
+        for thumb in ('', None):
+            with self.subTest(thumb=thumb):
+                collection = self.collection(thumb)
+
+                self.assertEqual(collection.defaultThumb.asTranscodedImageURL(244, 366), '')
+
+    def test_wide_art_without_art_or_thumb_transcodes_empty(self):
+        collection = self.collection()
+        image, opts = spoilers.SpoilersMixin().wideArt(collection)
+
+        self.assertEqual(image.asTranscodedImageURL(244, 366, **opts), '')
