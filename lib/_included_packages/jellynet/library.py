@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from .client import log
 from .errors import JellyfinAuthError, JellyfinError
-from .items import POSTER, WIDE, container, hubElement, isSupportedItem, itemElements, withCardShape
+from .items import POSTER, SQUARE, WIDE, container, hubElement, isSupportedItem, itemElements, withCardShape
 
 # Plex SEARCHTYPES values relevant to library listings
 MOVIE_TYPE = '1'
@@ -39,8 +39,8 @@ MIXED = 'mixed'
 MIXED_ITEM_TYPES = 'Movie,Series'
 
 # A library page's Recently Added shape when not a poster (libraryRows()): a show library's latest episodes wide, as on
-# jellyfin-web's TV Suggestions tab; a mixed library's wide, as on its Home row
-LIBRARY_LATEST_SHAPES = {'tvshows': WIDE, MIXED: WIDE}
+# jellyfin-web's TV Suggestions tab; a mixed library's wide, as on its Home row; music square
+LIBRARY_LATEST_SHAPES = {'tvshows': WIDE, MIXED: WIDE, 'music': SQUARE}
 
 
 def collectionType(view):
