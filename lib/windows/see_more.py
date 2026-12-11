@@ -58,6 +58,20 @@ class SeeMoreWindow(collection.BoundedGridWindow, TasksMixin):
         collection.BoundedGridWindow.doClose(self)
 
 
+def _containerTotal(items):
+    """Total item count reported by the server on a chunk's container, or 0 when absent."""
+    container = getattr(items, 'container', None)
+    if container is None and items:
+        container = getattr(items[0], 'container', None)
+    total = getattr(container, 'totalSize', None) if container is not None else None
+    if not total:
+        return 0
+    try:
+        return total.asInt() if hasattr(total, 'asInt') else int(total)
+    except (TypeError, ValueError):
+        return 0
+
+
 class HubGridWindow(SeeMoreWindow, SpoilersMixin):
     """A Home row's every item, from its See more pill (HomeWindow.openSeeMore()): the row's whole list from the
     server, in the row's tile shape."""
@@ -81,6 +95,7 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         self.base = grid_labels.baseIdentifier(self.hub)
         self.sectionId = kwargs.get('section_id')
         self.total = 0
+        self._fallback = ''
         self._requested = set()
         self._fillLock = threading.Lock()
 
@@ -97,19 +112,23 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         total = data.attrib.get('totalSize') if data is not None else None
         return int(total) if total is not None else len(self.hub.items)
 
+    def _fallbackImage(self):
+        kind = self.hub.items[0].TYPE if self.hub and self.hub.items else None
+        return 'script.plex/thumb_fallbacks/{0}.png'.format(self.FALLBACKS.get(kind, 'movie'))
+
+    def _placeholder(self, pos):
+        mli = kodigui.ManagedListItem('')
+        mli.setProperty('thumb.fallback', getattr(self, '_fallback', '') or self._fallbackImage())
+        mli.setProperty('index', str(pos))
+        return mli
+
     def setup(self):
         self.setProperty('grid.title', self.rowTitle)
         # no group buttons under the title (the credits grid's Cast / Crew)
         self.setBoolProperty('grid.groups', False)
         self.total = self.count()
-        kind = self.hub.items[0].TYPE if self.hub.items else None
-        fallback = 'script.plex/thumb_fallbacks/{0}.png'.format(self.FALLBACKS.get(kind, 'movie'))
-        placeholders = []
-        for pos in range(self.total):
-            mli = kodigui.ManagedListItem('')
-            mli.setProperty('thumb.fallback', fallback)
-            mli.setProperty('index', str(pos))
-            placeholders.append(mli)
+        self._fallback = self._fallbackImage()
+        placeholders = [self._placeholder(pos) for pos in range(self.total)]
         self.gridControl.reset()
         if not placeholders:
             return
@@ -137,6 +156,8 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
                     self.updatePanelFrom(mli.dataSource)
 
     def _requestAround(self, pos):
+        if not self.total:
+            return
         for start in set(((pos // self.CHUNK_SIZE) * self.CHUNK_SIZE,
                           (min(pos + self.CHUNK_AHEAD, self.total - 1) // self.CHUNK_SIZE) * self.CHUNK_SIZE)):
             if start in self._requested or start >= self.total:
@@ -146,9 +167,10 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
 
     def _fetchChunk(self, start):
         """On a worker: the chunk at start, written into its placeholders."""
-        size = min(self.CHUNK_SIZE, self.total - start)
         try:
-            items = plexobjects.listItems(self.hub.server, self.hub.key, offset=start, limit=size)
+            # Always request a full CHUNK_SIZE so servers without an upfront total (e.g. Jellyfin
+            # /Items/Latest) advance past their initial window and return every item for this chunk.
+            items = plexobjects.listItems(self.hub.server, self.hub.key, offset=start, limit=self.CHUNK_SIZE)
             # episodes' panels in their season's colours (panel_colors.py), before they show; albums' after
             panel_colors.warm(items)
             panel_colors.warmLater(items)
@@ -156,7 +178,15 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
             util.DEBUG_LOG('See more: chunk {0} of {1} failed: {2}', start, self.hub.key, e)
             self._requested.discard(start)
             return
+        container_total = _containerTotal(items)
+        grew = False
+        selected = None
         with self._fillLock:
+            if container_total > self.total:
+                extra = [self._placeholder(pos) for pos in range(self.total, container_total)]
+                self.gridControl.addItems(extra, preserve_selection=True)
+                self.total = container_total
+                grew = True
             for offset, obj in enumerate(items):
                 pos = start + offset
                 if pos >= self.total:
@@ -166,6 +196,8 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
             selected = self.gridControl.getSelectedPos()
             if selected is not None and start <= selected < start + len(items):
                 self.updatePanelFrom(items[selected - start])
+        if grew and selected is not None:
+            self._requestAround(selected)
 
     def fillItem(self, mli, obj):
         hide = obj.TYPE == 'episode' and self.noTitles and self.hideSpoilers(obj)
