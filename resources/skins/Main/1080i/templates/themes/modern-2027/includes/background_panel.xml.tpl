@@ -32,8 +32,9 @@
     <colordiffuse>FF111111</colordiffuse>
 </control>
 {% endif %}
-{# On Home the classic dither stays on one opaque draw during each of the five colour steps. #}
-{% if home_panel and core.panel_crossfade and core.panel_dither == "classic" %}
+{# On Home the classic and baked dithers step through five opaque colours instead of crossfading the full-screen image
+   (HomeWindow._paintRested()); the bake follows the last step once the focus rests. #}
+{% if home_panel and core.panel_crossfade and core.panel_dither in ("classic", "bake") %}
 <control type="image" id="2110">
 {% else %}
 <control type="image" id="2109">

@@ -3198,7 +3198,32 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self._lastPanelChange = now
         super(HomeWindow, self)._restPanel(values, delay)
 
+    # The small texture under the bake on show, else '': what the stepped panel fades from, as fadeFrames() reads the
+    # small textures only, never a bake
+    _panelUnderBake = ''
+
+    def _paintPanelTexture(self, path=None):
+        if path is not None:
+            self._panelUnderBake = ''
+        super(HomeWindow, self)._paintPanelTexture(path)
+
+    def _bakeFadedIn(self, values, baked, timer=None):
+        with kodigui._PANEL_LOCK:
+            if values == self._panelColors and (timer is None or self._panelTimer is timer):
+                under = self._panelUnderBake or self._panelTexture
+                self._paintPanelTexture(baked)
+                self._panelUnderBake = under
+
+    def _fadeInBake(self, values, baked, started):
+        if self._panelControlID != self.STEPPED_PANEL_CONTROL:
+            return super(HomeWindow, self)._fadeInBake(values, baked, started)
+        # The steps are over, and the stepped control has no crossfade to wait for.
+        self._bakeFadedIn(values, baked, timer=threading.current_thread())
+
     def _paintRested(self, values):
+        """The stepped control (2110: the classic and baked dithers): five opaque colour steps instead of a crossfade of
+        the full-screen image, which on a 4K box judders every move (2026-12-11). Whether the bake follows: in BAKE
+        mode, once the focus has rested."""
         if self._panelControlID != self.STEPPED_PANEL_CONTROL:
             return super(HomeWindow, self)._paintRested(values)
 
@@ -3206,21 +3231,31 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         with kodigui._PANEL_LOCK:
             if self._panelTimer is not timer or self._panelColors != values:
                 return False
-            source = self._panelTexture  # May be an intermediate frame from a reversed fade.
+            source = self._panelUnderBake or self._panelTexture  # May be an intermediate frame from a reversed fade.
             target = panel_texture.textureFor(values)
-        if source == target or not target:
+            already_baked = bool(self._panelUnderBake and self._panelUnderBake == target)
+        if not target or already_baked:
             return False
+        bake = panel_texture.mode() == panel_texture.BAKE
 
-        started = time.monotonic()
-        for step, path in enumerate(panel_texture.fadeFrames(source, target), 1):
-            deadline = started + self.PANEL_FADE * step / panel_texture.FADE_STEPS
-            if timer.finished.wait(max(0.0, deadline - time.monotonic())):
-                break
+        if source != target:
+            started = time.monotonic()
+            for step, path in enumerate(panel_texture.fadeFrames(source, target), 1):
+                deadline = started + self.PANEL_FADE * step / panel_texture.FADE_STEPS
+                if timer.finished.wait(max(0.0, deadline - time.monotonic())):
+                    return False
+                with kodigui._PANEL_LOCK:
+                    if self._panelTimer is not timer:
+                        return False
+                    self._paintPanelTexture(path)
+        if bake:
+            # Steps start at the press (_restPanel()); the bake waits for the focus to rest, so scrolls never bake.
+            if timer.finished.wait(max(0.0, self._lastPanelChange + self.PANEL_REST - time.monotonic())):
+                return False
             with kodigui._PANEL_LOCK:
                 if self._panelTimer is not timer:
-                    break
-                self._paintPanelTexture(path)
-        return False  # The stepped control uses the skin's classic dither mask.
+                    return False
+        return bake
 
     def setHeroInfo(self, ds):
         """The hero's window properties for ds. Any hub item can be it, so every field is read defensively: not every
