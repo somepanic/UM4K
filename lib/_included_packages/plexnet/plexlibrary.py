@@ -679,7 +679,7 @@ class Collection(media.MediaItem):
         """The thumb without the width and height Plex sizes a composite with (artCompositeURL() sets its own). The
         rest of its query stays: a Silo poster's is its signature (exp, sig), without which Silo answers 404."""
         if not self.thumb:
-            return ""
+            return plexobjects.PlexValue("", parent=self)
         path, _, query = self.thumb.partition("?")
         kept = [param for param in query.split("&") if param and param.split("=")[0] not in ("width", "height")]
         return plexobjects.PlexValue("?".join([path, "&".join(kept)]) if kept else path, parent=self)
