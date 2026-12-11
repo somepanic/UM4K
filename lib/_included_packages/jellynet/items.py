@@ -338,6 +338,7 @@ def itemElements(items, section_id=None, member_type=None, section_title=None, s
 CARD_SHAPE = 'cardShape'
 POSTER = 'poster'
 WIDE = 'ar16x9'
+SQUARE = 'square'
 
 
 def withCardShape(hub, shape):

@@ -382,6 +382,15 @@ class RecommendedRowsTest(KodiTestCase):
             },
         )
 
+    def test_music_library_recently_added_is_square(self):
+        from jellynet import library as jf_library
+
+        server, _ = self.rows_server(resume=page([]))
+
+        rows = jf_library.libraryRows(server.client, MUSIC, collection_type='music')
+
+        self.assertEqual([(h.get('title'), h.get('cardShape')) for h in rows], [('Recently Added', 'square')])
+
     def test_more_marks_a_row_with_more_than_it_shows(self):
         server, _ = self.rows_server(resume=page([movie(jid(1))], total=9))
 
