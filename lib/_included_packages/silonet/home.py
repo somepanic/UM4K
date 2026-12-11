@@ -22,25 +22,35 @@ WIDE_SECTION_TYPES = (CONTINUE_WATCHING_TYPE, 'next_up')
 ROW_PATH = '/hubs/silo/'
 
 
-def hubElement(section, key=None):
+def hubElement(section, key=None, *, use_total_when_finished=True):
     """One home section (with its items) as a Plex <Hub>; its key is the row's own path (SiloServer's route), the
     Home row's unless given."""
     items = itemElements(section.get('items'))
     kinds = {e.get('type') for e in items}
     continueWatching = section.get('section_type') == CONTINUE_WATCHING_TYPE
+    card_count = len(section.get('items') or ())
+    # BaseHub.reset() recomputes more from offset + size < totalSize, so a row with has_more but no total_count
+    # (Favorites, library rows) needs totalSize > len(items) to keep paging; once Hub.extend() fetches the next page,
+    # _row() answers the retrievable total. A Home section's total_count can exceed its own item limit, so only its
+    # explicit has_more means reading it without item_limit will return further cards.
+    has_more = bool(section.get('has_more'))
+    unanswered = 0
+    if has_more or use_total_when_finished:
+        unanswered = max(int(section.get('total_count') or 0) - card_count, int(has_more))
+    total = len(items) + unanswered
     hub = ElementTree.Element(
         'Hub',
         {
             # the section id before its type: Home keys rows by getCleanHubIdentifier(), which strips trailing
             # numeric parts, and Silo's ids are numbers
-            'hubIdentifier': CONTINUE_WATCHING
-            if continueWatching
-            else f'silo.{section["id"]}.{section["section_type"]}',
+            'hubIdentifier': (
+                CONTINUE_WATCHING if continueWatching else f'silo.{section["id"]}.{section["section_type"]}'
+            ),
             'title': section.get('title') or '',
             'type': kinds.pop() if len(kinds) == 1 else 'mixed',
             'size': str(len(items)),
-            'totalSize': str(section.get('total_count') or len(items)),
-            'more': '1' if section.get('has_more') else '0',
+            'totalSize': str(total),
+            'more': '1' if unanswered else '0',
             'key': key or ROW_PATH + section['id'],
             'cardShape': 'ar16x9' if section.get('section_type') in WIDE_SECTION_TYPES else 'poster',
         },
@@ -81,7 +91,7 @@ def homeRows(client, count, continueWatchingCount, capabilities):
         try:
             answer = client.request(
                 'GET', f'/api/v2/home/sections/{section["id"]}/items',
-                params=rowLimit(limit, capabilities, 'section_item_limit_max'),
+                params=rowLimit(limit, capabilities, 'row_item_limit_max'),
             )
             return section['id'], answer or {}
         except SiloError as e:
@@ -91,16 +101,14 @@ def homeRows(client, count, continueWatchingCount, capabilities):
     if missing:
         with ThreadPoolExecutor(max_workers=4, thread_name_prefix='silo-home') as pool:
             included.update(pool.map(fetch, missing))
-    return [hubElement(dict(section, **included[section['id']])) for section in sections
-            if included[section['id']] is not None]
+    return [
+        hubElement(dict(section, **included[section['id']]), use_total_when_finished=False)
+        for section in sections
+        if included[section['id']] is not None
+    ]
 
 
-def rowItems(client, sectionId, capabilities):
-    """Every item element of one Home row that Silo answers: from the start, at most section_item_limit_max."""
-    limit = capabilities.get('section_item_limit_max')
-    answer = client.request(
-        'GET',
-        f'/api/v2/home/sections/{sectionId}/items',
-        params=rowLimit(limit, capabilities, 'section_item_limit_max'),
-    )
+def rowItems(client, sectionId):
+    """Every card up to the Home section's own limit. Supplying item_limit can only reduce that window."""
+    answer = client.request('GET', f'/api/v2/home/sections/{sectionId}/items')
     return itemElements((answer or {}).get('items'))

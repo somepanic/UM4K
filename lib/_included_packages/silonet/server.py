@@ -107,10 +107,9 @@ class SiloServer(ProviderServer):
             handler = functools.partial(
                 lists.change, self.client, lists.WATCHLIST, kwargs['ratingKey'], lists.ACTIONS[route]
             )
-        if handler is None and route == '/library/sections/watchlist/all':
-            handler = functools.partial(
-                lists.items, self.client, lists.WATCHLIST, kwargs.get('offset'), kwargs.get('limit')
-            )
+        if handler is None and route == lists.WATCHLIST_SECTION + '/all':
+            start, size = library.window(dict(parse_qsl(queryString)), kwargs.get('offset'), kwargs.get('limit'))
+            handler = functools.partial(lists.items, self.client, lists.WATCHLIST, start, size)
         userState = USERSTATE_PATH.match(route) if handler is None else None
         if userState:
             handler = functools.partial(lists.userState, self.client, userState.group(1))
@@ -204,7 +203,7 @@ class SiloServer(ProviderServer):
             rowId = route[len(home.ROW_PATH) :]
             items = lists.rowItems(self.client, rowId)
             if items is None:
-                items = home.rowItems(self.client, rowId, self.homeCapabilities())
+                items = home.rowItems(self.client, rowId)
         start = offset or 0
         page = [] if limit == 0 else items[start : None if limit is None else start + limit]
         root = container(page, offset=start)
