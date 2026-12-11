@@ -687,7 +687,11 @@
              matched the OLD (pre-2026-09-04) icon set's 180x145 canvas (~1.241) - not a coincidence,
              it was sized to it - which is why a plain resize (not just a square fix) is what actually
              matches these icons' real, already-correct convention elsewhere, rather than an arbitrary
-             new number. -->
+             new number. The icons are script.plex/modern-2027/buttons/player/osd/: PM4K's own 180x145
+             player icons (buttons/player/modern/) cut square, 72x72. A button has no aspectratio of its own,
+             so the 180x145 ones were squeezed to 81% of their width in these square boxes, their glyphs
+             about 17 high; cut square, a 36 glyph shows at 35 as the pills above are laid out around, and
+             VS10's badge at 36 across. -->
         {% for cid, icon, prop, left, right in ((404, "previous", "nav.previous", "noop", 409), (409, "next", "nav.next", 404, 403)) %}
         <control type="group">
             <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
@@ -714,8 +718,8 @@
                 <ondown>100</ondown>
                 <onleft>{{ left }}</onleft>
                 <onright>{{ right }}</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}{{ icon }}{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}{{ icon }}.png</texturenofocus>
+                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/modern-2027/buttons/player/osd/{{ icon }}.png</texturefocus>
+                <texturenofocus colordiffuse="CCE9E6E7">script.plex/modern-2027/buttons/player/osd/{{ icon }}.png</texturenofocus>
                 <label> </label>
             </control>
         </control>
@@ -743,8 +747,8 @@
                 <ondown>100</ondown>
                 <onleft>409</onleft>
                 <onright>412</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}settings{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}settings.png</texturenofocus>
+                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/modern-2027/buttons/player/osd/settings.png</texturefocus>
+                <texturenofocus colordiffuse="CCE9E6E7">script.plex/modern-2027/buttons/player/osd/settings.png</texturenofocus>
                 <label> </label>
             </control>
         </control>
@@ -778,8 +782,8 @@
                 <ondown>100</ondown>
                 <onleft>403</onleft>
                 <onright>413</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ theme.assets.buttons.base }}subtitle{{ theme.assets.buttons.focusSuffix }}.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">{{ theme.assets.buttons.base }}subtitle.png</texturenofocus>
+                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/modern-2027/buttons/player/osd/subtitle.png</texturefocus>
+                <texturenofocus colordiffuse="CCE9E6E7">script.plex/modern-2027/buttons/player/osd/subtitle.png</texturenofocus>
                 <label> </label>
             </control>
         </control>
@@ -811,8 +815,8 @@
                 <ondown>100</ondown>
                 <onleft>412</onleft>
                 <onright>noop</onright>
-                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/buttons/player/modern/vs10.png</texturefocus>
-                <texturenofocus colordiffuse="CCE9E6E7">script.plex/buttons/player/modern/vs10.png</texturenofocus>
+                <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>script.plex/modern-2027/buttons/player/osd/vs10.png</texturefocus>
+                <texturenofocus colordiffuse="CCE9E6E7">script.plex/modern-2027/buttons/player/osd/vs10.png</texturenofocus>
                 <label> </label>
             </control>
         </control>
