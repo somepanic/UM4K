@@ -1834,6 +1834,13 @@ class SeekPlayerHandler(BasePlayerHandler):
             # reinit the auto sync state with our current video
             subs.init_auto_sync(video=self.player.video)
             path = subs.getSubtitleServerPath(auto_sync=subs.should_auto_sync)
+            if path and self.isDirectPlay:
+                server = getattr(self.player.video, 'server', None)
+                if getattr(server, 'platform', None) == 'silo':
+                    playback_id = self.playbackID
+                    path = server.subtitlePlaybackPath(subs.getSubtitlePath(auto_sync=subs.should_auto_sync))
+                    if not path or playback_id != self.playbackID:
+                        return
             if not path and getattr(getattr(self.player.playerObject, 'metadata', None), 'isTranscoded', False):
                 # a Jellyfin transcode carries the chosen subtitle as its own file (PlaybackInfo's DeliveryUrl)
                 server = getattr(self.player.video, 'server', None)

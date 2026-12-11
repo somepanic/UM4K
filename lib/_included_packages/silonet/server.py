@@ -5,6 +5,7 @@ empty container (logged once): each port phase maps the paths its screens need.
 """
 
 import functools
+import os
 import re
 import time
 from urllib.parse import parse_qsl, urlsplit
@@ -247,13 +248,49 @@ class SiloServer(ProviderServer):
             self._libraryPaths = {str(entry.get('id')): entry.get('paths') or [] for entry in data.get('items') or []}
         return list(self._libraryPaths.get(str(libraryId), []))
 
+    @staticmethod
+    def _origin(parsed):
+        port = parsed.port
+        if port is None:
+            port = {'https': 443, 'http': 80}.get(parsed.scheme)
+        return parsed.scheme, parsed.hostname, port
+
+    def _subtitleArtifact(self, path):
+        fileId, source, ref = (path[len(SUBTITLE_KEY) :].split('?')[0].split('/') + ['', '', ''])[:3]
+        attempt = self.playback.attemptFor(fileId)
+        return attempt, attempt.sidecarUrl(source, ref) if attempt is not None else None
+
+    def subtitlePlaybackPath(self, path):
+        """Resolve a selected subtitle to a local file, or to an unauthenticated URL on another origin."""
+        if not path.startswith(SUBTITLE_KEY):
+            return None
+        attempt, url = self._subtitleArtifact(path)
+        if not url:
+            return None
+        try:
+            parsed = urlsplit(url.partition('|')[0])
+            if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None:
+                return None
+            if self._origin(parsed) != self._origin(urlsplit(self.client.baseUrl)):
+                return parsed.geturl()
+        except ValueError:
+            return None
+        if not self.client.credentials.accessToken:
+            return None
+        suffix = os.path.splitext(parsed.path)[1].lower()
+        if not re.fullmatch(r'\.[a-z0-9]{1,8}', suffix):
+            return None
+        try:
+            return attempt.subtitleFile(parsed.geturl(), suffix)
+        except (OSError, SiloError) as error:
+            log(f'subtitle download failed: {type(error).__name__}')
+            return None
+
     def buildUrl(self, path, includeToken=False):
         """An absolute URL for a path. A subtitle file's key (silonet.detail: /silo/subtitles/<file>/<source>/<ref>)
         is the URL the playing attempt's plan lists for it."""
         if path.startswith(SUBTITLE_KEY):
-            fileId, source, ref = (path[len(SUBTITLE_KEY) :].split('?')[0].split('/') + ['', '', ''])[:3]
-            attempt = self.playback.attemptFor(fileId)
-            url = attempt.sidecarUrl(source, ref) if attempt is not None else None
+            _, url = self._subtitleArtifact(path)
             if url:
                 return url
         return path if '://' in path else self.client.baseUrl + path
