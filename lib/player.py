@@ -1731,76 +1731,41 @@ class SeekPlayerHandler(BasePlayerHandler):
                 util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as player not available or no "
                                "subtitles found")
                 return 0
-            if kodisubs:
-                # find embedded subtitle stream in Plex
-                ess = None
-                ext_subs_amount = 0
-                for ss in self.player.video.subtitleStreams:
-                    if not ss.languageCode:
-                        util.DEBUG_LOG("Skipping subtitle: {}, no language code found".format(ss))
-                        continue
-                    if not ess and ss.embedded:
-                        ess = ss
-                    # ss.score: only downloaded external subtitles have a score; skip them, as they're not visible to
-                    # Kodi
-                    elif not ss.embedded and not ss.score:
-                        ext_subs_amount += 1
+            embedded = [stream for stream in self.player.video.subtitleStreams if stream.embedded]
+            if not embedded:
+                return 0
 
-                if not ess:
-                    self._subtitleStreamOffset = 0
-                    util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning zero as we didn't find an embedded subtitle")
-                    return 0
+            # A file attached later can be at the end of Kodi's list. Remove labeled external tracks before inferring
+            # how many unlabeled external tracks Kodi prepended, and retain Kodi's actual indices.
+            external_label = xbmc.getLocalizedString(21602)
+            if external_label:
+                kodisubs = [sub for sub in kodisubs if not sub['name'].endswith(external_label)]
+            if not kodisubs:
+                return 0
+            candidates = kodisubs[max(0, len(kodisubs) - len(embedded)) :]
+            self._subtitleStreamOffset = candidates[0]['index'] - embedded[0].typeIndex
 
-                util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Found embedded subtitle at: {}; Kodi subtitles: {}", ext_subs_amount, kodisubs)
+            for position, stream in enumerate(embedded):
+                language = resolveLanguage(stream.languageCode) or resolveLanguage(stream.languageCode, part="part2b")
+                if language is not None:
+                    break
+            else:
+                return self._subtitleStreamOffset
 
-                # find embedded subtitle stream in Kodi stream list
-                # we know Kodi puts external subtitles first, start there (Kodi might see more external subs or the PMS
-                # hasn't detected them, so we still need to find the embedded sub we're searching for)
-
-                # use iso639 to determine the streams' languages (Kodi uses the bibliographic language code, Plex uses
-                # the terminological one (e.g: ger vs. deu, fre vs. fra)
-                # resolveLanguage rather than languages.get: Plex also emits codes that
-                # aren't ISO-639 (e.g. "pob"), and a KeyError here would abort the seek
-                ess_lang = resolveLanguage(ess.languageCode)
-                for sub in kodisubs[ext_subs_amount:]:
-                    sub_language = sub['language'].strip(",.()- \x00")
-                    # we're expecting Kodi to return a 3-char part2b, if it doesn't, try to fix
-                    if len(sub_language) < 3:
-                        # kodi somehow mismatched the language and/or the subtitle was mis-tagged (e.g. pt (BR))
-                        util.DEBUG_LOG(
-                            "SeekHandler: subtitleStreamOffset: Found broken language definition in Kodi subtitle {}; trying to fix",
-                            sub)
-                        try:
-                            sub_language = languages.get(part1=sub_language).part2b
-                            util.LOG(
-                                "SeekHandler: subtitleStreamOffset: Fixed broken Kodi subtitle language for {} to: {}",
-                                sub, sub_language)
-                        except:
-                            util.LOG("SeekHandler: subtitleStreamOffset: Couldn't find language for Kodi subtitle {}; ignoring", sub)
-                            continue
-
-                    if (ess_lang is not None and
-                            sub['isdefault'] == ess.default.asBool() and sub['isforced'] == ess.forced.asBool() and
-                            sub['name'] == six.ensure_str(ess.title) and
-                            resolveLanguage(sub_language, part="part2b") == ess_lang):
-                        self._subtitleStreamOffset = sub['index'] - ess.typeIndex
-                        util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset: {} ({})",
-                                       self._subtitleStreamOffset, sub)
-                        return self._subtitleStreamOffset
-
-                util.LOG("SeekHandler: Couldn't find embedded subtitle in Kodi subtitle list: {}, assuming no difference", ess)
-                self._subtitleStreamOffset = 0
-
-                # old implementation
-                # embeddedStreams = list(filter(lambda x: x.embedded, self.player.video.subtitleStreams))
-                # difflen = len(kodisubs) - len(embeddedStreams)
-                ## does our sub-count differ from the one Kodi sees? if so, adjust the offset
-                # if difflen > 0:
-                #    self._subtitleStreamOffset = difflen
-                #    return self._subtitleStreamOffset
-                ## if not, do we have external subtitles? if so, we need to adjust the offset
-                # self._subtitleStreamOffset = len(list(filter(lambda x: not x.embedded, self.player.video.subtitleStreams)))
-                # return self._subtitleStreamOffset
+            matches = []
+            for index, sub in enumerate(candidates):
+                code = sub['language'].strip(",.()- \x00")
+                kodi_language = resolveLanguage(code, part="part2b") or resolveLanguage(code)
+                if kodi_language != language or sub['isforced'] != stream.forced.asBool():
+                    continue
+                # The expected position wins when language and forced agree. Title or default metadata can differ,
+                # and a later same-language track can coincidentally have the exact metadata.
+                exact = sub['isdefault'] == stream.default.asBool() and sub['name'] == six.ensure_str(stream.title)
+                matches.append((index != position, not exact, sub['index']))
+            if matches:
+                self._subtitleStreamOffset = min(matches)[-1] - stream.typeIndex
+            util.DEBUG_LOG("SeekHandler: subtitleStreamOffset: Returning offset {}", self._subtitleStreamOffset)
+            return self._subtitleStreamOffset
         return 0
 
     def setSubtitles(self, do_sleep=True, honor_forced_subtitles_override=True, honor_deselect_subtitles=True,
