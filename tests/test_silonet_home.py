@@ -60,7 +60,7 @@ class HomeRowsTest(KodiTestCase):
                 ('continueWatching', 'Continue Watching', ['movie-1'], '0', 1),
                 ('silo.2.recently_added', 'Recently Added', ['movie-2', 'movie-3', 'movie-4'], '1', 30),
                 ('silo.3.genre', 'Drama', ['movie-5'], '0', 1),
-                ('silo.favorites.favorites', 'Favorites', ['movie-9'], '1', 1),
+                ('silo.favorites.favorites', 'Favorites', ['movie-9'], '1', 2),
             ],
         )
         self.assertEqual([h.get('key') for h in hubs][1:], ['/hubs/silo/2', '/hubs/silo/3', '/hubs/silo/favorites'])
@@ -122,7 +122,18 @@ class HomeRowsTest(KodiTestCase):
         server.hubs(count=80)
 
         self.assertEqual(session.asked('GET /api/v2/home/layout'), [{'include_items': 3, 'item_limit': 50}])
-        self.assertEqual(session.asked('GET /api/v2/home/sections/3/items'), [{'item_limit': 80}])
+        self.assertEqual(session.asked('GET /api/v2/home/sections/3/items'), [{'item_limit': 50}])
+
+    def test_a_rows_item_limit_goes_by_row_item_limit_max(self):
+        # getHomeSectionItems takes item_limit up to row_item_limit_max (HomeCapabilities);
+        # section_item_limit_max is listHomeSections' and listLibrarySections'
+        server, session = make_server(
+            routes(**{'GET /api/v2/home/capabilities': {'include_items_max': 3, 'section_item_limit_max': 100}})
+        )
+
+        server.hubs(count=10)
+
+        self.assertEqual(session.asked('GET /api/v2/home/sections/3/items'), [None])
 
     def test_no_limits_without_capabilities(self):
         server, session = make_server(routes(**{'GET /api/v2/home/capabilities': {}}))
@@ -196,6 +207,95 @@ class HomeRowsTest(KodiTestCase):
         self.assertEqual([item.ratingKey for item in nextPage], ['movie-3', 'movie-4'])
         self.assertFalse(row.more)  # the last page: Home stops asking
 
+    def test_favorites_without_total_count_keeps_paging_after_reset(self):
+        # HomeWindow._showHub() calls hub.reset(), which recalculates more from offset + size < totalSize
+        films = [movie(n) for n in range(1, 6)]
+
+        def favorites(params):
+            return page(films[: params['limit']], has_more=params['limit'] < len(films))
+
+        server, _ = make_server(routes(**{'GET /api/v2/favorites': favorites}))
+        row = next(hub for hub in server.hubs(count=2) if hub.hubIdentifier == 'silo.favorites.favorites')
+
+        row.reset()
+
+        self.assertTrue(row.more.asBool())
+        page2 = row.extend(start=2, size=2)
+        self.assertEqual([item.ratingKey for item in page2], ['movie-3', 'movie-4'])
+        self.assertTrue(row.more.asBool())
+        page3 = row.extend(start=4, size=2)
+        self.assertEqual([item.ratingKey for item in page3], ['movie-5'])
+        self.assertFalse(row.more.asBool())
+
+    def test_a_row_advertises_only_retrievable_pages_without_a_limit_capability(self):
+        # No item_limit sent (no row_item_limit_max): Silo answers the row's own limit of cards with its total_count,
+        # and no has_more, which it sends only when the request carried item_limit
+        layout = dict(
+            LAYOUT,
+            included_sections=[{'id': '1', 'items': [movie(1)]}, {'id': '2', 'items': [movie(2)], 'total_count': 30}],
+        )
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/home/capabilities': {},
+                    'GET /api/v2/home/layout': layout,
+                    'GET /api/v2/home/sections/2/items': {'items': [movie(2)], 'total_count': 30},
+                }
+            )
+        )
+        row = next(hub for hub in server.hubs(count=10) if hub.hubIdentifier == 'silo.2.recently_added')
+
+        row.reset()
+
+        self.assertEqual(row.totalSize, 1)
+        self.assertFalse(row.more.asBool())
+
+    def test_a_home_row_can_page_past_the_explicit_limit_if_its_own_limit_is_larger(self):
+        films = [movie(n) for n in range(1, 56)]
+        layout = {
+            'sections': [{'id': '1', 'section_type': 'continue_watching', 'title': 'Continue Watching'}],
+            'included_sections': [{'id': '1', 'items': films[:50], 'has_more': True, 'total_count': 55}],
+        }
+
+        def section(params):
+            limit = params['item_limit'] if params else 55
+            return {'items': films[:limit], 'total_count': 55}
+
+        server, _ = make_server(
+            routes(**{'GET /api/v2/home/layout': layout, 'GET /api/v2/home/sections/1/items': section})
+        )
+        row = next(hub for hub in server.hubs(count=50) if hub.hubIdentifier == 'continueWatching')
+        row.reset()
+        self.assertTrue(row.more.asBool())
+
+        page = row.extend(start=50, size=10)
+
+        self.assertEqual([item.ratingKey for item in page], [f'movie-{n}' for n in range(51, 56)])
+        self.assertFalse(row.more.asBool())
+
+    def test_row_without_more_ends_after_reset(self):
+        # Rows with has_more=False (or omitted) and no total_count stay finished after hub.reset()
+        layout = dict(
+            LAYOUT,
+            included_sections=[
+                {
+                    'id': '1',
+                    'items': [movie(1), card('book-1', 'audiobook', 'A Book')],
+                    'has_more': False,
+                    'total_count': 2,
+                },
+            ],
+        )
+        server, _ = make_server(
+            routes(**{'GET /api/v2/home/layout': layout, 'GET /api/v2/favorites': page([movie(9)], has_more=False)})
+        )
+        hubs = {hub.hubIdentifier: hub for hub in server.hubs(count=10)}
+
+        for hub_id in ('continueWatching', 'silo.3.genre', 'silo.favorites.favorites'):
+            with self.subTest(hub_id=hub_id):
+                hubs[hub_id].reset()
+                self.assertFalse(hubs[hub_id].more.asBool())
+
 
 class SeeMoreTest(KodiTestCase):
     def test_a_home_rows_items(self):
@@ -204,7 +304,7 @@ class SeeMoreTest(KodiTestCase):
         chunk = server.query('/hubs/silo/2', offset=1, limit=1)
 
         self.assertEqual(([e.get('ratingKey') for e in chunk], chunk.get('totalSize')), (['movie-3'], '3'))
-        self.assertEqual(session.asked('GET /api/v2/home/sections/2/items'), [{'item_limit': 100}])
+        self.assertEqual(session.asked('GET /api/v2/home/sections/2/items'), [None])
 
     def test_without_capabilities(self):
         server, session = make_server(routes(**{'GET /api/v2/home/capabilities': {}}))
