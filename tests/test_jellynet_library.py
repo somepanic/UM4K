@@ -476,6 +476,31 @@ class SeeMoreTest(KodiTestCase):
             [(10, 'New 90', True), (10, 'New 100', True), (5, 'New 120', False)],
         )
 
+    def test_recently_added_counts_only_without_extra_fields(self):
+        mixed = [
+            movie(jid(101), 'Film'),
+            episode(jid(102), jid(103), jid(104), 1),
+            {'Type': 'MusicVideo', 'Id': jid(105), 'Name': 'Clip'},
+            {'Type': 'Series', 'Id': None, 'Name': 'Missing id'},
+        ]
+        server, session = make_server({'GET /Items/Latest': mixed})
+
+        count_root = server.query(f'/hubs/jellyfin/library/{FILMS}/latest?X-Plex-Container-Size=0')
+        page_root = server.query(
+            f'/hubs/jellyfin/library/{FILMS}/latest?X-Plex-Container-Start=0&X-Plex-Container-Size=1'
+        )
+
+        self.assertEqual((len(count_root), count_root.get('totalSize')), (0, '2'))
+        self.assertEqual(count_root.get('totalSize'), page_root.get('totalSize'))
+        asked_count, asked_page = session.asked('GET /Items/Latest')
+        self.assertEqual(
+            (asked_count['parentId'], asked_count['groupItems'], asked_count['limit']), (FILMS, 'true', 101)
+        )
+        self.assertNotIn('fields', asked_count)
+        self.assertEqual(asked_count['enableUserData'], 'false')
+        self.assertIn('fields', asked_page)
+        self.assertEqual(asked_page['enableUserData'], 'true')
+
     def test_an_unknown_row_is_empty(self):
         server, session = make_server()
 

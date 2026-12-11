@@ -270,11 +270,6 @@ def rowItems(client, row_spec, args=None, offset=None, limit=None):
         return container(itemElements(items), totalSize=total, offset=start)
 
     if row_kind == 'latest' and raw_target and '/' not in raw_target:
-        library_id = unquote(raw_target)
-        answer = client.get('/Items/Latest', params=library.latestParams(library_id, HOME_FIELDS, start, size))
-        items, _ = library.itemsAndTotal(answer)
-        elements = itemElements(items, section_id=library_id)
-        page = [] if size == 0 else elements[start : None if size is None else start + size]
-        return container(page, totalSize=len(elements), offset=start)
+        return library.latestPage(client, unquote(raw_target), HOME_FIELDS, start, size)
 
     return container()

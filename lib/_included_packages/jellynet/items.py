@@ -199,18 +199,18 @@ def _genreNames(item):
     return names
 
 
+def isSupportedItem(item):
+    """Whether one Jellyfin BaseItemDto dict maps to a Plex element (same check itemElement() applies)."""
+    return isinstance(item, dict) and item.get('Type') in ITEM_TYPES and bool(item.get('Id'))
+
+
 def itemElement(item, section_id=None, member_type=None, section_title=None, section_type=None):
     """Convert one Jellyfin BaseItemDto dict into its Plex <Video> or <Directory> element, or None if unsupported."""
-    if not isinstance(item, dict):
+    if not isSupportedItem(item):
         return None
-    kind = item.get('Type')
-    item_id = item.get('Id')
-    mapping = ITEM_TYPES.get(kind)
-    if mapping is None or not item_id:
-        return None
-
-    tag, plex_type = mapping
-    item_id = str(item_id)
+    kind = item['Type']
+    item_id = str(item['Id'])
+    tag, plex_type = ITEM_TYPES[kind]
     user_data = item.get('UserData')
     if not isinstance(user_data, dict):
         user_data = {}

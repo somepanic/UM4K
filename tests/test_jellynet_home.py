@@ -284,6 +284,30 @@ class HomeSeeMoreTest(KodiTestCase):
             [(10, 'New 90', True), (10, 'New 100', True), (5, 'New 120', False)],
         )
 
+    def test_latest_counts_only_without_extra_fields(self):
+        mixed = [
+            movie(jid(101), 'Film'),
+            series(jid(102), 'Show'),
+            {'Type': 'Audio', 'Id': jid(103), 'Name': 'Song'},
+            {'Type': 'Movie', 'Id': '', 'Name': 'Missing id'},
+            None,
+        ]
+        server, session = make_server({'GET /Items/Latest': mixed})
+
+        count_root = server.query(f'/jellyfin/home/latest/{FILMS}', limit=0)
+        page_root = server.query(f'/jellyfin/home/latest/{FILMS}', offset=0, limit=1)
+
+        self.assertEqual((len(count_root), count_root.get('totalSize')), (0, '2'))
+        self.assertEqual(count_root.get('totalSize'), page_root.get('totalSize'))
+        asked_count, asked_page = session.asked('GET /Items/Latest')
+        self.assertEqual(
+            (asked_count['parentId'], asked_count['groupItems'], asked_count['limit']), (FILMS, 'true', 101)
+        )
+        self.assertNotIn('fields', asked_count)
+        self.assertEqual(asked_count['enableUserData'], 'false')
+        self.assertIn('fields', asked_page)
+        self.assertEqual(asked_page['enableUserData'], 'true')
+
     def test_favorites_row_key_pages_the_favorites(self):
         server, session = make_server({'GET /Items': page([movie(jid(1))], total=3)})
 
