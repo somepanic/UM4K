@@ -1751,12 +1751,19 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         lastItem = self.lastItem
 
-        if action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_MOVE_LEFT) and lastItem:
+        if (action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_MOVE_LEFT) and lastItem
+                and (not self.hasSeasonTabs or util.getSetting('hubs_round_robin_other', False))):
             items = self.episodesPaginator.wrap(mli, lastItem, action)
             #xbmc.sleep(100)
             mli = self.episodeListControl.getSelectedItem()
             if items:
                 self.reloadItems(items)
+                if not getattr(self, 'closing', False) and mli and not mli.getProperty("is.boundary"):
+                    self.lastItem = mli
+                    self.setProgress(mli)
+                    self.fillRoles()
+                if not initial:
+                    self.manuallySelected = True
                 return True
 
         if mli != self.lastItem and not mli.getProperty("is.boundary"):
