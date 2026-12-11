@@ -5534,7 +5534,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             wide = with_art
             no_spoilers = False
-            if obj.type == 'episode' and hub.hubIdentifier in self.RESUME_ROWS and self.spoilerSetting != "off":
+            if obj.type == 'episode' and self.isResumeRow(hub.hubIdentifier) and self.spoilerSetting != "off":
                 obj._noSpoilers = no_spoilers = self.hideSpoilers(obj, use_cache=False)
 
             if obj.type == 'episode' and util.addonSettings.continueUseThumb and wide:
