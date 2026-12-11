@@ -188,8 +188,11 @@ class HubViewportTest(KodiTestCase):
                 for group in (rows, hero):
                     slides = [a.get('end') for a in group.findall('animation')
                               if 'hide.section_tabs' in a.get('condition', '')]
-                    offset = '0,-102' if group is hero else '0,-80'
-                    self.assertEqual(slides, [offset] if theme == 'modern-2027-compact' else [])
+                    if theme == 'modern-2027-compact':
+                        expected = ['0,-102'] if group is hero else ['0,-80']
+                    else:
+                        expected = ['0,-40'] if group is hero else []
+                    self.assertEqual(slides, expected)
                 self.assertIsNone(root.find(".//control[@id='2119']"))
                 for name in ('pre_play', 'episodes'):
                     self.assertTrue(any('Property(summary)' in c.findtext('label', '')
