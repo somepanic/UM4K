@@ -214,8 +214,11 @@ class ContinuousEpisodesPaginator(pagination.ContinuousRowMixin, EpisodesPaginat
     @property
     def initialPage(self):
         episode = self.parentWindow.episode
-        if not episode or not self.leafCount:
+        if not self.leafCount:
             return super(ContinuousEpisodesPaginator, self).initialPage
+        if not episode:
+            self.offset = 0
+            return self.getData(0, min(self.leafCount, self.PREFETCH_DISTANCE + 1))
         self.setEpisode(episode)
         size = self.initialPageSize * 2
         number = int(episode.index or 1)
@@ -232,11 +235,19 @@ class ContinuousEpisodesPaginator(pagination.ContinuousRowMixin, EpisodesPaginat
             rows = self.getData(start, size) or []
             if episode in rows:
                 absolute = start + rows.index(episode)
-                self.offset = max(0, min(absolute - self.initialPageSize // 2, self.leafCount - self.initialPageSize))
-                if start <= self.offset and self.offset + self.initialPageSize <= start + len(rows):
-                    first = self.offset - start
-                    return rows[first:first + self.initialPageSize]
-                return self.getData(self.offset, self.initialPageSize)
+                # Leave space to move in both directions before the row needs another page.
+                first = max(0, absolute - self.PREFETCH_DISTANCE)
+                end = min(self.leafCount, absolute + self.PREFETCH_DISTANCE + 1)
+                if start <= first and end <= start + len(rows):
+                    self.offset = first
+                    return rows[first - start : end - start]
+                expanded = self.getData(first, end - first) or []
+                if episode in expanded:
+                    self.offset = first
+                    return expanded
+                # The server may have returned an empty or short page. Keep the episode we already found.
+                self.offset = start
+                return rows
             if rows and number < int(rows[0].index or 0):
                 high = page - 1
             elif rows and number > int(rows[-1].index or 0):
@@ -249,7 +260,7 @@ class ContinuousEpisodesPaginator(pagination.ContinuousRowMixin, EpisodesPaginat
                 if page is None:
                     break
         self.offset = 0
-        return self.getData(0, self.initialPageSize)
+        return self.getData(0, min(self.leafCount, self.PREFETCH_DISTANCE + 1))
 
     def pageLoaded(self, cards):
         # Publish navigable cards first. The same worker enriches the page in one batch;
@@ -668,8 +679,6 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not self.hadUserInteraction and select_play_button:
             self.selectPlayButton()
         self.initialized = True
-        if isinstance(self.episodesPaginator, ContinuousEpisodesPaginator):
-            self.episodesPaginator.prefetch()
 
     def selectPlayButton(self):
         """Where a season opens, once its selected episode has loaded: Play, or the Modern (2027) theme's episode list (its

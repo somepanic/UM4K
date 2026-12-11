@@ -104,8 +104,103 @@ class ContinuousRowTest(KodiTestCase):
         rows = pages.initialPage
         self.assertIn(selected, rows)
         self.assertEqual(pages.offset + rows.index(selected), 777)
-        self.assertLessEqual(max(amount for offset, amount in calls), 36)
+        # the largest request is the first page: the episode and PREFETCH_DISTANCE cards each side
+        self.assertLessEqual(max(amount for offset, amount in calls), 2 * pages.PREFETCH_DISTANCE + 1)
         self.assertLessEqual(len(calls), 8)
+
+
+class Episodes(episodes.ContinuousEpisodesPaginator):
+    def createListItem(self, item):
+        return kodigui.ManagedListItem(str(item.index), data_source=item)
+
+    def prepareListItem(self, item, mli):
+        pass
+
+
+class OpenSeasonTest(KodiTestCase):
+    def test_losing_the_expanded_page_keeps_the_opened_episode(self):
+        library = [SimpleNamespace(index=i + 1) for i in range(100)]
+        requested = library[18]
+        native = RebindingList()
+        control = kodigui.ManagedControlList(SimpleNamespace(getControl=lambda _: native), 400, 5)
+        pages = Episodes(control, SimpleNamespace(episode=requested), leaf_count=len(library))
+        for failed_page in ([], library[:18]):
+            with self.subTest(returned=len(failed_page)):
+                pages.getData = mock.Mock(side_effect=[library[:36], failed_page])
+                pages.paginate()
+                self.assertTrue(control.items)
+                self.assertIs(control.getSelectedItem().dataSource, requested)
+
+    def test_opening_on_first_unwatched_episode_prefetches_only_after_navigation(self):
+        library = [SimpleNamespace(index=i + 1, isFullyWatched=i == 0) for i in range(20)]
+        native = RebindingList()
+        window = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        window.episodeListControl = kodigui.ManagedControlList(SimpleNamespace(getControl=lambda _: native), 400, 5)
+        window.episode = None
+        window.season = SimpleNamespace(isFullyWatched=False)
+        window.show_ = SimpleNamespace(ratingKey='show')
+        window.cameFrom = None
+        window.closing = False
+        window.hadUserInteraction = False
+        window.initialized = False
+        window.postpone_simple = mock.Mock()
+        window.setProgress = mock.Mock()
+        window.fillRoles = mock.Mock()
+        window.selectPlayButton = mock.Mock()
+        window.tasks = [object()]
+        window.hasSeasonTabs = True
+        pages = window.episodesPaginator = Episodes(window.episodeListControl, window, leaf_count=len(library))
+        pages.getData = lambda offset, amount: library[offset : offset + amount]
+
+        pages.paginate()
+        with mock.patch.object(episodes.util, 'MONITOR', mock.Mock()):
+            window.selectEpisode()
+        window.postSetup()
+        self.assertIs(window.episodeListControl.getSelectedItem().dataSource, library[1])
+        window.postpone_simple.assert_not_called()
+
+        window.episodeListControl.selectItem(2)
+        window.checkForHeaderFocus(episodes.xbmcgui.ACTION_MOVE_RIGHT)
+        window.postpone_simple.assert_called_once()
+        load, *args = window.postpone_simple.call_args.args
+        with mock.patch.object(pages, 'pageLoaded'):
+            load(*args)
+        self.assertEqual(len(window.episodeListControl), len(library))
+        self.assertIs(window.episodeListControl.getSelectedItem().dataSource, library[2])
+
+    def test_opening_an_episode_loads_nothing_under_the_cursor(self):
+        """The first page leaves room to move on either side of the opened episode, where the season has more cards."""
+        for count, number in ((20, 12), (37, 15), (37, 9), (37, 2), (37, 36), (1158, 600)):
+            with self.subTest(count=count, number=number):
+                native = RebindingList()
+                control = kodigui.ManagedControlList(SimpleNamespace(getControl=lambda _: native), 400, 5)
+                library = [SimpleNamespace(index=i + 1) for i in range(count)]
+                pending = []
+                parent = SimpleNamespace(episode=library[number - 1],
+                                         postpone_simple=lambda fn, *args: pending.append((fn, args)))
+                pages = Episodes(control, parent, leaf_count=count)
+                pages.getData = lambda offset, amount: library[offset:offset + amount]
+                pages.paginate()
+                self.assertIs(control.getSelectedItem().dataSource, library[number - 1])
+                pages.prefetch()
+                self.assertEqual(pending, [])
+
+    def test_opening_a_season_without_a_matched_episode_loads_nothing_under_the_cursor(self):
+        missing = SimpleNamespace(index=999)
+        for count, episode in ((20, None), (37, None), (39, None), (1158, None), (37, missing)):
+            with self.subTest(count=count, episode=episode):
+                native = RebindingList()
+                control = kodigui.ManagedControlList(SimpleNamespace(getControl=lambda _: native), 400, 5)
+                library = [SimpleNamespace(index=i + 1) for i in range(count)]
+                pending = []
+                parent = SimpleNamespace(episode=episode,
+                                         postpone_simple=lambda fn, *args: pending.append((fn, args)))
+                pages = Episodes(control, parent, leaf_count=count)
+                pages.getData = lambda offset, amount: library[offset:offset + amount]
+                pages.paginate()
+                self.assertIs(control.getSelectedItem().dataSource, library[0])
+                pages.prefetch()
+                self.assertEqual(pending, [])
 
 
 class OpenRowItemTest(KodiTestCase):
