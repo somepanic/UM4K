@@ -632,6 +632,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     _openingSidebarSection = False
     _sidebarReturnSection = None
     _focusHomeOnLoad = False
+    _redrawRowStyleOnReinit = False
     _watchlistTask = None
     sidebarRevision = 0
     _lastSelectedItem = None
@@ -831,6 +832,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self._checkingForExit = False
         self._skipNextAction = False
         self._reloadOnReinit = False
+        self._redrawRowStyleOnReinit = False
         self._recheckPD = False
         self._checkingPD = False
         self._applyTheme = False
@@ -959,6 +961,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.closeWRecompileTpls()
             return
 
+        redraw_row_style = self._redrawRowStyleOnReinit
+        self._redrawRowStyleOnReinit = False
+
         if self.go_root:
             self.setHubFocus('')
             # cancel any pending async section change so the focus call below doesn't trigger a redundant reload
@@ -972,6 +977,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # back from playback by the sidebar's Home entry: the on-deck rows are reloaded as on any other return -
             # or all of Home, if a setting changed what it shows (Settings over another screen)
             reloaded = self.applyPendingReload()
+            # a Row style change made off Home: the rows it holds drawn again, unless a reload or a switch draws them
+            if redraw_row_style and not reloaded and not needs_hub_switch:
+                self._redrawRowStyle()
             if reloaded:
                 self.sectionList.setSelectedItemByPos(0)
             elif self.hasRail:
@@ -1010,11 +1018,20 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.lastFocusID = self.SECTION_LIST_ID
                 self.setFocusId(self.SECTION_LIST_ID)
                 return
+            same_section = (self.lastSection is not None and self.lastSection.key == section_key
+                            and self.lastHubs == section_key)
             self.selectRecommended(section_key, focus_sidebar=True)
+            if redraw_row_style and same_section:
+                self._redrawRowStyle()
             self._refreshDirtyOnDeckHubs()
             return
 
         reloaded = self.applyPendingReload()
+
+        will_switch_section = (self.lastFocusID == self.SECTION_LIST_ID and self.lastSection is not None
+                               and self.lastHubs != self.lastSection.key)
+        if redraw_row_style and not reloaded and not will_switch_section:
+            self._redrawRowStyle()
 
         if self.lastFocusID:
             # try focusing the last focused ID. if that's a hub, and it's empty (=not focusable), try focusing the
@@ -2193,7 +2210,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         return enabled
 
-    def getCombinedHubsForSection(self, section, include_cross_section=True):
+    def getCombinedHubsForSection(self, section, include_cross_section=True, fetch_missing=True):
         """Get combined list of hubs for a section, including cross-section hubs if enabled."""
         section_key = section.key
         is_home = section_key is None
@@ -2245,7 +2262,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 missing_sources.append(source_key)
 
         if missing_sources:
-            self.fetchMissingSections(missing_sources)
+            if fetch_missing:
+                self.fetchMissingSections(missing_sources)
             # Filter native hubs based on enabled list while waiting
             filtered_native = []
             for hub in native_hubs:
@@ -3445,18 +3463,25 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def setThemeDirty(self, *args, **kwargs):
         self._applyTheme = util.getSetting("theme")
 
-    def onRowStyleChanged(self, *args, **kwargs):
-        """The Row style setting changed (lib/row_style.py): draw the rows Home holds again, in their new shapes. A shape
-        needs no new data, so nothing is fetched (a slow or offline server can't hold the change up), and each row keeps
-        its selected item. Other sections take the new shapes when next shown; Plex's rows have none to change."""
+    def _redrawRowStyle(self):
         section = self.lastSection
         held = self.sectionHubs.get(section.key) if section is not None else None
         if not held or not any(getattr(hub, 'cardShape', None) for hub in held):
             return
         try:
-            self.showHubs(section, reselect_pos_dict=self.getCurrentHubsPositions(section), redraw=True)
+            with self.lock:
+                self.showHubs(section, reselect_pos_dict=self.getCurrentHubsPositions(section), redraw=True)
         except Exception as e:
             util.ERROR("Error in onRowStyleChanged: {}".format(e))
+
+    def onRowStyleChanged(self, *args, **kwargs):
+        """The Row style setting changed (lib/row_style.py): draw the rows Home holds again, in their new shapes. A shape
+        needs no new data, so nothing is fetched (a slow or offline server can't hold the change up), and each row keeps
+        its selected item. Other sections take the new shapes when next shown; Plex's rows have none to change."""
+        if not self.is_active:
+            self._redrawRowStyleOnReinit = True
+            return
+        self._redrawRowStyle()
 
     def onLinearHubsChanged(self, *args, **kwargs):
         """Handle change in Linear Hubs setting - clear all hub caches and re-fetch."""
@@ -4497,20 +4522,42 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return max(1, min(total, capacity) - loaded)
 
     def _loadHubPage(self, control, mli):
-        if not mli.getProperty('is.end') or mli.getProperty('is.updating') == '1':
+        if (
+            not control.items
+            or control.items[-1] is not mli
+            or not mli.getProperty('is.end')
+            or mli.getProperty('is.updating') == '1'
+        ):
             return
 
+        hub = control.dataSource
+        start = self._loadedHubSize(control) if self.hasRail else None
+        mli.setProperty('hub.page.request', str(id(mli)))
         mli.setBoolProperty('is.updating', True)
         self.cleanTasks()
+
+        def clearCurrentPageRequest():
+            if control.dataSource is hub and control.items:
+                tail = control.items[-1]
+                if tail.getProperty('hub.page.request') == str(id(mli)):
+                    tail.setProperty('hub.page.request', '')
+                    tail.setBoolProperty('is.updating', False)
+                    return True
+            return False
+
         def applyCurrentPage(hub, items, reselect_pos=None):
             with self.lock:
-                if control.dataSource is hub and control.items and control.items[-1] is mli:
+                if clearCurrentPageRequest():
                     self.extendHubCallback(hub, items, reselect_pos=reselect_pos)
 
-        task = ExtendHubTask().setup(control.dataSource, applyCurrentPage if self.hasRail else self.extendHubCallback,
-                                     canceledCallback=lambda hub: mli.setBoolProperty('is.updating', False))
-        if self.hasRail:
-            task.start = self._loadedHubSize(control)
+        def cancelPage(hub):
+            with self.lock:
+                clearCurrentPageRequest()
+
+        task = ExtendHubTask().setup(
+            hub, applyCurrentPage if self.hasRail else self.extendHubCallback, canceledCallback=cancelPage
+        )
+        task.start = start
         self.tasks.append(task)
         backgroundthread.BGThreader.addTask(task)
 
@@ -5092,10 +5139,34 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     rp[identifier] = (str(mli.dataSource.ratingKey), pos)
         return rp
 
+    def _snapshotRedrawHubs(self):
+        """Capture already-loaded items, selection and paging state per displayed hub before clearHubs()."""
+        snapshot = {}
+        for control in self.hubControls or ():
+            hub = control.dataSource
+            if hub is None:
+                continue
+            raw = control.items[:self._loadedHubSize(control)] if self.hasRail else control.items
+            loaded = [mli.dataSource for mli in raw if mli.dataSource is not None]
+            if not loaded:
+                continue
+            pos = control.getSelectedPos()
+            if pos is not None:
+                pos = max(0, min(pos, len(loaded) - 1))
+                selection = (getattr(loaded[pos], 'ratingKey', None), pos)
+            else:
+                selection = None
+            tail = control.items[-1]
+            # extend() can update hub.more before its worker acquires the lock to publish that page.
+            paging = bool(tail.getProperty('is.end')), tail.getProperty('hub.page.request')
+            snapshot[id(hub)] = (hub, loaded, selection, paging)
+        return snapshot
+
     @busy.busy_property()
     def _showHubs(self, section=None, update=False, force=False, reselect_pos_dict=None, redraw=False):
         """redraw: draw the rows held as they are, fetching nothing even when they're due a refresh (a new row style:
         onRowStyleChanged()); they stay due, so the regular refresh still fetches them."""
+        redraw_snapshot = self._snapshotRedrawHubs() if redraw else None
         if not update:
             self.clearHubs()
 
@@ -5179,7 +5250,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.showLibraryEmpty(section, hubs.libraryEmpty)
 
         # Get combined hubs including cross-section hubs if configured
-        combined_hubs = self.getCombinedHubsForSection(section)
+        combined_hubs = (self.getCombinedHubsForSection(section, fetch_missing=False) if redraw
+                         else self.getCombinedHubsForSection(section))
         if combined_hubs is not None and len(combined_hubs) > 0:
             hubs = combined_hubs
 
@@ -5197,7 +5269,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     hub._displayTitle = u'{} (Random)'.format(base_title)
 
             # In linear mode, replace random hub items with sorted results from hub.key
-            if hub.random == '1' and linear_hubs and hub.key:
+            if not redraw and hub.random == '1' and linear_hubs and hub.key:
                 try:
                     hub.items = hub.extend(start=0, size=hub.size.asInt() or 10)
                 except:
@@ -5248,10 +5320,15 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     hidden_count += 1
                     continue
 
+            redraw_entry = redraw_snapshot.get(id(hub)) if redraw_snapshot else None
+            redraw_items = redraw_entry[1] if redraw_entry is not None else None
+            redraw_selection = redraw_entry[2] if redraw_entry is not None else None
+            redraw_paging = redraw_entry[3] if redraw_entry is not None else None
+
             # Skip hubs with no content - they don't take a slot, but will appear
             # automatically when they have content on the next refresh.
             # This prevents empty hubs from breaking the scroll animation chain.
-            if not hub.items:
+            if not hub.items and not redraw_items:
                 continue
 
             # Determine display type for this hub and set as window property for skin
@@ -5264,14 +5341,23 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             control = self.hubControls[hub_index]
             keep_page = (update and self.hasRail and control.dataSource is hub
                          and self._loadedHubSize(control) > len(hub.items))
-            if keep_page or self.showHub(hub, is_home=hub_is_home,
-                            reselect_pos=reselect_pos_dict.get(identifier) if reselect_pos_dict else None,
-                            hub_index=hub_index):
+            show_kwargs = {
+                'is_home': hub_is_home,
+                'reselect_pos': reselect_pos_dict.get(identifier) if reselect_pos_dict else None,
+                'hub_index': hub_index,
+            }
+            if redraw:
+                show_kwargs.update(
+                    redraw=True,
+                    redraw_items=redraw_items,
+                    redraw_selection=redraw_selection,
+                    redraw_paging=redraw_paging,
+                )
+            if keep_page or self.showHub(hub, **show_kwargs):
                 displayed_count += 1
-                if hub.items:
+                if hub.items or redraw_items:
                     hasContent = True
-                # All hubs with items get updates by default
-                if hub.items:
+                    # All hubs with items get updates by default
                     self.updateHubs[identifier] = hub
 
             hub_index += 1
@@ -5320,7 +5406,18 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     util.ERROR("Home: failed to restore focus after hub cleanup")
         self.storeLastBG()
 
-    def showHub(self, hub, items=None, is_home=False, reselect_pos=None, hub_index=None):
+    def showHub(
+        self,
+        hub,
+        items=None,
+        is_home=False,
+        reselect_pos=None,
+        hub_index=None,
+        redraw=False,
+        redraw_items=None,
+        redraw_selection=None,
+        redraw_paging=None,
+    ):
         identifier = hub.getCleanHubIdentifier(is_home=is_home)
 
         if hub_index is None:
@@ -5329,7 +5426,6 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # Get rendering flags based on hub identifier and content
         flags = self.getHubRenderFlags(hub, identifier)
 
-
         # Build kwargs from flags
         kwargs = {
             'index': hub_index,
@@ -5337,6 +5433,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             'with_art': flags['with_art'],
             'ar16x9': flags['ar16x9'],
             'text2lines': flags['text2lines'],
+            'redraw': redraw,
+            'redraw_items': redraw_items,
+            'redraw_selection': redraw_selection,
+            'redraw_paging': redraw_paging,
         }
         self._showHub(hub, hubitems=items, reselect_pos=reselect_pos, identifier=identifier, **kwargs)
         return True
@@ -5512,8 +5612,23 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Clear display type property for this hub slot
             self.setProperty('hub.display.4{0:02d}'.format(i), '')
 
-    def _showHub(self, hub, hubitems=None, reselect_pos=None, identifier=None, index=None, with_progress=False,
-                 with_art=False, ar16x9=False, text2lines=False, **kwargs):
+    def _showHub(
+        self,
+        hub,
+        hubitems=None,
+        reselect_pos=None,
+        identifier=None,
+        index=None,
+        with_progress=False,
+        with_art=False,
+        ar16x9=False,
+        text2lines=False,
+        redraw=False,
+        redraw_items=None,
+        redraw_selection=None,
+        redraw_paging=None,
+        **kwargs,
+    ):
         control = self.hubControls[index]
         live_selection = None
         if self.hasRail and hubitems is None and self._sameRefreshHub(control.dataSource, hub):
@@ -5534,7 +5649,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.updateBackgroundFrom(control[end - 1].dataSource)
             return
 
-        if not hub.items and not hubitems:
+        source_items = redraw_items if redraw_items is not None else (hubitems or hub.items)
+        if not source_items:
             control.reset()
             if self.lastFocusID == index + 400 and not self._anyItemAction:
                 util.DEBUG_LOG("Hub {} was focused but is gone.", identifier)
@@ -5542,7 +5658,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.focusFirstValidHub(hubControlIndex)
             return
 
-        if not hubitems:
+        if not hubitems and not redraw:
             hub.reset()
 
         display_title = hub.__dict__.get('_displayTitle') or hub.title or kwargs.get('title')
@@ -5573,8 +5689,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         hub_is_watchlist = hub.is_watchlist
 
-        for obj in hubitems or hub.items:
-            if not self.backgroundSet and not use_reselect_pos and live_selection is None:
+        for obj in source_items:
+            if not self.backgroundSet and not use_reselect_pos and live_selection is None and redraw_selection is None:
                 if self.updateBackgroundFrom(obj):
                     self.backgroundSet = True
 
@@ -5625,14 +5741,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if ar16x9:
                     mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
 
-        more = hub.more.asBool()
+        more, page_request = redraw_paging if redraw_paging is not None else (hub.more.asBool(), '')
         end = self._loadedHubSize(control) if hubitems and self.hasRail else 0
         if hubitems and not self.hasRail:
             end = control.size() - 1
         loaded = end + len(items)
         if more:
             if self.hasRail:
-                reserve = self._hubReserve(hub, hubitems or hub.items, loaded)
+                reserve = self._hubReserve(hub, source_items, loaded)
                 retained = min(reserve, max(0, control.size() - loaded)) if hubitems else 0
                 for _ in range(reserve - retained):
                     tile = self.createHubEndItem()
@@ -5640,15 +5756,29 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     items.append(tile)
             else:
                 items.append(self.createHubEndItem())
+            if page_request:
+                items[-1].setBoolProperty('is.updating', True)
+                items[-1].setProperty('hub.page.request', page_request)
 
         if not hubitems:
             control.replaceItems(items)
+            if redraw and redraw_selection is not None and loaded:
+                pos = self._restoreHubSelection(control, redraw_selection)
+                if self.lastFocusID == index + 400 or (
+                    self._lastSelectedItem and self._lastSelectedItem[0] == index + 400
+                ):
+                    self._lastSelectedItem = (index + 400, pos)
+                if self.lastFocusID == index + 400 or not self.backgroundSet:
+                    if self.updateBackgroundFrom(items[pos].dataSource):
+                        self.backgroundSet = True
+                return
             if live_selection is not None and loaded and not (reselect_pos and reselect_pos[1] == -1):
                 pos = self._restoreHubSelection(control, live_selection)
                 if self.lastFocusID == index + 400:
                     self._lastSelectedItem = (index + 400, pos)
                     self.backgroundSet = self.updateBackgroundFrom(items[pos].dataSource)
-                    self._prefetchVisibleHub(control, pos)
+                    if not redraw:
+                        self._prefetchVisibleHub(control, pos)
                 return
             if self.hasRail and loaded and (control.getSelectedPos() or 0) >= loaded:
                 control.selectItem(loaded - 1)
@@ -5736,7 +5866,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if pos < control.size() and self.updateBackgroundFrom(control[pos].dataSource):
                     self.backgroundSet = True
             else:
-                if more:
+                if more and not redraw:
                     # re-extend the hub to its original size so we can reselect the ratingKey/position
                     # calculate how many pages we need to re-arrive at the last selected position
                     # fixme: someone check for an off-by-one please
@@ -5749,8 +5879,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.tasks.append(task)
                     backgroundthread.BGThreader.addTask(task)
                 else:
-                    control.selectItem(control.size() - 1)
-                    if self.updateBackgroundFrom(control[control.size() - 1].dataSource):
+                    last_pos = max(0, loaded - 1)
+                    control.selectItem(last_pos)
+                    if last_pos < control.size() and self.updateBackgroundFrom(control[last_pos].dataSource):
                         self.backgroundSet = True
 
     def updateListItem(self, mli):
