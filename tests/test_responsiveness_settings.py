@@ -71,7 +71,10 @@ class TemplateTest(unittest.TestCase):
     def test_crossfade_by_default_none_when_turned_off(self):
         self.assertEqual(self.panel().get('id'), '2110')
         self.assertIsNone(self.panel().find('fadetime'))
-        self.assertEqual(self.panel(panel_dither=panel_texture.BAKE).findtext('fadetime'), '200')
+        self.assertEqual(self.panel(panel_dither=panel_texture.KODI).findtext('fadetime'), '200')
+        baked = self.panel(panel_dither=panel_texture.BAKE)  # steps like the classic dither, the bake after them
+        self.assertEqual(baked.get('id'), '2110')
+        self.assertIsNone(baked.find('fadetime'))
         self.assertEqual(self.panel(panel_crossfade=False).get('id'), '2109')
         self.assertIsNone(self.panel(panel_crossfade=False).find('fadetime'))
 

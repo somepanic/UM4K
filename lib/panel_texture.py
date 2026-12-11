@@ -79,7 +79,10 @@ _mode = None
 # bake(): its state, shared by every window's rest timer
 _bakeLock = threading.Lock()
 _baked = collections.OrderedDict()  # colours: image path, oldest first
-_inUse = weakref.WeakKeyDictionary()  # window: the image it shows (showing())
+# Keep texture bookkeeping and the small fade frames available while a full-size bake runs.
+_textureLock = threading.Lock()
+# Window to displayed image path (showing()).
+_inUse = weakref.WeakKeyDictionary()  # type: weakref.WeakKeyDictionary[object, str]
 _ditherImages = None  # the dither as Pillow's 'L' image, and black the same size
 _bakeCount = 0
 _bakeFolderReady = False
@@ -245,7 +248,7 @@ def _stepFolder():
     os.makedirs(directory, exist_ok=True)
     # Also bounds leftovers after an interrupted Kodi session. Keep recently submitted
     # filenames alive while Kodi consumes its GUI queue, plus any window's last frame.
-    with _bakeLock:
+    with _textureLock:
         cutoff = time.time() - 60
         paths = [entry for entry in os.scandir(directory) if entry.name.endswith('.png') or
                  (entry.name.endswith('.tmp') and entry.stat().st_mtime < cutoff)]
@@ -266,7 +269,7 @@ def fadeFrames(source, target):
             data = bytes(((FADE_STEPS - step) * a + step * b + FADE_STEPS // 2) // FADE_STEPS
                          for a, b in zip(first, last))
             path = os.path.join(directory, hashlib.sha1(data).hexdigest() + '.png')
-            with _bakeLock:
+            with _textureLock:
                 if not os.path.isfile(path):
                     stride = GRID_WIDTH * 3
                     rows = [data[i:i + stride] for i in range(0, len(data), stride)]
@@ -326,7 +329,7 @@ def bake(values):
 
 def showing(window, path):
     """Which image a window shows now, so bake() never removes it."""
-    with _bakeLock:
+    with _textureLock:
         try:
             _inUse[window] = path
         except TypeError:  # not weakly referable: its image may go while it shows it
@@ -364,10 +367,11 @@ def _readyBakeFolder():
 def _forgetOldBakes():
     """All but the newest BAKE_KEEP go, among those no window shows. One a window shows stays listed, so it goes on a
     later bake, once no window shows it any more."""
-    shown = set(_inUse.values())
-    spare = [values for values, path in _baked.items() if path not in shown]  # oldest first
-    for values in spare[:max(0, len(spare) - BAKE_KEEP)]:
-        try:
-            os.remove(_baked.pop(values))
-        except OSError:
-            pass
+    with _textureLock:
+        shown = set(_inUse.values())
+        spare = [values for values, path in _baked.items() if path not in shown]  # oldest first
+        for values in spare[: max(0, len(spare) - BAKE_KEEP)]:
+            try:
+                os.remove(_baked.pop(values))
+            except OSError:
+                pass
