@@ -9,6 +9,7 @@ from .silonet_fakes import problem
 from .silonet_items import episode, episode_file, make_server, movie, season, series
 
 SHOW = series(1, 'Harbor Lights', backdrop_url='/api/v2/artwork/series-1/b.x')
+SHOW_LOGO = '/api/v2/artwork/tmdb/tv/1/logo/original.x.webp?exp=2000000000&sig=bWFkZS11cC1zaWc'
 SEASON_DETAIL = {
     'content_id': 'season-1-2',
     'type': 'season',
@@ -95,6 +96,125 @@ class SeasonsTest(KodiTestCase):
 
         self.assertEqual([(s.title, s.index.asInt()) for s in show.seasons()], [('Season 1', 1), ('Season 2', 2)])
 
+    def test_seasons_carry_the_shows_clear_logo(self):
+        server, _ = make_server(routes(**{'GET /api/v2/catalog/items/series-1': dict(SHOW, logo_url=SHOW_LOGO)}))
+
+        show = server.getObject('/library/metadata/series-1')
+
+        self.assertEqual([s.clearLogo for s in show.seasons()], [SHOW_LOGO, SHOW_LOGO])
+
+    def test_inherited_clear_logo_survives_a_season_reload(self):
+        server, _ = make_server(routes(**{'GET /api/v2/catalog/items/series-1': dict(SHOW, logo_url=SHOW_LOGO)}))
+        show = server.getObject('/library/metadata/series-1')
+        second_season = show.seasons()[1]
+        self.assertEqual(second_season.clearLogo, SHOW_LOGO)
+
+        second_season.reload()
+
+        self.assertEqual(second_season.clearLogo, SHOW_LOGO)
+
+    def test_episodes_carry_the_shows_clear_logo(self):
+        server, _ = make_server(
+            routes(**{'GET /api/v2/catalog/items/season-1-2': dict(SEASON_DETAIL, logo_url=SHOW_LOGO)})
+        )
+
+        season_obj = server.getObject('/library/metadata/season-1-2')
+
+        self.assertEqual([ep.clearLogo for ep in season_obj.episodes()], [SHOW_LOGO, SHOW_LOGO])
+
+    def test_season_episodes_inherit_series_clear_logo_when_season_detail_omits_it(self):
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/series-1': dict(SHOW, logo_url=SHOW_LOGO),
+                    'GET /api/v2/catalog/series/series-1/seasons/2': season(1, 2),
+                }
+            )
+        )
+
+        season_obj = server.getObject('/library/metadata/season-1-2')
+        by_number = server.getObject('/library/metadata/series-1/season/2')
+
+        self.assertEqual([ep.clearLogo for ep in season_obj.episodes()], [SHOW_LOGO, SHOW_LOGO])
+        self.assertEqual(by_number.clearLogo, SHOW_LOGO)
+
+    def test_season_episodes_still_load_if_series_logo_lookup_fails(self):
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/series-1': problem(404, 'not_found'),
+                    'GET /api/v2/catalog/series/series-1/seasons/2': season(1, 2),
+                }
+            )
+        )
+
+        season_obj = server.getObject('/library/metadata/season-1-2')
+        by_number = server.getObject('/library/metadata/series-1/season/2')
+
+        self.assertEqual([ep.clearLogo for ep in season_obj.episodes()], [None, None])
+        self.assertIsNone(by_number.clearLogo)
+
+    def test_a_childs_own_clear_logo_is_kept(self):
+        own_season = '/api/v2/artwork/tmdb/tv/1/season-1/logo.x.webp?exp=2000000000&sig=c2Vhc29u'
+        own_episode = '/api/v2/artwork/tmdb/tv/1/ep-1/logo.x.webp?exp=2000000000&sig=ZXBpc29kZQ'
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/series-1': dict(SHOW, logo_url=SHOW_LOGO),
+                    'GET /api/v2/catalog/series/series-1/seasons': {
+                        'items': [season(1, 1, logo_url=own_season), season(1, 2, logo_url=None)]
+                    },
+                    'GET /api/v2/catalog/items/season-1-2': dict(SEASON_DETAIL, logo_url=SHOW_LOGO),
+                    'GET /api/v2/catalog/items/season-1-2/episodes': {
+                        'items': [episode(1, 2, 1, logo_url=own_episode), episode(1, 2, 2, logo_url='')]
+                    },
+                    'GET /api/v2/catalog/series/series-1/seasons/2': season(1, 2, logo_url=own_season),
+                }
+            )
+        )
+
+        show = server.getObject('/library/metadata/series-1')
+        season_obj = server.getObject('/library/metadata/season-1-2')
+        by_number = server.getObject('/library/metadata/series-1/season/2')
+
+        self.assertEqual([s.clearLogo for s in show.seasons()], [own_season, SHOW_LOGO])
+        self.assertEqual([ep.clearLogo for ep in season_obj.episodes()], [own_episode, SHOW_LOGO])
+        self.assertEqual(by_number.clearLogo, own_season)
+
+    def test_a_childs_own_clear_logo_survives_when_the_parent_has_none(self):
+        own_season = '/api/v2/artwork/tmdb/tv/1/season-1/logo.x.webp?exp=2000000000&sig=c2Vhc29u'
+        own_episode = '/api/v2/artwork/tmdb/tv/1/ep-1/logo.x.webp?exp=2000000000&sig=ZXBpc29kZQ'
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/series/series-1/seasons': {
+                        'items': [season(1, 1, logo_url=own_season), season(1, 2)]
+                    },
+                    'GET /api/v2/catalog/items/season-1-2/episodes': {
+                        'items': [episode(1, 2, 1, logo_url=own_episode), episode(1, 2, 2)]
+                    },
+                }
+            )
+        )
+
+        show = server.getObject('/library/metadata/series-1')
+        season_obj = server.getObject('/library/metadata/season-1-2')
+
+        self.assertEqual([s.clearLogo for s in show.seasons()], [own_season, None])
+        self.assertEqual([ep.clearLogo for ep in season_obj.episodes()], [own_episode, None])
+
+    def test_no_clear_logo_image_when_the_detail_has_none(self):
+        server, _ = make_server(routes())
+
+        for path in (
+            '/library/metadata/series-1/children',
+            '/library/metadata/season-1-2/children',
+            '/library/metadata/series-1/allLeaves',
+        ):
+            root = server.query(path)
+            self.assertGreater(len(root), 0)
+            self.assertEqual([el.findall("Image[@type='clearLogo']") for el in root], [[] for _ in root])
+
     def test_a_seasons_episodes(self):
         server, _ = make_server(routes())
 
@@ -166,6 +286,10 @@ class SeasonsTest(KodiTestCase):
 
 
 class AllEpisodesTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
     def test_every_episode_season_by_season(self):
         server, _ = make_server(routes())
 
@@ -177,6 +301,25 @@ class AllEpisodesTest(KodiTestCase):
         )
         self.assertEqual(root.get('totalSize'), '5')
         self.assertEqual([e.get('parentRatingKey') for e in root][2:4], ['season-1-1', 'season-1-2'])
+
+    def test_all_episodes_carry_the_shows_clear_logo(self):
+        own_episode = '/api/v2/artwork/tmdb/tv/1/ep-2/logo.x.webp?exp=2000000000&sig=ZXBpc29kZQ'
+        server, _ = make_server(
+            routes(
+                **{
+                    'GET /api/v2/catalog/items/series-1': dict(SHOW, logo_url=SHOW_LOGO),
+                    'GET /api/v2/catalog/items/season-1-2/episodes': {
+                        'items': [episode(1, 2, 1), episode(1, 2, 2, logo_url=own_episode)]
+                    },
+                }
+            )
+        )
+
+        show = server.getObject('/library/metadata/series-1')
+
+        self.assertEqual(
+            [ep.clearLogo for ep in show.episodes()], [SHOW_LOGO, SHOW_LOGO, SHOW_LOGO, SHOW_LOGO, own_episode]
+        )
 
     def test_a_page_of_them_and_the_count(self):
         server, _ = make_server(routes())
