@@ -9,10 +9,10 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-from lib import util  # noqa: E402
-from lib.windows import kodigui, playersettings  # noqa: E402
+from lib import util
+from lib.windows import kodigui, playersettings
 
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase
 
 
 class FrameTest(KodiTestCase):
@@ -26,12 +26,19 @@ class FrameTest(KodiTestCase):
 
     def test_the_list_fits_its_rows_in_the_frame(self):
         dlg = self.dialog()
+        dlg.heading = 'Settings'
+        dlg.anchor = None
         with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
             dlg.fitList(3)
-        dlg.settingsList.setHeight.assert_called_once_with(3 * dlg.ROW_HEIGHT)
+        list_h = 3 * dlg.ROW_HEIGHT
+        expected_h = list_h + util.vscalei(dlg.HEADER_HEIGHT + dlg.PAD_Y)
+        dlg.settingsList.setHeight.assert_called_once_with(list_h)
         dlg.settingsList.setWidth.assert_not_called()
-        self.controls[dlg.FRAME_GROUP_ID].setPosition.assert_called_once_with(1290, util.vscalei(103) +
-                                                                                util.vscalei(66))
+        self.controls[dlg.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(expected_h)
+        self.controls[dlg.FRAME_BORDER_ID].setHeight.assert_called_once_with(expected_h)
+        self.controls[dlg.FRAME_GROUP_ID].setPosition.assert_called_once_with(
+            dlg.FRAME_X, util.vscalei(dlg.FRAME_TOP + dlg.HEADER_HEIGHT)
+        )
 
     def test_pm4ks_wider_list_away_from_the_player(self):
         dlg = self.dialog()

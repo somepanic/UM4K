@@ -9,11 +9,12 @@ from unittest import mock
 from kodienv import ENV
 
 ENV.abort_requested = True
-import xbmcgui  # noqa: E402
-from lib import util  # noqa: E402
-from lib.windows import dialog, home, kodigui  # noqa: E402
+import xbmcgui
 
-from .base import KodiTestCase  # noqa: E402
+from lib import util
+from lib.windows import dialog, home, kodigui
+
+from .base import KodiTestCase
 
 
 class UserMenuTest(KodiTestCase):
@@ -78,11 +79,19 @@ class UserMenuTest(KodiTestCase):
 
     def test_its_frame_fits_the_options(self):
         dlg = dialog.UserMenuDialog.__new__(dialog.UserMenuDialog)
+        dlg.heading = ''
+        dlg.anchor = None
         dlg.optionsList = mock.Mock()
         controls = {}
         dlg.getControl = lambda cid: controls.setdefault(cid, mock.Mock())
-        dlg.fitFrame(3)
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.fitFrame(3)
         rows = 3 * dialog.UserMenuDialog.ROW_HEIGHT
+        expected_h = rows + util.vscalei(2 * dialog.UserMenuDialog.PAD_Y)
         dlg.optionsList.setHeight.assert_called_once_with(rows)
-        controls[dialog.SelectDialog.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(rows + util.vscalei(34))
-        controls[dialog.SelectDialog.FRAME_GROUP_ID].setPosition.assert_called_once_with(345, util.vscalei(59))
+        controls[dialog.SelectDialog.FRAME_BACKDROP_ID].setHeight.assert_called_once_with(expected_h)
+        controls[dialog.SelectDialog.FRAME_BORDER_ID].setHeight.assert_called_once_with(expected_h)
+        controls[dialog.SelectDialog.FRAME_GROUP_ID].setPosition.assert_called_once_with(
+            dialog.UserMenuDialog.FRAME_X,
+            util.vscalei(dialog.UserMenuDialog.FRAME_TOP + dialog.UserMenuDialog.PAD_Y),
+        )
