@@ -217,6 +217,28 @@ class SiloPlayTest(KodiTestCase):
         self.assertEqual(starts(self.session)[1]['json']['installation_id'], 'inst-2')
         self.assertEqual(player.metadata.streamUrls, ['http://silo.lan:8090/api/v2/stream/S1?st=t'])
 
+    def test_requests_subrip_sidecar_only_when_server_advertises_it(self):
+        caps = dict(CAPABILITIES, features=['playback_plan_v3', 'subrip_sidecar_v1', 'header_authenticated_media_v1'])
+        session = FakeSession(ok(MOVIE), ok(caps), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        movie = tile(server(session), MOVIE).reload()
+        plexplayer.PlexPlayer(movie, 0).build()
+
+        self.assertEqual(starts(session)[0]['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+
+    def test_omits_subrip_sidecar_when_server_does_not_advertise_it(self):
+        self.built(ok(decision(), 201))
+
+        self.assertEqual(starts(self.session)[0]['json']['client_features'], ['playback_plan_v3'])
+
+    def test_installation_change_refreshes_negotiated_features(self):
+        upgraded = dict(CAPABILITIES, installation_id='inst-2', features=['playback_plan_v3', 'subrip_sidecar_v1'])
+        self.built(problem(409, 'installation_changed'), ok(upgraded), ok(decision(), 201))
+
+        first, second = starts(self.session)
+        self.assertEqual(first['json']['client_features'], ['playback_plan_v3'])
+        self.assertEqual(second['json']['client_features'], ['playback_plan_v3', 'subrip_sidecar_v1'])
+        self.assertNotEqual(first['json']['playback_attempt_id'], second['json']['playback_attempt_id'])
+
 
 class SiloProgressTest(KodiTestCase):
     def setUp(self):
