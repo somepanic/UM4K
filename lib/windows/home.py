@@ -601,6 +601,7 @@ class ServerListItem(kodigui.ManagedListItem):
 
 class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMixin):
     xmlFile = 'script-plex-home.xml'
+    isRootWindow = True
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'
