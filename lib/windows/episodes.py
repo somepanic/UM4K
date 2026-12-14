@@ -13,13 +13,13 @@ from plexnet import versions
 from lib import backgroundthread
 from lib import metadata
 from lib import player
-from lib import playback_sync
+from lib import playback_sync, version_tv
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
 from . import copies
-from . import dropdown
+from . import dropdown, version_menu
 from . import info
 from . import kodigui
 from . import opener
@@ -1017,6 +1017,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                              streams=not item.getProperty('is.boundary'),
                                              multiple=bool(item.getProperty('media.multiple')))
                     return
+                if controlID == self.PLAY_BUTTON_ID + 1000 and version_menu.valid(self):
+                    self.showPlayChoices(multiple=True, streams=True)
+                    return
                 if controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID + 1000) and util.getSetting('assume_resume'):
                     self.playButtonClicked(force_resume_menu=True)
                     return
@@ -1189,7 +1192,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.optionsButtonClicked()
         elif controlID in (self.SETTINGS_BUTTON_ID, self.SETTINGS_BUTTON_ID+1000):
             self.settingsButtonClicked()
-        elif controlID == self.MEDIA_BUTTON_ID+1000:
+        elif controlID in (self.MEDIA_BUTTON_ID + 1000, version_menu.BUTTON):
             self.mediaButtonClicked()
         elif controlID in (self.INFO_BUTTON_ID, self.INFO_BUTTON_ID+1000):
             self.infoButtonClicked()
@@ -1393,6 +1396,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             seasonOrShow = self.season or self.show_
             items = seasonOrShow.all()
             pl = playlist.LocalPlaylist(items, seasonOrShow.getServer())
+            pl.versionQueue = True
 
             pl.shuffle(shuffle, first=True)
             self.snapshotWatchlistPlayback(pl)
@@ -1486,7 +1490,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 amount += 1
 
             amount = 0
-            while any(not t.finished for t in self.tasks) and amount < util.MONITOR.waitAmount(5):
+            while any(not t.finished and not getattr(getattr(t, 'func', None), 'version_lookup', False)
+                      for t in self.tasks) and amount < util.MONITOR.waitAmount(5):
                 util.MONITOR.waitFor()
                 amount += 1
 
@@ -1499,6 +1504,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if not mli or mli.getProperty("is.boundary"):
                 return
 
+            if not version_menu.ready(self):
+                return
             episode = mli.dataSource
         else:
             episode = force_episode
@@ -1537,7 +1544,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             self.show_.all(),
             mode=util.getSetting('tv_specials_order', 'default')
         )
-        pl = playlist.LocalPlaylist(items, self.show_.getServer())
+        original = getattr(self, 'autoplayOrigin', None) if force_episode and from_auto_play else None
+        if not force_episode and version_menu.valid(self):
+            original = self.versionOrigin
+        pl = playlist.LocalPlaylist(version_tv.replace(items, episode, original), self.show_.getServer())
+        pl.versionQueue = True
         try:
             # inject our show in case we need to access show metadata from the player
             episode._show = self.show_
@@ -1687,6 +1698,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                 util.DEBUG_LOG("Couldn't clear cache: {}", e)
 
     def mediaButtonClicked(self):
+        if version_menu.choose(self):
+            return
         options = []
         mli = self.episodeListControl.getSelectedItem()
         ds = mli.dataSource
@@ -1784,6 +1797,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if mli != self.lastItem and not mli.getProperty("is.boundary"):
             self.lastItem = mli
+            if mli.dataSource:
+                version_menu.load(self, mli)
             self.setProgress(mli)
             self.fillRoles()
 
@@ -2167,6 +2182,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if with_progress:
             self.episodesPaginator.prepareListItem(None, mli)
+        if self.episodeListControl.getSelectedItem() is mli:
+            version_menu.load(self, mli)
 
     @close_safe
     def reloadItemsCallback(self, task, episodes, set_item_info=False):

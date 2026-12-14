@@ -5006,8 +5006,80 @@ msgctxt "#35531"
 msgid "Automatic"
 msgstr ""
 
+msgctxt "#35532"
+msgid "File {}"
+msgstr ""
+
+msgctxt "#35533"
+msgid "Unlabelled"
+msgstr ""
+
+msgctxt "#35534"
+msgid "Resume at {}"
+msgstr ""
+
+msgctxt "#35535"
+msgid "Watched"
+msgstr ""
+
+msgctxt "#35536"
+msgid "Hide file details"
+msgstr ""
+
+msgctxt "#35537"
+msgid "Show file details"
+msgstr ""
+
+msgctxt "#35538"
+msgid "Retry version lookup"
+msgstr ""
+
+msgctxt "#35539"
+msgid "Use this preference for the season"
+msgstr ""
+
+msgctxt "#35540"
+msgid "Edit edition name for current file"
+msgstr ""
+
+msgctxt "#35541"
+msgid "Saved version unavailable. Choose another version"
+msgstr ""
+
+msgctxt "#35542"
+msgid "Edition name"
+msgstr ""
+
+msgctxt "#35544"
+msgid "Whole series"
+msgstr ""
+
+msgctxt "#35545"
+msgid "{} episodes"
+msgstr ""
+
+msgctxt "#35546"
+msgid "{} available for {} of {} episodes"
+msgstr ""
+
+msgctxt "#35547"
+msgid "Source {}"
+msgstr ""
+
+msgctxt "#35568"
+msgid "Preferred library unavailable. Playing {}"
+msgstr ""
+
+msgctxt "#35569"
+msgid "another copy"
+msgstr ""
+
 msgctxt "#35446"
 msgid "Other hubs round-robin"
+msgstr ""
+
+msgctxt "#35448"
+msgid "Versions"
 msgstr ""
 
 msgctxt "#35447"
@@ -5028,4 +5100,8 @@ msgstr ""
 
 msgctxt "#35573"
 msgid "Selected track unavailable. Please choose another track."
+msgstr ""
+
+msgctxt "#35574"
+msgid "Saved version unavailable. Choose a version on the episode screen."
 msgstr ""

@@ -336,6 +336,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                                          multiple=bool(self.getProperty('media.multiple')))
                     return
                 if controlID == self.PLAY_BUTTON_ID:
+                    if version_menu.valid(self) and self.getProperty('media.multiple'):
+                        self.showPlayChoices(streams=True, multiple=True)
+                        return
                     self.playVideo(force_resume_menu=True)
                     return
 
@@ -429,7 +432,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.showFullSummary(self.video.title)
         elif controlID == self.OPTIONS_BUTTON_ID:
             self.optionsButtonClicked()
-        elif controlID == self.MEDIA_BUTTON_ID:
+        elif controlID in (self.MEDIA_BUTTON_ID, version_menu.BUTTON):
             self.mediaButtonClicked()
         elif controlID == self.SEARCH_BUTTON_ID:
             self.searchButtonClicked()
@@ -729,6 +732,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if self.playBtnClicked:
             return
 
+        if not version_menu.ready(self):
+            return
         if not self.video.available():
             util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
             return
