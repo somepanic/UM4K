@@ -602,6 +602,17 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.updateProgress()
         self.setBoolProperty("initialized", True)
 
+    def sameMarkerPart(self, meta):
+        # Continuing a multipart video uses the seek path. Only a seek within
+        # the same part may retain its marker definitions and cancelled timers.
+        start = getattr(meta, 'startOffset', None)
+        if start is None:
+            player = getattr(self.handler.player, 'playerObject', None)
+            start = getattr(player, 'startOffset', 0)
+        previous = getattr(self, '_markerPartStart', 0)
+        self._markerPartStart = start
+        return previous == start
+
     def reuseDialog(self):
         # in case of a reused handler/dialog (consecutive playback), onFirstInit and onReInit won't be called;
         # setup() will reset certain assumptions, set them here
@@ -612,6 +623,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         """
         this is called by our handler and occurs earlier than onFirstInit.
         """
+        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
         util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
         self._duration = duration
         self.title = title
@@ -1666,7 +1678,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         elif choice['key'] == 'enable':
             if self.player.playState == self.player.STATE_PLAYING:
                 self.hideOSD()
-            enabled = self.toggleSubtitles()
+            self.toggleSubtitles()
             self.lastSubtitleNavAction = "forward"
         elif choice['key'] == 'auto_sync':
             should_auto_sync = not sss.should_auto_sync_unforced

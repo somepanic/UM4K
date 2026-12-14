@@ -24,6 +24,7 @@ from . import pagination
 from . import playersettings
 from . import search
 from . import videoplayer
+from . import version_menu
 from . import watchtogether
 from . import windowutils
 from .mixins.ratings import RatingsMixin
@@ -576,6 +577,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                 util.DEBUG_LOG("Couldn't clear cache: {}", e)
 
     def mediaButtonClicked(self):
+        if version_menu.choose(self):
+            return
         options = []
         for version in self.video.media:
             ind = ''
@@ -636,7 +639,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     @busy.dialog()
     def _next(self):
         if self.parentList:
-            mli = self.parentList.getListItemByDataSource(self.video)
+            origin = getattr(self, 'versionOrigin', None) or self.video
+            mli = self.parentList.getListItemByDataSource(origin)
             if not mli:
                 return False
 
@@ -670,7 +674,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     @busy.dialog()
     def _prev(self):
         if self.parentList:
-            mli = self.parentList.getListItemByDataSource(self.video)
+            origin = getattr(self, 'versionOrigin', None) or self.video
+            mli = self.parentList.getListItemByDataSource(origin)
             if not mli:
                 return False
 
@@ -842,6 +847,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.checkIsWatchlisted(self.video)
 
         self.setInfo()
+        if not self.fromWatchlist:
+            version_menu.load(self)
         self.setBoolProperty("initialized", True)
         if not self.hasResumeButtons:
             self.focusWithoutWatchlist(fallback=self.ROLES_LIST_ID)
@@ -930,7 +937,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.setProperty('video.codec', self.video.videoCodecString())
             self.setProperty('video.rendering', self.video.videoCodecRendering)
             self.setProperty('audio.channels', self.video.audioChannelsString(metadata.apiTranslate))
-            self.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), self.video.media()))) > 1)
+            available = sum(1 for version in self.video.media() if version.isAccessible())
+            choices = getattr(self, 'versionChoices', ())
+            more = len(choices) > 1 and any(source.item is self.video for source in choices)
+            self.setBoolProperty('media.multiple', available > 1 or more)
 
         self.populateRatings(self.video, self)
         # a film's edition ("Director's Cut"), the Modern (2027) meta row's pill; written empty too, as next and previous reuse

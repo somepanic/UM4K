@@ -336,6 +336,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         """
         this is called by our handler and occurs earlier than onFirstInit.
         """
+        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
         util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
         self._duration = duration
         self.title = title

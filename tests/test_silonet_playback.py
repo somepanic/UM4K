@@ -120,6 +120,53 @@ class SiloPlayTest(KodiTestCase):
         self.assertEqual(body['file_id'], str(movie.media[0].parts[0].id))
         self.assertIs(body.get('allow_alternate_versions'), False)
 
+    def test_multipart_continuation_and_resume_use_part_local_positions(self):
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 3700}])
+
+        def play(offset):
+            session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+            movie = tile(server(session), film).reload()
+            player = plexplayer.PlexPlayer(movie, offset)
+            player.build()
+            return player, starts(session)[0]['json']
+
+        first, _ = play(0)
+        self.assertTrue(first.hasMoreParts())
+        self.assertEqual(first.getNextPartOffset(), 1800000)
+        second, start = play(first.getNextPartOffset())
+        self.assertEqual((start['file_id'], start['start_position']), ('242', 0))
+        self.assertEqual((second.startOffset, second.metadata.partDuration), (1800, 1900000))
+        self.assertFalse(second.hasMoreParts())
+        resumed, start = play(1860000)
+        self.assertEqual(start['file_id'], '242')
+        self.assertLessEqual(start['start_position'], 60)
+        self.assertGreater(start['start_position'], 50)
+        self.assertTrue(resumed.offsetIsValid(1860))
+
+        # A fractional boundary can round down when converted through seconds.
+        files[0]['duration'] = 1024.003
+        first, _ = play(0)
+        self.assertEqual(first.getNextPartOffset(), 1024003)
+        _, start = play(first.getNextPartOffset())
+        self.assertEqual(start['file_id'], '242')
+
+    def test_multipart_chain_carries_every_later_files_length(self):
+        # the OSD adds up the later files' lengths (seekdialog's time.add): each link needs its own
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900, 2000))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 5700}])
+        session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        player = plexplayer.PlexPlayer(tile(server(session), film).reload(), 0)
+        player.build()
+        links, link = [], player.metadata.nextPart
+        while link:
+            links.append((link.partIndex, link.startOffset, link.partDuration))
+            link = link.nextPart
+        self.assertEqual(links, [(1, 1800.0, 1900000), (2, 3700.0, 2000000)])
+        self.assertEqual(player.getNextPartOffset(), 1800000)
+
     def test_a_movie_plays_its_original(self):
         player = self.built(ok(decision(), 201))
 
