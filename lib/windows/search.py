@@ -775,17 +775,21 @@ def dedupeResults(rows):
     chooses (part-watched first), in the place the first copy had (the best scored), the others kept with it
     (copiesOf()). Plex lists a film in two libraries twice, and a person once per library."""
     for hub in rows:
-        if not version_groups.enabled(getattr(hub, 'items', None), 'search'):
+        hub_type = getattr(hub, 'type', None)
+        items = getattr(hub, 'items', None) or ()
+        if not items:
             continue
-        if hub.type in version_groups.KINDS:
-            if all(item.server is hub.items[0].server for item in hub.items):
-                _resized(hub, version_groups.group(hub.items, 'search'))
+        if hub_type in version_groups.KINDS:
+            if not version_groups.enabled(items, 'search'):
                 continue
-            if len({getattr(item.server, 'uuid', None) for item in hub.items}) != 1:
+            if all(item.server is items[0].server for item in items):
+                _resized(hub, version_groups.group(items, 'search'))
                 continue
-        if hub.type in MERGED_TYPES:
+            if len({getattr(item.server, 'uuid', None) for item in items}) != 1:
+                continue
+        if hub_type in MERGED_TYPES:
             keyOf = copies.sameTitleKey
-        elif hub.type in PEOPLE_TYPES:
+        elif hub_type in PEOPLE_TYPES:
             keyOf = _personKey
         else:
             continue

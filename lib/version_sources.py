@@ -102,16 +102,19 @@ def plex_matches(item, cancelled):
     libraries = getattr(item.server, 'librariesByUuid', None)
     library_ids = tuple(sorted(libraries)) if isinstance(libraries, dict) else ()
     key = versions.scope(item), library_ids, item.TYPE, guid
-    cached = vars(item.server).get('_versionMatches')
-    if cached and cached[0] == key and monotonic() < cached[1]:
-        return cached[2]
+    cache = vars(item.server).get('_versionMatches')
+    if not isinstance(cache, dict):
+        cache = {}
+    cached = cache.get(key)
+    if cached and monotonic() < cached[0]:
+        return cached[1]
     guids = [guid] + [name + '://' + value for name, value in external_ids(item).items()]
     params = {'guid': ','.join(guids), 'type': plexobjects.SEARCHTYPES[item.TYPE], 'excludeFields': 'summary'}
     rows = plexobjects.listItems(item.server, '/library/all', data=answered(item.server, '/library/all', params))
     keys = [str(row.ratingKey) for row in rows if row.ratingKey and same_title(item, row)]
-    if keys and not cancelled():
+    if not cancelled():
         # Only cache identities. Every open rechecks access and progress via the detail request.
-        item.server._versionMatches = key, monotonic() + 60, keys
+        item.server._versionMatches = versions.cache_put(dict(cache), key, (monotonic() + 60, keys))
     return keys
 
 
@@ -152,6 +155,15 @@ def same_series(first, other):
     )
 
 
+def bind_series(episode, show):
+    # a Jellyfin show bound to its copies' key (jellynet.discovery_index.bind_series()) passes it on
+    episode.versionSeries = vars(show).get('versionSeries') or agent_id(show) or str(show.ratingKey)
+    if vars(show).get('versionSeriesAliases'):
+        episode.versionSeriesAliases = show.versionSeriesAliases
+    episode.versionShowEdition = str(show.get('editionTitle'))
+    episode.versionShowOrder = str(show.get('episodeOrdering'))
+
+
 def verified_episodes(item, found, cancelled):
     keys = list(dict.fromkeys(str(ep.grandparentRatingKey) for ep in [item] + found if ep.grandparentRatingKey))
     if len(keys) < 2:
@@ -168,12 +180,12 @@ def verified_episodes(item, found, cancelled):
     first = shows.get(item.grandparentRatingKey)
     if not first or cancelled():
         return []
+    bind_series(item, first)
     verified = []
     for ep in found:
         other = shows.get(ep.grandparentRatingKey)
         if other and same_series(first, other):
-            item.versionSeries = ep.versionSeries = agent_id(first) or str(first.ratingKey)
-            item.versionShowEdition = ep.versionShowEdition = str(first.get('editionTitle'))
+            bind_series(ep, first)
             verified.append(ep)
     return verified
 
@@ -218,6 +230,8 @@ def same_episode(left, right):
     if left.get('editionTitle') != right.get('editionTitle'):
         return False
     if left.get('versionShowEdition') != right.get('versionShowEdition'):
+        return False
+    if left.get('versionShowOrder') != right.get('versionShowOrder'):
         return False
     for key in ('parentIndex', 'index'):
         if left.get(key) and right.get(key) and left.get(key) != right.get(key):

@@ -5054,6 +5054,10 @@ msgctxt "#35542"
 msgid "Edition name"
 msgstr ""
 
+msgctxt "#35543"
+msgid "Clear edition name for current file"
+msgstr ""
+
 msgctxt "#35544"
 msgid "Whole series"
 msgstr ""

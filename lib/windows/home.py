@@ -4566,6 +4566,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
 
         hub = control.dataSource
+        # A later request may resume after the automatic duplicate-page budget ran out.
+        if getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) >= 5:
+            hub._emptyPageChain = 0
         start = self._loadedHubSize(control) if self.hasRail else None
         if start is not None:
             start = getattr(hub, '__dict__', {}).get('versionOffset', start)
@@ -5698,13 +5701,16 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     if with_progress:
                         mli.setProperty('progress', util.getProgressImage(changed))
             if hubitems and not source_items:
+                chain = getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) + 1
+                hub._emptyPageChain = chain
                 if not hub.more.asBool():
                     end = self._loadedHubSize(control) if self.hasRail else control.size() - 1
                     for idx in range(control.size() - 1, end - 1, -1):
                         control.removeItem(idx, reselect=False)
-                elif control.items:
+                elif control.items and chain < 5:
                     self._loadHubPage(control, control.items[-1])
                 return
+            hub._emptyPageChain = 0
         if not source_items:
             control.reset()
             if self.lastFocusID == index + 400 and not self._anyItemAction:

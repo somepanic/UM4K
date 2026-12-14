@@ -362,3 +362,73 @@ class PickerTest(KodiTestCase):
                     version_show.load(window)
                 self.assertEqual([candidate for candidate in (show, copy) if candidate.all.called], listed)
                 window.setBoolProperty.assert_called_with('show.versions', False)
+
+    def test_episode_buttons_do_not_skip_versions_on_left_and_overlay_targets_resume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            engine = make_engine(directory)
+            engine.apply('modern-2027', lambda *args: None)
+            root = ET.parse(Path(directory) / 'script-plex-episodes.xml')
+        for cid in ('301', '306', '318'):
+            ctrl = root.find(".//control[@id='%s']" % cid)
+            self.assertIsNotNone(ctrl)
+            onleft = ctrl.find('onleft')
+            self.assertTrue(onleft is None or onleft.text != '304', 'control %s skips 326 via onleft=304' % cid)
+        overlay = root.find(".//control[@id='3260']")
+        self.assertIsNotNone(overlay)
+        onrights = [(el.get('condition'), el.text) for el in overlay.findall('onright')]
+        self.assertIn(('Control.IsVisible(318)', '318'), onrights)
+
+    def test_version_menu_jellyfin_label_sanitizes_and_can_reset_and_finish_guards_none(self):
+        from lib import version_sources, version_state
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        self.server.sourceType = 'jellyfin'
+        first = video.Movie(film('1'), server=self.server)
+        second = video.Movie(film('2'), server=self.server)
+        choices = version_sources.sources(first) + version_sources.sources(second)
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_menu, 'load'),
+        ):
+            window = mock.Mock(
+                video=first,
+                versionOrigin=first,
+                versionChoices=choices,
+                versionLookup=version_sources.Lookup(first),
+                versionPreferences=(),
+                versionMissing=False,
+                versionRow=None,
+                _writeGuard=kodigui.WriteGuard(),
+                tasks=[],
+            )
+            with (
+                mock.patch.object(version_menu, 'showOptionsDialog', return_value='label'),
+                mock.patch('kodi_six.xbmcgui.Dialog.input', return_value=' [COLOR red]Director Cut[/COLOR] '),
+            ):
+                version_menu.choose(window)
+            saved = version_state.get(first, 'label', choices[0].key)
+            self.assertEqual(saved.get('name'), 'COLOR redDirector Cut/COLOR')
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value='reset_label') as dlg:
+                version_menu.choose(window)
+                self.assertIn('reset_label', [r[0] for r in dlg.call_args.args[1] if isinstance(r, tuple)])
+            self.assertEqual(version_state.get(first, 'label', choices[0].key), {})
+
+    def test_version_show_choose_and_rank_dialog_guards(self):
+        from kodi_six import xbmcgui
+        from plexnet import plexapp
+        from lib.windows import version_settings, version_show
+
+        version_show.choose(mock.Mock(showVersions=None))
+        with mock.patch.object(plexapp, 'SERVERMANAGER', mock.Mock(selectedServer=None)):
+            version_settings.Editor('library', 'Rank library').edit()
+        dlg = version_settings.RankDialog.__new__(version_settings.RankDialog)
+        dlg.drag = (-1, 0)
+        dlg.ROW_HEIGHT = 50
+        dlg.options = [('a', 'A')]
+        dlg.mouseYTrans = lambda y: y
+        dlg.reorder = mock.Mock()
+        action = mock.Mock()
+        action.__eq__ = lambda self, other: other == getattr(xbmcgui, 'ACTION_MOUSE_DRAG_END', 109)
+        action.getAmount2.return_value = 100
+        dlg.onAction(action)
+        dlg.reorder.assert_not_called()

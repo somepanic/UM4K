@@ -19,12 +19,17 @@ def active(choices, item):
     return local[0] if local else None
 
 
-def record(item, progress):
-    if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not versions.manager_for(item):
+def chosen(item):
+    """The item's chosen file, offline or not: Mark Played's reload can drop a choice whose file went offline."""
+    return active(sources.sources(item, offline=True), item)
+
+
+def record(item, progress, source=None):
+    if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not state.can_store(item):
         return
     if isinstance(item.versionScope, tuple) and item.versionScope != versions.scope(item):
         return
-    source = active(sources.sources(item), item)
+    source = source or active(sources.sources(item), item)
     edition = source.edition_id if source else str(item.get('editionTitle'))
     completed = progress is True
     data = {
@@ -36,8 +41,13 @@ def record(item, progress):
         'file': str(source.media.id) if source else '',
         'ids': sources.external_ids(item),
     }
-    state.put(item, 'progress', (state.title(item), edition), data)
-    state.put(item, 'played', str(item.ratingKey), {'edition': edition, 'at': data['at']})
+    state.put_all(
+        item,
+        [
+            ('progress', (state.title(item), edition), data),
+            ('played', str(item.ratingKey), {'edition': edition, 'at': data['at']}),
+        ],
+    )
 
 
 def local(item, edition):
@@ -103,7 +113,7 @@ def cards(items):
     """Use lightweight listing data only. Leave conflicting or uncertain timelines alone."""
     buckets = {}
     for item in items:
-        if getattr(item, 'TYPE', None) in ('movie', 'episode') and versions.manager_for(item):
+        if getattr(item, 'TYPE', None) in ('movie', 'episode') and state.can_store(item):
             buckets.setdefault(str(item.get('editionTitle')), []).append(item)
     for edition, group in buckets.items():
         latest = max([local(i, edition) for i in group] + [server(i) for i in group], key=lambda d: d.get('at', 0))

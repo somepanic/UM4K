@@ -88,7 +88,7 @@ def confirm_choice(proposed, choices, valid):
 
 def direct(item):
     """A shortcut bypasses window initialization. Resolve before the normal resume decision."""
-    if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not versions.manager_for(item):
+    if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not version_state.can_store(item):
         return item
     if versions.provider(item.server) == 'silo' and item.server.pinnedFiles.get(str(item.ratingKey)):
         return item
@@ -214,10 +214,6 @@ def load(window, row=None, retry=False):
         show_button(window)
     if row is None:
         _active = ref
-    else:
-        from lib import version_tv
-
-        window.versionPreferences = version_tv.preferences(video)
     across = ranking.enabled(video.server, video.TYPE)
     # Episode history also depends on the series and display order verified by discovery.
     window.versionPending = across and (
@@ -232,6 +228,10 @@ def load(window, row=None, retry=False):
             if lookup.stale() or window.versionToken is not token or window.video is not video:
                 return
             window.versionChoices = results
+            if row is not None:
+                from lib import version_tv
+
+                window.versionPreferences = version_tv.preferences(video)
             before = video.viewOffset.asInt(), video.viewCount.asInt()
             progress.reconcile(results)
             eligible = ranking.current_edition(results, video)
@@ -248,7 +248,9 @@ def load(window, row=None, retry=False):
                     progress.activate(choice)
                     refresh(window, choice)
                 elif before != (video.viewOffset.asInt(), video.viewCount.asInt()):
-                    refresh(window, selected(results, video))
+                    current_source = selected(results, video)
+                    if current_source:
+                        refresh(window, current_source)
             show_button(window)
             window.versionPending = False
 
@@ -321,6 +323,8 @@ def choose(window):
             options.append(('season', T(35539, 'Use this preference for the season')))
         if checked and versions.provider(window.video.server) == 'jellyfin':
             options.append(('label', T(35540, 'Edit edition name for current file')))
+            if version_state.get(checked.item, 'label', checked.key).get('name'):
+                options.append(('reset_label', T(35543, 'Clear edition name for current file')))
         return options
 
     def clicked(key):
@@ -354,8 +358,14 @@ def choose(window):
 
         label = xbmcgui.Dialog().input(T(35542, 'Edition name'), defaultt=checked.edition)
         if label and valid(window):
-            version_state.put(checked.item, 'label', checked.key, {'name': label.strip()})
-            load(window, window.versionRow)
+            cleaned = label.replace('[', '').replace(']', '').strip()[:80]
+            if cleaned:
+                version_state.put(checked.item, 'label', checked.key, {'name': cleaned})
+                load(window, window.versionRow)
+        return True
+    if picked == 'reset_label' and checked:
+        version_state.put(checked.item, 'label', checked.key, {})
+        load(window, window.versionRow)
         return True
     if picked == 'auto' and best:
         proposed = best

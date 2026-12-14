@@ -5,6 +5,7 @@ keep working. Paths not mapped yet return an empty <MediaContainer size="0"/> an
 """
 
 import functools
+from threading import Lock
 import re
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from xml.etree import ElementTree
@@ -95,6 +96,8 @@ class JellyfinServer(ProviderServer):
         self._collectionTypes = {}
         self._itemSections = {}
         self._jumpBarCache = {}
+        self._versionIndex = {}
+        self._versionIndexLock = Lock()
         self._itemTypes = {}
         self._seasonSeries = {}
         self._itemMeta = {}

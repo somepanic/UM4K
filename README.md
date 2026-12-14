@@ -40,6 +40,8 @@ Open **Versions** beside Play or hold Play and select **Choose Version**.
 On a movie or episode, expand file details to compare files. On a show, choose a
 source for one season or the whole series. You can also select an episode file,
 then reopen Versions and choose **Use this preference for the season**.
+When the server identifies different show editions or episode orders, Pendulum
+shows them separately and remembers your preferences for each one.
 Pendulum remembers the file for your profile on that server. If the file disappears,
 choose another version before playing. Watch Together uses the room's file temporarily.
 

@@ -15,6 +15,14 @@ def series(item):
     return str(item.get('grandparentGuid') or item.get('grandparentRatingKey'))
 
 
+def preference_key(item, number):
+    if item.TYPE == 'show':
+        edition, order = item.get('editionTitle'), item.get('episodeOrdering')
+    else:
+        edition, order = item.get('versionShowEdition'), item.get('versionShowOrder')
+    return series(item), str(edition), str(order), number
+
+
 def preferences(item):
     if not series(item) or not ranking.enabled(item.server, 'show'):
         return []
@@ -23,21 +31,22 @@ def preferences(item):
         record
         for number in (season, '*')
         if number
-        for record in [state.get(item, 'tv', (series(item), number))]
+        for record in [state.get(item, 'tv', preference_key(item, number))]
         if record
     ]
 
 
 def prefer(source):
     item = source.item
-    wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k)] if v}
-    state.put(item, 'tv', (series(item), str(item.parentIndex)), wanted)
+    inferred = ranking.read(item.server).get('inferred', False)
+    wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k, inferred=inferred)] if v}
+    state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
 
 
 def coverage(episodes, quality, total=None):
     count = sum(any(ranking.resolution(m) == quality for m in ep.media or ()) for ep in episodes)
     return T(35546, '{} available for {} of {} episodes').format(
-        ranking.RESOLUTIONS[quality], count, total or len(episodes)
+        ranking.RESOLUTIONS.get(quality, quality), count, total or len(episodes)
     )
 
 
@@ -101,8 +110,7 @@ def attach(show, entries):
         for ep in episodes:
             if ep.get('grandparentRatingKey') != candidate.ratingKey:
                 continue
-            ep.versionSeries = series(show)
-            ep.versionShowEdition = str(show.get('editionTitle'))
+            sources.bind_series(ep, show)
             seasons[str(ep.parentIndex)].append(ep)
         if candidate is show:
             merged.update(seasons)
@@ -119,10 +127,9 @@ def forget(show, episode):
     snapshot = getattr(show, '__dict__', {}).get('versionSeasons')
     if not snapshot:
         return
-    for number, rows in snapshot[1].items():
-        snapshot[1][number] = [
-            row for row in rows if not (row.server is episode.server and row.ratingKey == episode.ratingKey)
-        ]
+    for rows in snapshot[1].values():
+        # in place: a paginator pages this list (EpisodesPaginator.versionRows)
+        rows[:] = [row for row in rows if not (row.server is episode.server and row.ratingKey == episode.ratingKey)]
 
 
 def season_items(show, number):
@@ -133,6 +140,10 @@ def season_items(show, number):
 
 
 def queue(show, items, unwatched=False):
+    for ep in items:
+        # the show's edition and episode order key its saved preferences (preference_key()), one library or several
+        if ep.get('grandparentRatingKey') == show.ratingKey and not vars(ep).get('versionSeries'):
+            sources.bind_series(ep, show)
     snapshot = getattr(show, '__dict__', {}).get('versionSeasons')
     if not snapshot:
         return items
