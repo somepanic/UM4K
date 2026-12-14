@@ -21,6 +21,36 @@ class PickerTest(KodiTestCase):
         ensure_plex_interface()
         self.server = mock.Mock(sourceType='plex', uuid='server')
 
+    def test_upgrade_replaces_cached_windows_without_versions(self):
+        for version in (184, 185):
+            with self.subTest(version=version):
+                self.check_cached_windows(version)
+
+    def check_cached_windows(self, version):
+        from lib.templating import render
+
+        theme = 'modern-2027'
+        settings = {
+            'theme_version': version,
+            'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+            'panel_dither': 'test-mode',
+            'last_template_theme': theme,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            engine = make_engine(directory)
+            for name in engine.templates_for(theme):
+                engine.write(name, '<window />')
+            with (
+                mock.patch.object(render, 'engine', engine),
+                mock.patch.object(render, 'getSetting', side_effect=settings.get),
+                mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'),
+                mock.patch.object(render, 'ProgressDialog'),
+            ):
+                render.render_templates(theme=theme)
+            for page in ('pre_play', 'episodes', 'seasons'):
+                window = ET.parse(Path(directory) / ('script-plex-' + page + '.xml'))
+                self.assertIsNotNone(window.find(".//control[@id='326']"), page)
+
     def test_all_themes_offer_versions_beside_play(self):
         for theme in TEMPLATE_CONTEXTS['themes']:
             with self.subTest(theme=theme), tempfile.TemporaryDirectory() as directory:
