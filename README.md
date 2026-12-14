@@ -35,6 +35,11 @@ Master branch is based off of the official plex-for-kodi master branch.
 ### Installing to a read-only or write-protected location
 Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before starting Kodi to prevent the addon from trying to write to its installation directory. Useful for package managers.
 
+## Choose a version
+Use **Choose Version** on a movie or episode, or **Open from** in Modern Search.
+Pendulum remembers the file for your profile on that server. If the file disappears,
+choose another version before playing. Watch Together uses the room's file temporarily.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

@@ -90,6 +90,8 @@ class PlayChoicesTest(KodiTestCase):
 
                 with mock.patch.object(dropdown, 'showDetailMenu', side_effect=choose), \
                         mock.patch.object(preplay.pnUtil.INTERFACE, 'playbackManager') as remember:
+                    # the manager keeps choices for its own server's items only (versions.manager_for())
+                    remember._currentServerUUID = video.server.uuid
                     win.onAction(Act(xbmcgui.ACTION_CONTEXT_MENU))
                 video.setMediaChoice.assert_called_once_with(media[1])
                 remember.assert_called_once_with(video, key='media_version', value='uhd')

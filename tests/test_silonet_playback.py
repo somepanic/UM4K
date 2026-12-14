@@ -109,6 +109,17 @@ class SiloPlayTest(KodiTestCase):
         body = starts(session)[0]['json']
         self.assertEqual((body['file_id'], body['allow_alternate_versions']), ('777', False))
 
+    def test_explicit_version_cannot_be_substituted(self):
+        from lib.windows import copies
+
+        session = playback_session(ok(decision(), 201))
+        movie = tile(server(session), MOVIE).reload()
+        copies.chooseVersion(movie, movie.media[0])
+        plexplayer.PlexPlayer(movie, 0).build()
+        body = starts(session)[0]['json']
+        self.assertEqual(body['file_id'], str(movie.media[0].parts[0].id))
+        self.assertIs(body.get('allow_alternate_versions'), False)
+
     def test_a_movie_plays_its_original(self):
         player = self.built(ok(decision(), 201))
 

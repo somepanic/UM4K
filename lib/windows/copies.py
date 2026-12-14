@@ -8,6 +8,7 @@ copies.py, which also spans servers; here serverOrder is the one selected server
 from __future__ import absolute_import
 
 from plexnet import util as plexnetUtil
+from plexnet import versions
 
 from lib.util import T
 from .dialog import showOptionsDialog
@@ -95,13 +96,8 @@ def versionEntries(copies):
 
 
 def chooseVersion(copy, media):
-    """copy opened with media its chosen version, as Settings > Video does (playersettings.showVideoDialog()):
-    pre-play keeps it through its first load, and the episode screen gives it to its own copy of the episode
-    (EpisodesPaginator._carryVersion())."""
-    for version in _versions(copy):
-        version.set('selected', '')
-    media.set('selected', 1)
-    copy.setMediaChoice(media)
+    """Remember the chosen version before opening a fresh detail page."""
+    versions.remember(copy, media)
 
 
 def copyLabel(copy, multiServer, media=None):

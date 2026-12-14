@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, urlsplit
 from xml.etree import ElementTree
 
 from lib.provider_server import ProviderServer, videoPart
+from plexnet import versions
 
 from . import (
     detail,
@@ -322,7 +323,8 @@ class SiloServer(ProviderServer):
         key = str(item.ratingKey)
         pinned = self.pinnedFiles.get(key)
         return self.playback.start(
-            key, pinned or part.id, seconds, audioIndex, subtitleIndex, quality, bandwidthCap, hdr, pinned=bool(pinned)
+            key, pinned or part.id, seconds, audioIndex, subtitleIndex, quality, bandwidthCap, hdr,
+            pinned=bool(pinned or versions.requested(item))
         )
 
     def fileId(self, video):

@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from xml.etree import ElementTree
 
 from lib.provider_server import ProviderServer, videoPart
+from plexnet import versions
 
 from . import (
     detail,
@@ -716,6 +717,7 @@ class JellyfinServer(ProviderServer):
             audio_stream_id=audio_stream_id,
             subtitle_stream_id=subtitle_stream_id,
             fallback_tracks=fallback_tracks,
+            exact_source=bool(versions.requested(item)),
         )
 
     def fileId(self, video):

@@ -4889,3 +4889,19 @@ msgstr ""
 msgctxt "#35447"
 msgid "On Modern (2027), Left on the first item of a row on a movie's, show's, season's or person's screen wraps to the end of the row, and Right on the last item to its start. Off, Left opens the sidebar. Related and collection rows don't wrap; other themes always wrap the rest."
 msgstr ""
+
+msgctxt "#35570"
+msgid "Saved version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35571"
+msgid "Please reopen this title for the current profile."
+msgstr ""
+
+msgctxt "#35572"
+msgid "Selected version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35573"
+msgid "Selected track unavailable. Please choose another track."
+msgstr ""
