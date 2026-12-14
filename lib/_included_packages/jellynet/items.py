@@ -225,6 +225,9 @@ def itemElement(item, section_id=None, member_type=None, section_title=None, sec
     }
 
     setIf(attrs, 'originalTitle', item.get('OriginalTitle'))
+    for provider, identifier in (item.get('ProviderIds') or {}).items():
+        if provider.lower() in ('imdb', 'tmdb', 'tvdb'):
+            setIf(attrs, 'external_' + provider.lower(), identifier)
     sort_name = item.get('SortName') or item.get('ForcedSortName')
     setIf(attrs, 'titleSort', sort_name)
     setIf(attrs, 'sortTitle', sort_name)

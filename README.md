@@ -54,6 +54,10 @@ order by dragging rows or using **Move up** and **Move down**. You can tie value
 or turn off any criterion without losing its order. Select **Automatic** in the
 movie chooser to stop using a saved file. Resetting the ranking keeps manual choices.
 
+Grouping combines matching cards within each enabled row. Continue Watching has its
+own switch. Library grids, collections and playlists keep their original entries.
+When two named cuts are equally likely, Pendulum asks which to open.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

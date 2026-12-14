@@ -70,6 +70,20 @@ def index(item, kind, sections, cancelled):
     return rows
 
 
+def series_keys(shows, sid, compatible):
+    """Use the same local key whichever verified copy was opened first."""
+    original = shows.get(sid)
+    if not original:
+        return ()
+    keys = sorted(
+        key for key, (values, _, layout) in shows.items() if layout == original[2] and compatible(original[0], values)
+    )
+    # A sparse ID must not bridge two shows with conflicting IDs.
+    if any(not compatible(shows[a][0], shows[b][0]) for i, a in enumerate(keys) for b in keys[:i]):
+        return ()
+    return tuple(keys)
+
+
 def matches(item, wanted, cancelled, compatible):
     kind = KINDS[item.TYPE]
     server = item.server
