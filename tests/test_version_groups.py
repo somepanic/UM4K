@@ -196,6 +196,38 @@ class GroupTest(KodiTestCase):
         self.assertEqual(added, [other])
         self.assertEqual(len(credits[window.getItemGuid(shown)]), 2)
 
+    def test_a_later_page_copy_updates_the_card_already_shown(self):
+        from lib import version_groups as groups
+
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        shown = groups.home(row, [self.movie('1', duration='7200000')], False)
+        later = self.movie('2', duration='7200000', viewOffset='40000', lastViewedAt='20')
+        self.assertEqual(groups.home(row, [later], False, extend=True), [])
+        # the card already on screen: its copies' newest progress, and Home told to redraw it
+        self.assertEqual(shown[0].viewOffset.asInt(), 40000)
+        self.assertEqual(row.versionChanged, [shown[0]])
+
+    def test_home_redraws_a_shown_card_a_later_page_changed(self):
+        from lib.windows import home
+        from .test_modern2027_see_more import HomePagingTest
+
+        win, row = HomePagingTest.window(self, rail=True)
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        card = self.movie('1', duration='7200000', viewOffset='40000')
+        tile = home.kodigui.ManagedListItem('', data_source=card)
+        win.hubControls[0].items.insert(0, tile)
+
+        def grouped(hub, items, resume, extend=False):
+            hub.versionChanged = [card]
+            return []
+
+        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), \
+                mock.patch.object(win, '_loadHubPage'):
+            win._showHub(row, hubitems=[self.movie('2')], index=0, with_progress=True)
+        self.assertEqual(tile.getProperty('progress'), home.util.getProgressImage(card))
+        self.assertTrue(tile.getProperty('progress'))
+
     def test_distinct_same_library_entries_survive_a_provider_id_collision(self):
         from lib import version_groups as groups
 

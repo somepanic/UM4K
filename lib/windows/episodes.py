@@ -562,6 +562,11 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
     def doAutoPlay(self, blind=False):
         # First reload the video to get all the other info
         self.initialEpisode.reload(checkFiles=1, **VIDEO_RELOAD_KW)
+        self.autoplayOrigin = self.initialEpisode
+        selected = version_menu.direct(self.initialEpisode)
+        if selected is None:
+            return False
+        self.initialEpisode = selected
 
         # We're not hitting onFirstInit when autoplaying from home, setup hooks here, so we can grab video progress
         self._setup_hooks()
@@ -1504,7 +1509,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             if not mli or mli.getProperty("is.boundary"):
                 return
 
-            if not version_menu.ready(self):
+            if not version_menu.ready(self, restart=start_over):
                 return
             episode = mli.dataSource
         else:
@@ -1515,6 +1520,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             return
 
         resume = False
+        confirmed = vars(episode).pop('versionConfirmed', None)
+        if confirmed is not None:
+            resume_now = confirmed
         if episode.viewOffset.asInt() and not start_over:
             if resume_now and not force_resume_menu:
                 resume = True

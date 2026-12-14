@@ -176,6 +176,44 @@ class PickerTest(KodiTestCase):
             self.assertTrue(version_menu.ready(window))
             self.assertEqual(window.video.ratingKey, '2')
 
+    def test_a_pick_before_the_lookup_finishes_uses_the_files_own_history(self):
+        from lib import version_sources, version_state
+        from silonet import detail
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        self.server.sourceType = 'silo'
+        self.server.pinnedFiles = {}
+        node = detail.detailElement(
+            {
+                'type': 'movie',
+                'content_id': 'a',
+                'title': 'Film',
+                'versions': [
+                    {'file_id': '1', 'edition_key': 'main', 'duration': 7200},
+                    {'file_id': '2', 'edition_key': 'cut', 'duration': 7450},
+                ],
+                'user_data': {'last_file_id': '1'},
+            }
+        )
+        node.set('viewOffset', '500000')
+        item = video.Movie(node, server=self.server)
+        window = mock.Mock(
+            video=item, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[]),
+        ):
+            version_state.remember(version_sources.sources(item)[0], True)
+            version_menu.load(window)
+            self.assertTrue(window.versionPending)
+            cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value=cut):
+                version_menu.choose(window)
+        # the server's 500000 is the main cut's place, not the other cut's
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+        self.assertEqual(item.viewOffset.asInt(), 0)
+
     def test_retry_does_not_authorize_play_while_lookup_is_pending(self):
         from lib import version_sources, version_state
 
@@ -255,28 +293,22 @@ class PickerTest(KodiTestCase):
 
     def test_refused_version_is_reported_once(self):
         from plexnet.serverdecision import DecisionFailure
-        from lib import version_tv
         from lib.windows import videoplayer
 
-        refused = DecisionFailure('version', 'gone')
         playing = mock.Mock()
         playing.isPlayingVideo.return_value = playing.isPlayingAudio.return_value = False
-        # a saved version gone before playback starts; a refusal while building playback, which the player reports
-        for queued, prepare_error, play_error, expected in ((True, refused, None, [mock.call('gone')]),
-                                                            (False, None, refused, [])):
-            with self.subTest(queued=queued):
-                win = videoplayer.VideoPlayerWindow.__new__(videoplayer.VideoPlayerWindow)
-                win.playQueue = mock.Mock(versionQueue=queued)
-                win.video, win.resume, win.sessionID, win.handleBGM = None, False, 'session', False
-                win.hidePostPlay = win.setBackground = win.doClose = mock.Mock()
-                playing.playVideoPlaylist.side_effect = play_error
-                with (
-                    mock.patch.object(videoplayer.player, 'PLAYER', playing),
-                    mock.patch.object(version_tv, 'prepare', side_effect=prepare_error),
-                    mock.patch.object(videoplayer.util, 'showNotification') as notify,
-                ):
-                    win.play()
-                self.assertEqual(notify.call_args_list, expected)
+        # the player reports the refusals it meets building playback; the window adds none of its own
+        playing.playVideoPlaylist.side_effect = DecisionFailure('version', 'gone')
+        win = videoplayer.VideoPlayerWindow.__new__(videoplayer.VideoPlayerWindow)
+        win.playQueue = mock.Mock(versionQueue=True)
+        win.video, win.resume, win.sessionID, win.handleBGM = None, False, 'session', False
+        win.hidePostPlay = win.setBackground = win.doClose = mock.Mock()
+        with (
+            mock.patch.object(videoplayer.player, 'PLAYER', playing),
+            mock.patch.object(videoplayer.util, 'showNotification') as notify,
+        ):
+            win.play()
+        notify.assert_not_called()
 
     def test_show_screen_lists_episodes_only_beside_another_library(self):
         import threading

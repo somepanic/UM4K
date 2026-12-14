@@ -5690,6 +5690,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if source_items and redraw_items is None:
             source_items = version_groups.home(hub, source_items, self.isResumeRow(getattr(hub, 'hubIdentifier', '')),
                                                extend=bool(hubitems))
+            # a later page's copy can move a card already on screen to that copy's newer progress
+            for changed in vars(hub).pop('versionChanged', ()):
+                mli = next((i for i in control.items if i.dataSource is changed), None)
+                if mli:
+                    self.updateListItem(mli)
+                    if with_progress:
+                        mli.setProperty('progress', util.getProgressImage(changed))
             if hubitems and not source_items:
                 if not hub.more.asBool():
                     end = self._loadedHubSize(control) if self.hasRail else control.size() - 1

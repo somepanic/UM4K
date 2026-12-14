@@ -27,7 +27,7 @@ def sources(item):
     for media in item.media or ():
         if not media.parts or any(not p.isAccessible() or not p.isAvailable() for p in media.parts):
             continue
-        edition = str(media.get('editionTitle') or item.get('editionTitle') or '')
+        edition = str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
         library = str(item.get('librarySectionTitle') or '')
         section = str(item.get('librarySectionID') or '')
         if versions.provider(item.server) == 'jellyfin':

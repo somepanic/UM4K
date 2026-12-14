@@ -86,6 +86,8 @@ def supersedeWrites(item):
 
 
 def finishWatchChange(item, watched, scope):
+    from lib import version_progress
+    version_progress.record(item, bool(watched))
     item.set('viewOffset', 0)
     item.set('viewCount', max(1, item.get('viewCount', 0).asInt()) if watched else 0)
     if item.TYPE in ('show', 'season'):

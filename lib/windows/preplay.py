@@ -220,8 +220,10 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def doAutoPlay(self, blind=False):
         # First reload the video to get all the other info
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
-        if self.video.TYPE == 'movie' and len(self.video.media) > 1:
-            version_ranking.apply_automatic(version_sources.sources(self.video))
+        selected = version_menu.direct(self.video)
+        if selected is None:
+            return False
+        self.video = selected
         self.openedWithAutoPlay = True
         return self.playVideo(from_auto_play=True)
 
@@ -732,12 +734,15 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if self.playBtnClicked:
             return
 
-        if not version_menu.ready(self):
+        if not version_menu.ready(self, restart=resume is False or self.startOver):
             return
         if not self.video.available():
             util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
             return
 
+        confirmed = vars(self.video).pop('versionConfirmed', None)
+        if resume is None and not self.startOver:
+            resume = confirmed
         resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
         if resume is None:
             return
