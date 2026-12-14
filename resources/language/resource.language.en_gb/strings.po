@@ -4894,6 +4894,14 @@ msgctxt "#35449"
 msgid "Auto-Sync"
 msgstr ""
 
+msgctxt "#35450"
+msgid "Show in sidebar"
+msgstr ""
+
+msgctxt "#35451"
+msgid "Pin collections bar"
+msgstr ""
+
 msgctxt "#35452"
 msgid "Stream Info"
 msgstr ""

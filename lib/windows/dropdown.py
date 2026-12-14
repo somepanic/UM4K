@@ -5,6 +5,7 @@ import time
 
 from kodi_six import xbmc, xbmcgui
 
+from lib import menu_colors
 from lib import util
 from . import kodigui
 
@@ -589,13 +590,21 @@ class CardListDialog(DropdownHeaderDialog):
         """The list's top: under the frame's 66 heading."""
         return util.vscalei(self.FRAME_TOP + 66)
 
+    FRAME_BORDER_ID = 112
+
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
         self.column = self.columns[0]
         self.setProperty('picker.column', self.column)
         DropdownHeaderDialog.onFirstInit(self)
         # the frame its fixed height, whatever the rows (DropdownDialog sized it to them)
         height = util.vscalei(self.FRAME_HEIGHT)
         self.getControl(111).setHeight(height)
+        if kodigui.themeShipsTemplates():
+            try:
+                self.getControl(self.FRAME_BORDER_ID).setHeight(height)
+            except RuntimeError:
+                pass
         self.getControl(110).setHeight(height + util.vscalei(80))
 
     def onAction(self, action):

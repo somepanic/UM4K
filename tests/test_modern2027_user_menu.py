@@ -35,10 +35,39 @@ class UserMenuTest(KodiTestCase):
         with mock.patch.object(dialog, 'showOptionsDialog', return_value='exit') as shown:
             win.showUserMenu()
         args, kwargs = shown.call_args
-        self.assertEqual(args[1], [('settings', 'Settings'), ('exit', 'Exit')])
+        self.assertEqual(args[1], [
+            ('settings', 'Settings', False, {'more': '1'}),
+            ('exit', 'Exit', False, {'divider': '1'}),
+        ])
         self.assertTrue(kwargs['user_menu'])
         win.doUserOption.assert_called_once_with(force_option='exit')
         win.userList.addItems.assert_not_called()
+
+    def test_submenu_chevrons_and_single_exit_group_divider(self):
+        win = self.home(rail=True)
+        win.userMenuItems = lambda: [
+            kodigui.ManagedListItem('Switch User', data_source='switch'),
+            kodigui.ManagedListItem('Refresh Users', data_source='refresh_users'),
+            kodigui.ManagedListItem('Watch together', data_source='watch_together'),
+            kodigui.ManagedListItem('Switch server', data_source='switch_server'),
+            kodigui.ManagedListItem('Local users', data_source='local_users'),
+            kodigui.ManagedListItem('Switch server', data_source='server_selector'),
+            kodigui.ManagedListItem('Settings', data_source='settings'),
+            kodigui.ManagedListItem('Sign Out', data_source='signout'),
+            kodigui.ManagedListItem('Minimize', data_source='minimize'),
+            kodigui.ManagedListItem('Exit', data_source='exit'),
+        ]
+        with mock.patch.object(dialog, 'showOptionsDialog', return_value=None) as shown:
+            win.pickUserOption()
+        rows = shown.call_args[0][1]
+        by_key = {row[0]: (row[3] if len(row) > 3 else {}) for row in rows}
+        for key in ('switch', 'watch_together', 'switch_server', 'local_users', 'server_selector', 'settings'):
+            self.assertEqual(by_key[key].get('more'), '1', key)
+        for key in ('refresh_users', 'signout', 'minimize', 'exit'):
+            self.assertEqual(by_key[key].get('more', ''), '', key)
+        self.assertEqual(by_key['signout'].get('divider'), '1')
+        self.assertEqual(by_key['minimize'].get('divider', ''), '')
+        self.assertEqual(by_key['exit'].get('divider', ''), '')
 
     def test_nothing_picked(self):
         win = self.home(rail=True)
