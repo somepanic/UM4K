@@ -3268,13 +3268,18 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.playlist = playlist
         if playlist.isRemote:
             self.handler.playQueue = playlist
+        kept = {}
         if getattr(playlist, 'versionQueue', False) is True:
-            from lib import version_tv
+            from lib import version_progress, version_tv
             self.video = version_tv.prepare(playlist)
+            # a reload brings the provider's cursor for this file; the version step may have chosen another one
+            kept = version_progress.moved(self.video)
         else:
             self.video = playlist.current()
         self.video.softReload(includeChapters=1)
         if getattr(playlist, 'versionQueue', False) is True:
+            if kept:
+                version_progress.move(self.video, **kept)
             confirmed = vars(self.video).pop('versionConfirmed', None)
             if confirmed is not None:
                 resume = confirmed
