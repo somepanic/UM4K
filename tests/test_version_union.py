@@ -47,6 +47,33 @@ class UnionTest(KodiTestCase):
             node.set('indexEnd', str(end))
         return video.Episode(node, server=self.server)
 
+    def test_continue_watching_keeps_conflicting_episode_ranges_separate(self):
+        from lib import version_groups
+
+        def row(show, number=1, end=None):
+            ep = self.episode(show, number, identity='plex://episode/shared', end=end)
+            ep.set('grandparentGuid', 'plex://show/shared')
+            return ep
+
+        first = row(self.show)
+        self.assertEqual(len(version_groups.group([first, row(self.other)], 'continue')), 1)
+        for conflict in (row(self.other, 2), row(self.other, end=2)):
+            self.assertEqual(version_groups.group([first, conflict], 'continue'), [first, conflict])
+
+    def test_shared_episode_id_cannot_transfer_resume_to_double_episode(self):
+        from lib import version_progress
+
+        manager = mock.Mock(_currentUserID='viewer', _currentServerUUID='tv')
+        with mock.patch.object(ensure_plex_interface(), 'playbackManager', manager):
+            first = self.episode(self.show, 1)
+            single = self.episode(self.other, 1)
+            double = self.episode(self.other, 1, end=2)
+            for item in (first, single, double):
+                item.set('grandparentGuid', 'plex://show/shared')
+            version_progress.record(first, 90000)
+            self.assertEqual(version_progress.local(single, '')['offset'], 90000)
+            self.assertFalse(version_progress.local(double, ''))
+
     def test_jellyfin_episode_listing_preserves_external_ids_for_gaps(self):
         from jellynet import detail
         from .jellynet_items import episode, jid, make_server, page, series
