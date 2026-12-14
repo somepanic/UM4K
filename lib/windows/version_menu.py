@@ -102,7 +102,7 @@ def direct(item):
     if not eligible:
         return item
     progress.reconcile(choices)
-    saved = version_state.saved(item, eligible[0].edition) if across else {}
+    saved = version_state.saved(item, eligible[0].edition_id) if across else {}
     requested = versions.requested(item)
     if requested and not saved:
         saved = dict(requested, item=str(item.ratingKey))
@@ -223,7 +223,7 @@ def load(window, row=None, retry=False):
     window.versionPending = across and (
         video.TYPE == 'episode'
         or window.versionMissing
-        or any(version_state.saved(video, source.edition) for source in window.versionChoices)
+        or any(version_state.saved(video, source.edition_id) for source in window.versionChoices)
     )
 
     def finish():
@@ -236,7 +236,7 @@ def load(window, row=None, retry=False):
             progress.reconcile(results)
             eligible = ranking.current_edition(results, video)
             if eligible and not window.playBtnClicked and not getattr(window, 'fromPlayback', False):
-                record = version_state.saved(video, eligible[0].edition) if across else {}
+                record = version_state.saved(video, eligible[0].edition_id) if across else {}
                 choice = version_state.match(eligible, record) if record else None
                 if record:
                     window.versionMissing = choice is None

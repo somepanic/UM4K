@@ -280,6 +280,21 @@ class ProgressTest(KodiTestCase):
         self.assertEqual(vars(choice).get('versionPrepared'), versions.scope(choice))
 
 
+    def test_an_offline_file_plays_the_saved_copy_from_another_library(self):
+        from lib.windows import version_menu
+        from lib import version_state
+
+        offline = self.movie('a')
+        offline.media[0].parts[0].set('accessible', '0')
+        other = self.movie('b')
+        version_state.remember(version_sources.sources(other)[0], True)
+        with (
+            mock.patch.object(version_sources, 'copies', return_value=[other]),
+            mock.patch.object(version_menu, 'showOptionsDialog') as dialog,
+        ):
+            self.assertIs(version_menu.direct(offline), other)
+        dialog.assert_not_called()
+
     def resumed_copy(self, answer):
         """A copy whose runtime differs from the file with the history: the answer to the runtime question."""
         from lib import version_progress as progress

@@ -107,6 +107,21 @@ class SourcesTest(KodiTestCase):
         discover(original)
         self.assertEqual(len([p for p in session.asked('GET /Items') if 'startIndex' in p]), 2)
 
+    def test_silo_edition_key_groups_spelling_variants_only(self):
+        from silonet import detail
+        from lib import version_sources, version_ranking
+
+        self.server.sourceType = 'silo'
+        files = [
+            {'file_id': '1', 'edition_key': 'dc', 'edition_raw': "Director's Cut"},
+            {'file_id': '2', 'edition_key': 'dc', 'edition_raw': 'Directors Cut'},
+            {'file_id': '3', 'edition_key': 'other', 'edition_raw': "Director's Cut"},
+        ]
+        node = detail.detailElement(dict(type='movie', content_id='m', title='Film', versions=files))
+        item = video.Movie(node, server=self.server)
+        eligible = version_ranking.current_edition(version_sources.sources(item), item)
+        self.assertEqual([s.media.id for s in eligible], ['1', '2'])
+
     def test_silo_later_parts_are_never_independent_choices(self):
         from lib.version_sources import discover
         from silonet import detail

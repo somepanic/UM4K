@@ -6,7 +6,7 @@ import re
 
 from plexnet import util as pn, versions
 from lib.i18n import T
-from lib import util
+from lib import util, version_sources
 
 CRITERIA = {
     'resolution': T(35501, 'Resolution'),
@@ -185,6 +185,10 @@ def rank(choices, prefs, origin='', preferences=()):
         return remaining[0], T(35515, 'Only file')
     enabled_order = [k for k in order(prefs) if k not in prefs.get('disabled', [])]
     if not enabled_order:
+        # PlexMedia.get reads the original response. isSelected also reflects later local choices.
+        for source in remaining:
+            if source.item is remaining[0].item and source.media.get('selected') in ('1', 'true'):
+                return source, T(35517, 'Server default')
         return remaining[0], T(35516, 'Server order')
     for preference in preferences:
         for key in enabled_order:
@@ -219,11 +223,15 @@ def current_edition(choices, item):
     current = item.mediaChoice
     local = [s for s in choices if s.item is item]
     if not local:
+        # its own files are offline: the same cut from another library
+        local = version_sources.sources(item, offline=True)
+    if not local:
         return []
     edition = next(
-        (s.edition for s in local if current and current.media and current.media.id == s.media.id), local[0].edition
+        (s.edition_id for s in local if current and current.media and current.media.id == s.media.id),
+        local[0].edition_id,
     )
-    return [source for source in choices if source.edition == edition]
+    return [source for source in choices if source.edition_id == edition]
 
 
 def apply_automatic(choices, preferences=()):

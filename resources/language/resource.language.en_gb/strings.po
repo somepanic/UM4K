@@ -4950,6 +4950,10 @@ msgctxt "#35516"
 msgid "Server order"
 msgstr ""
 
+msgctxt "#35517"
+msgid "Server default"
+msgstr ""
+
 msgctxt "#35518"
 msgid "Video bitrate"
 msgstr ""
