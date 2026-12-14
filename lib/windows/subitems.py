@@ -6,7 +6,7 @@ from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import playlist, util as pnUtil, plexapp, plexlibrary
 
-from lib import metadata
+from lib import metadata, version_tv
 from lib import player
 from lib import util
 from lib.util import T
@@ -619,6 +619,8 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
             return
 
         items = self.mediaItem.all(unwatched=True)
+        if self.mediaItem.type == 'show':
+            items = version_tv.queue(self.mediaItem, items, unwatched=True)
         if not shuffle and self.mediaItem.type == 'show':
             items = playlist.reorder_with_specials(
                 items, mode=util.getSetting('tv_specials_order', 'default')

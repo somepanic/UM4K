@@ -1,13 +1,17 @@
 """Preferences apply to generated TV queues only. Keep curated lists intact."""
 
+from collections import defaultdict
 from plexnet import versions
 from lib.i18n import T
-from lib import util, version_ranking as ranking, version_state as state, version_sources as sources
+from lib import util, version_progress as progress, version_ranking as ranking, version_state as state
+from lib import version_sources as sources
 
 
 def series(item):
+    if vars(item).get('versionSeries'):
+        return item.versionSeries
     if item.TYPE == 'show':
-        return str(item.get('guid') or item.ratingKey)
+        return sources.agent_id(item) or str(item.ratingKey)
     return str(item.get('grandparentGuid') or item.get('grandparentRatingKey'))
 
 
@@ -30,9 +34,135 @@ def prefer(source):
     state.put(item, 'tv', (series(item), str(item.parentIndex)), wanted)
 
 
-def coverage(episodes, quality):
+def coverage(episodes, quality, total=None):
     count = sum(any(ranking.resolution(m) == quality for m in ep.media or ()) for ep in episodes)
-    return T(35546, '{} available for {} of {} episodes').format(ranking.RESOLUTIONS[quality], count, len(episodes))
+    return T(35546, '{} available for {} of {} episodes').format(
+        ranking.RESOLUTIONS[quality], count, total or len(episodes)
+    )
+
+
+def span(episode):
+    try:
+        first = int(episode.index)
+        last = int(episode.get('indexEnd') or first)
+        if 0 < first <= last and last - first < 100:
+            return range(first, last + 1)
+    except (ValueError, TypeError):
+        pass
+    return range(0)
+
+
+def fill_gaps(original, other):
+    """Require an exact ID anchor and reject reordered, conflicting or overlapping slots."""
+    if not original or not other:
+        return original
+    slots = {number: ep for ep in original for number in span(ep)}
+    original_slots = set(slots)
+    editions = {str(ep.get('editionTitle')) for ep in original}
+    verified = False
+    extra = []
+    for candidate in other:
+        numbers = span(candidate)
+        if not numbers or not (sources.agent_id(candidate) or sources.external_ids(candidate)):
+            continue
+        if editions != {str(candidate.get('editionTitle'))}:
+            return original
+        overlap = [slots[n] for n in numbers if n in slots]
+        if overlap:
+            if any(span(ep) != numbers or not sources.same_episode(ep, candidate) for ep in overlap):
+                return original
+            if numbers.start in original_slots:
+                verified = True
+        elif any(sources.same_title(ep, candidate) for ep in original):
+            return original
+        else:
+            extra.append(candidate)
+            slots.update({n: candidate for n in numbers})
+    if not verified or not extra:
+        return original
+    # Insert only the missing episodes. The original order, including specials, is authoritative.
+    result = list(original)
+    for episode in sorted(extra, key=lambda e: int(e.index)):
+        index = next((i for i, ep in enumerate(result) if ep.index.asInt() > episode.index.asInt()), len(result))
+        result.insert(index, episode)
+    return result
+
+
+def attach(show, entries):
+    """One profile-bound snapshot of the lightweight listings for a show."""
+    vars(show).pop('versionSeasons', None)
+    if not entries or entries[0][0] is not show:
+        return
+    merged = {}
+    for candidate, episodes in entries:
+        if candidate is not show and not sources.same_series(show, candidate):
+            continue
+        seasons = defaultdict(list)
+        for ep in episodes:
+            if ep.get('grandparentRatingKey') != candidate.ratingKey:
+                continue
+            ep.versionSeries = series(show)
+            ep.versionShowEdition = str(show.get('editionTitle'))
+            seasons[str(ep.parentIndex)].append(ep)
+        if candidate is show:
+            merged.update(seasons)
+        else:
+            for number, rows in seasons.items():
+                if number in merged and number not in ('0', ''):
+                    merged[number] = fill_gaps(merged[number], rows)
+    if len(entries) > 1:
+        show.versionSeasons = (versions.scope(show), merged)
+
+
+def forget(show, episode):
+    """A deleted episode leaves the merged seasons too: EpisodesPaginator.getData() pages them."""
+    snapshot = getattr(show, '__dict__', {}).get('versionSeasons')
+    if not snapshot:
+        return
+    for number, rows in snapshot[1].items():
+        snapshot[1][number] = [
+            row for row in rows if not (row.server is episode.server and row.ratingKey == episode.ratingKey)
+        ]
+
+
+def season_items(show, number):
+    snapshot = getattr(show, '__dict__', {}).get('versionSeasons')
+    if snapshot and snapshot[0] == versions.scope(show) and ranking.enabled(show.server, 'show'):
+        return snapshot[1].get(str(number))
+    return None
+
+
+def queue(show, items, unwatched=False):
+    snapshot = getattr(show, '__dict__', {}).get('versionSeasons')
+    if not snapshot:
+        return items
+    result = list(items)
+    # Whole-show Play receives an already filtered list, which can omit a
+    # season whose only unwatched episode belongs to another library.
+    numbers = snapshot[1] if unwatched else {str(ep.parentIndex) for ep in result}
+    for number in numbers:
+        rows = season_items(show, number) or []
+        for row in rows:
+            if row.grandparentRatingKey == show.ratingKey:
+                continue
+            if unwatched:
+                # the listing's state is from when the show opened: playback here since records it locally
+                progress.cards([row])
+                # unwatched as all(unwatched=True) means it: never played, in progress or not
+                if row.isPlayed:
+                    continue
+            if any(ep.ratingKey == row.ratingKey for ep in result):
+                continue
+            at = next(
+                (
+                    i
+                    for i, ep in enumerate(result)
+                    if (ep.parentIndex.asInt(), ep.index.asInt()) > (row.parentIndex.asInt(), row.index.asInt())
+                ),
+                len(result),
+            )
+            result.insert(at, row)
+    return result
 
 
 def replace(items, selected, original=None):

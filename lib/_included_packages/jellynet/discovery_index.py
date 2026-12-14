@@ -138,5 +138,14 @@ def matches(item, wanted, cancelled, compatible):
                 section_title=sections[section],
             )
             if root is not None:
-                result.append(plexobjects.buildItem(server, root, None))
+                candidate = plexobjects.buildItem(server, root, None)
+                if kind == 'Episode':
+                    if dto.get('SeriesId') != rows[key][2]:
+                        continue
+                    # The series provider IDs were verified above. Only this batch shares that proof.
+                    item.versionSeries = candidate.versionSeries = str(
+                        item.get('versionSeries') or item.get('grandparentRatingKey')
+                    )
+                    candidate.versionShowEdition = item.get('versionShowEdition')
+                result.append(candidate)
     return result
