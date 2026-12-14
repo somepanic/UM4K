@@ -178,8 +178,19 @@ class BaseFunctions(object):
             return
         global _activePanelColors
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
+        update_active = not getattr(self, '_closing', False)
+        if update_active and getattr(self, 'started', False):
+            win_id = getattr(self, '_winID', None)
+            # a dialog's _winID is the dialog ID it opened with (BaseDialog._onInit()), a window's its window ID
+            if isinstance(self, xbmcgui.WindowXMLDialog):
+                current = xbmcgui.getCurrentWindowDialogId()
+            else:
+                current = xbmcgui.getCurrentWindowId()
+            if win_id and current != win_id:
+                update_active = False
         with _PANEL_LOCK:
-            _activePanelColors = values
+            if update_active:
+                _activePanelColors = values
             if values == self._panelColors:
                 return
             first = not self._panelTexture

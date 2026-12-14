@@ -25,22 +25,7 @@
         <height>{{ vscale(148) }}</height>
         <texture border="42">script.plex/drop-shadow.png</texture>
     </control>
-    <control type="image" id="301">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>500</width>
-        <height>{{ vscale(68) }}</height>
-        <texture border="16">script.plex/menu/panel-fill-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
-    </control>
-    <control type="image" id="304">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>500</width>
-        <height>{{ vscale(68) }}</height>
-        <texture border="16">script.plex/menu/panel-border-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
-    </control>
+    {% include "includes/menu_panel.xml.tpl" with fill_id=301 & border_id=304 & x=0 & y=0 & width=500 & height=vscale(68) %}
     <control type="textbox" id="303">
         <posx>25</posx>
         <posy>{{ vscale(20) }}</posy>
@@ -67,22 +52,7 @@
         <height>{{ vscale(148) }}</height>
         <texture border="42">script.plex/drop-shadow.png</texture>
     </control>
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>500</width>
-        <height>{{ vscale(68) }}</height>
-        <texture border="16">script.plex/menu/panel-fill-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
-    </control>
-    <control type="image">
-        <posx>0</posx>
-        <posy>0</posy>
-        <width>500</width>
-        <height>{{ vscale(68) }}</height>
-        <texture border="16">script.plex/menu/panel-border-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
-    </control>
+    {% include "includes/menu_panel.xml.tpl" with fill_id="" & border_id="" & x=0 & y=0 & width=500 & height=vscale(68) %}
     <control type="label">
         <posx>25</posx>
         <width>450</width>
