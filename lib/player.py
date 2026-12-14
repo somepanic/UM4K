@@ -1072,6 +1072,8 @@ class SeekPlayerHandler(BasePlayerHandler):
         # self.hideOSD()
 
     def getVideoPlayedFac(self, ref=None):
+        if not self.duration or self.duration <= 0:
+            return 0.0
         return (ref if ref is not None else self.trueTime * 1000) / float(self.duration)
 
     @property
@@ -1129,6 +1131,9 @@ class SeekPlayerHandler(BasePlayerHandler):
         rk = str(self.player.video.ratingKey)
         if rk not in self._progressHld:
             # progress already consumed
+            return
+        if not self._progressHld[rk] and not self.trueTime:
+            # A duration from metadata alone does not prove that playback began.
             return
 
         gprk = None
