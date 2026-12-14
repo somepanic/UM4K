@@ -74,6 +74,14 @@ def same_title(left, right):
     return bool(agent_id(left)) and agent_id(left) == agent_id(right)
 
 
+def answered(server, path, params):
+    """PlexServer.query() answers None for a timeout or a lost connection: a failed lookup, not one without copies."""
+    data = server.query(path, params=params)
+    if data is None:
+        raise ConnectionError('No answer for ' + path)
+    return data
+
+
 def plex_matches(item, cancelled):
     guid = agent_id(item)
     if not guid:
@@ -86,7 +94,7 @@ def plex_matches(item, cancelled):
         return cached[2]
     guids = [guid] + [name + '://' + value for name, value in external_ids(item).items()]
     params = {'guid': ','.join(guids), 'type': plexobjects.SEARCHTYPES[item.TYPE], 'excludeFields': 'summary'}
-    rows = plexobjects.listItems(item.server, '/library/all', params=params)
+    rows = plexobjects.listItems(item.server, '/library/all', data=answered(item.server, '/library/all', params))
     keys = [str(row.ratingKey) for row in rows if row.ratingKey and same_title(item, row)]
     if keys and not cancelled():
         # Only cache identities. Every open rechecks access and progress via the detail request.
@@ -111,7 +119,7 @@ def copies(item, cancelled):
             return []
         batch = pending[start : start + 32]
         path = '/library/metadata/' + ','.join(quote(key, safe='') for key in batch)
-        response = item.server.query(path, params={'checkFiles': 1, 'includeChapters': 1, 'includeMarkers': 1})
+        response = answered(item.server, path, {'checkFiles': 1, 'includeChapters': 1, 'includeMarkers': 1})
         for node in response:
             if node.get('ratingKey') not in batch or node.get('type') != item.TYPE:
                 continue

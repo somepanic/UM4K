@@ -47,6 +47,7 @@ def remember(item, media):
     if not media.parts:
         return False
     select(item, media)
+    item.automaticVersion = None
     if not media.id:
         return False
     item.versionScope = scope(item)
@@ -58,6 +59,18 @@ def remember(item, media):
     elif isinstance(media.parts, (list, tuple)):
         item.manualVersion = dict(identity(media), provider=provider(item.server))
     return True
+
+
+def clear(item):
+    manager = manager_for(item)
+    if manager:
+        manager(item, kv_dict={'media_version': manager.glob.media_version})
+    item.manualVersion = None
+    item.automaticVersion = None
+    for media in item.media:
+        media.set('selected', '')
+    item.mediaChoice = None
+    item.resetStreams()
 
 
 def requested(item):

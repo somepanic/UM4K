@@ -27,6 +27,13 @@ class MediaDecisionEngine(object):
         if isinstance(getattr(item, 'versionScope', None), tuple) and item.versionScope != versions.scope(item):
             raise serverdecision.DecisionFailure('profile', T(35571, 'Please reopen this title for the current profile.'))
         requested = versions.requested(item)
+        automatic = getattr(item, 'automaticVersion', None)
+        if not requested and isinstance(automatic, dict):
+            media = versions.resolve(item, automatic)
+            if media:
+                item.mediaChoice = self.evaluateMediaVideo(item, media)
+                return item.mediaChoice
+            item.mediaChoice = None
         if requested:
             media = versions.resolve(item, requested, required=True)
             item.mediaChoice = self.evaluateMediaVideo(item, media)

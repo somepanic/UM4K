@@ -8,6 +8,7 @@ from kodi_six import xbmcgui
 from plexnet import plexplayer, media, plexobjects, util as pnUtil, plexapp, plexlibrary, playlist, playqueue
 
 from lib import metadata
+from lib import version_ranking, version_sources
 from lib import player
 from lib import util
 from lib.util import T
@@ -219,6 +220,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def doAutoPlay(self, blind=False):
         # First reload the video to get all the other info
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
+        if self.video.TYPE == 'movie' and len(self.video.media) > 1:
+            version_ranking.apply_automatic(version_sources.sources(self.video))
         self.openedWithAutoPlay = True
         return self.playVideo(from_auto_play=True)
 
@@ -846,6 +849,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not self.directlyFromWatchlist:
             self.checkIsWatchlisted(self.video)
 
+        if not self.fromWatchlist and self.video.TYPE == 'movie' and len(self.video.media) > 1:
+            version_ranking.apply_automatic(version_sources.sources(self.video))
         self.setInfo()
         if not self.fromWatchlist:
             version_menu.load(self)

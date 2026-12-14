@@ -44,6 +44,11 @@ Movie details also look for matching copies in your other libraries on this serv
 You can play the original while the search runs. If it fails, use **Retry version lookup**.
 Silo movies split into parts play in order. Resume uses the time across the whole movie.
 
+In **Settings → Versions**, choose which screens group copies. Change the automatic
+order by dragging rows or using **Move up** and **Move down**. You can tie values
+or turn off any criterion without losing its order. Select **Automatic** in the
+movie chooser to stop using a saved file. Resetting the ranking keeps manual choices.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 
