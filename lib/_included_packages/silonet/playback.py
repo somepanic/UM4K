@@ -313,20 +313,27 @@ class Playback:
         self.appVersion = appVersion
         self._installationId = None
         self._serverFeatures = frozenset()
+        self._capabilitiesLock = Lock()
         self.attempts = {}
         self._attemptsLock = Lock()
 
     def capabilities(self, fresh=False):
-        if fresh or not self._installationId:
+        with self._capabilitiesLock:
+            cached = (self._installationId, self._serverFeatures)
+        if fresh or not cached[0]:
             answer = self.client.request('GET', '/api/v2/playback/capabilities') or {}
-            self._installationId = answer.get('installation_id')
+            installationId = answer.get('installation_id')
             features = answer.get('features')
-            self._serverFeatures = (
+            serverFeatures = (
                 frozenset(f for f in features if isinstance(f, str))
                 if isinstance(features, (list, tuple, set, frozenset))
                 else frozenset()
             )
-        return self._installationId, self._serverFeatures
+            with self._capabilitiesLock:
+                self._installationId = installationId
+                self._serverFeatures = serverFeatures
+                return self._installationId, self._serverFeatures
+        return cached
 
     def installationId(self, fresh=False):
         return self.capabilities(fresh)[0]
