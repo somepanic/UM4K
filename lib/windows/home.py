@@ -4175,6 +4175,18 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.showHubs(self.lastSection, force=True, update=True)
             return
 
+    @staticmethod
+    def _canRemoveFromContinueWatching(hub, clean_identifier):
+        hub_id = str(getattr(hub, 'hubIdentifier', '') or '')
+        if hub_id == "watchlist.continueWatching" or getattr(hub, 'is_watchlist', False) is True:
+            return False
+        if SpoilersMixin.isResumeRow(hub_id):
+            return True
+        if clean_identifier in ("tv.inprogress", "movie.inprogress"):
+            return True
+        from silonet.home import isNextUpRow
+        return isNextUpRow(hub_id)
+
     def hubMenu(self, hubControlID):
         hub = self.currentHub
         if not hub:
@@ -4240,8 +4252,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 has_mp = True
 
             if ds.TYPE in ('episode', 'movie'):
-                if (hub.hubIdentifier in ("continueWatching", "home.continue", "home.ondeck") or
-                        clean_identifier in ("tv.inprogress", "movie.inprogress")):
+                if self._canRemoveFromContinueWatching(hub, clean_identifier):
                     # allow removing items from CW / On Deck
                     options.append(dropdown.SEPARATOR)
                     options.append({'key': 'remove_cw', 'display': T(33662, "Remove from Continue Watching")})
