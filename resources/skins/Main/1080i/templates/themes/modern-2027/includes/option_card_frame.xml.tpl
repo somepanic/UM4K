@@ -97,7 +97,7 @@
                     <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
                     <posx>{{ key_width + 24 }}</posx>
                     <posy>0</posy>
-                    <width>{{ list_width - key_width - 40 }}</width>
+                    <width>{{ list_width - key_width - 64 }}</width>
                     <height>{{ row_height|vscale }}</height>
                     <font>font8</font>
                     <align>right</align>
@@ -346,7 +346,7 @@
                     <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
                     <posx>{{ key_width + 24 }}</posx>
                     <posy>0</posy>
-                    <width>{{ list_width - key_width - 40 }}</width>
+                    <width>{{ list_width - key_width - 64 }}</width>
                     <height>{{ row_height|vscale }}</height>
                     <font>font8</font>
                     <align>right</align>
