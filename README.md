@@ -65,6 +65,10 @@ start over. Only the item you play sends progress to the server.
 For an incomplete season, Pendulum can fill gaps from another library when the
 show edition and episode order match. Specials keep their original listing.
 
+Open **Settings → Video → Playback support** to see what Kodi reports about
+your display and how audio is set up. Select a row to correct it on this device.
+Choose **Use Kodi value** to undo a correction. These notes only affect the panel.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

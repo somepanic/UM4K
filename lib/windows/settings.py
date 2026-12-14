@@ -27,6 +27,7 @@ from . import dialog
 from . import kodigui
 from . import windowutils
 from . import version_settings
+from .playback_support import PlaybackSupport
 
 
 UNDEF = "__UNDEF__"
@@ -603,6 +604,7 @@ class Settings(object):
         'versions': (T(35448, 'Versions'), version_settings.controls()),
         'video': (
             T(32053, 'Video'), (
+                PlaybackSupport(),
                 QualitySetting('local_quality2', T(32020, 'Local Quality'), 16),
                 QualitySetting('remote_quality2', T(32021, 'Remote Quality'), 16),
                 QualitySetting('online_quality2', T(32022, 'Online Quality'), 16),
