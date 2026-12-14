@@ -561,3 +561,7 @@ class SiloServer(ProviderServer):
                 log(f'home capabilities failed: {e.status} {e.type}')
                 return {}
         return self._homeCapabilities
+
+    def collectionExists(self, collection):
+        """Whether a Silo collection still exists (plexlibrary.Collection.exists())."""
+        return library.collectionExists(self.client, getattr(collection, 'ratingKey', ''))
