@@ -207,23 +207,7 @@
             <width>1920</width>
             <height>{{ vscale(600) }}</height>
             <!-- Keep the text-only title at its original position. -->
-            <control type="label">
-                <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
-                <posx>61</posx>
-                <posy>0</posy>
-                <width>722</width>
-                <height>{{ vscale(162) }}</height>
-                <font>font45_title</font>
-                <align>left</align>
-                <aligny>center</aligny>
-                <!-- The clearlogo box exactly (722x162 at the same origin), title text centred in it and
-                     wrapped rather than scrolled - up to two lines of 45px fit (on request, 2026-09-20).
-                     center is the only vertical alignment a Kodi label honours; "bottom" is silently top,
-                     which is why the old 616x109/aligny=bottom box drew its text at the top edge. -->
-                <wrapmultiline>true</wrapmultiline>
-                <textcolor>FFFFFFFF</textcolor>
-                <label>$INFO[Window.Property(title)]</label>
-            </control>
+            {% include "includes/detail_title_label.xml.tpl" with title_property="title" %}
             <!-- 722x162, matching script-plex-recommended.xml.tpl's own hero-info clearlogo box exactly
                  (bumped from the original 616x109 on request, for consistency between the two screens).
                  preplay.py's CLEAR_LOGO_DIM requests the transcoded clearlogo at this same 722x162 size. -->
@@ -266,28 +250,7 @@
         </control>
     {% endblock %}
 
-    <!-- SHARED HUB-ROW RECIPE - every row in this grouplist is built to the same geometry, and so
-         are the hub rows on the other three screens (Seasons/Episodes/Pre-play/Artist). Change it
-         in all four together, not per row:
-             heading label          1000x80 at posy 0, posx = 113 - group 50's own posx
-                                    (61 here on Seasons/Pre-play/Artist, 53 on Episodes, whose
-                                    group 50 sits 8px further right) -> absolute x=113 everywhere
-             heading -> art         6                           -> art top is always 86
-             art -> caption         9
-             caption block          60 (two 30px font10 lines, the second one optional)
-             caption -> row bottom  10, plus this grouplist's own itemgap 5 = a 15px row gap
-             row height             86 + art_h + 9 + 60 + 10  =  art_h + 165
-             list posy              22  (= 86 - the itemlayout's own 61 - the inner group's own 3)
-             list posx              113 - group 50's own posx - 8 (the item's own 5 + 3 left margin)
-             card                   shadow box = art + 24 at (0,0), art inset (3,3),
-                                    ring = art + 6 at (0,0)
-         The card part is the same recipe the home hubs and every library grid already use
-         (includes/hub_itemlayout_*.xml.tpl): drop-shadow-directional.png at border=24, a real cast
-         shadow with zero alpha along its top and left edge. The circular Roles card is the one that
-         can't use a rounded-rect texture, so it fills the identical box with
-         role-shadow-directional.png (a disc built to the same measured falloff), plain stretch.
-         Rows with no caption slot - Pre-play's Reviews, Artist's Popular Tracks - use
-         86 + content height + 10 for their row height instead. -->
+    {% include "includes/hub_row_recipe_comment.xml.tpl" %}
     <control type="grouplist" id="60">
         <posx>0</posx>
         <!-- 543, not the old 562: moved up 19px so the gap from the button row's bottom edge to the
@@ -435,39 +398,7 @@
                         <control type="group">
                             <posx>23</posx>
                             <posy>{{ vscale(23) }}</posy>
-                            <control type="group">
-                                <posx>-10</posx>
-                                <posy>0</posy>
-                                <control type="image">
-                                    <posx>10</posx>
-                                    <posy>{{ vscale(-5) }}</posy>
-                                    <width>70</width>
-                                    <height>{{ vscale(70) }}</height>
-                                    <texture>script.plex/reviews/$INFO[ListItem.Thumb].png</texture>
-                                </control>
-                                <control type="label">
-                                    <scroll>false</scroll>
-                                    <posx>90</posx>
-                                    <posy>0</posy>
-                                    <width>400</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>left</align>
-                                    <textcolor>DDFFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label]</label>
-                                </control>
-                                <control type="label">
-                                    <scroll>false</scroll>
-                                    <posx>90</posx>
-                                    <posy>{{ vscale(30) }}</posy>
-                                    <width>400</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>left</align>
-                                    <textcolor>66FFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label2]</label>
-                                </control>
-                            </control>
+                            {% include "includes/review_card_header.xml.tpl" %}
                             <control type="textbox">
                                 <posx>0</posx>
                                 <posy>{{ vscale(80) }}</posy>
@@ -503,39 +434,7 @@
                         <control type="group">
                             <posx>23</posx>
                             <posy>{{ vscale(23) }}</posy>
-                            <control type="group">
-                                <posx>-10</posx>
-                                <posy>0</posy>
-                                <control type="image">
-                                    <posx>10</posx>
-                                    <posy>{{ vscale(-5) }}</posy>
-                                    <width>70</width>
-                                    <height>{{ vscale(70) }}</height>
-                                    <texture>script.plex/reviews/$INFO[ListItem.Thumb].png</texture>
-                                </control>
-                                <control type="label">
-                                    <scroll>false</scroll>
-                                    <posx>90</posx>
-                                    <posy>0</posy>
-                                    <width>400</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>left</align>
-                                    <textcolor>DDFFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label]</label>
-                                </control>
-                                <control type="label">
-                                    <scroll>false</scroll>
-                                    <posx>90</posx>
-                                    <posy>{{ vscale(30) }}</posy>
-                                    <width>400</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>left</align>
-                                    <textcolor>66FFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label2]</label>
-                                </control>
-                            </control>
+                            {% include "includes/review_card_header.xml.tpl" %}
                             <control type="textbox">
                                 <posx>0</posx>
                                 <posy>{{ vscale(80) }}</posy>

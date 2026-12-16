@@ -50,23 +50,7 @@
         <width>1780</width>
         <!-- Down to the button row's bottom edge (345 + 70). -->
         <height>{{ vscale(415) }}</height>
-        <control type="label">
-            <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
-            <posx>61</posx>
-            <posy>0</posy>
-            <width>722</width>
-            <height>{{ vscale(162) }}</height>
-            <font>font45_title</font>
-            <align>left</align>
-            <aligny>center</aligny>
-            <!-- The clearlogo box exactly (722x162 at the same origin), title text centred in it and
-                 wrapped rather than scrolled - up to two lines of 45px fit (on request, 2026-09-20).
-                 center is the only vertical alignment a Kodi label honours; "bottom" is silently top,
-                 which is why the old 616x109/aligny=bottom box drew its text at the top edge. -->
-            <wrapmultiline>true</wrapmultiline>
-            <textcolor>FFFFFFFF</textcolor>
-            <label>$INFO[Window.Property(collection.title)]</label>
-        </control>
+        {% include "includes/detail_title_label.xml.tpl" with title_property="collection.title" %}
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>61</posx>
