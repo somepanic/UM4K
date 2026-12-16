@@ -348,7 +348,9 @@ def mediaElement(item_id, source, item_duration_ms=0):
                     'level': v.get('Level'),
                     'colorRange': v.get('ColorRange'),
                     'videoRangeType': v.get('VideoRangeType'),
-                    'HDR10PlusPresent': flag(v.get('VideoRangeType') in ('HDR10Plus', 'DOVIWithHDR10Plus')),
+                    'HDR10PlusPresent': flag(
+                        v.get('VideoRangeType') in ('HDR10Plus', 'DOVIWithHDR10Plus', 'DOVIWithELHDR10Plus')
+                    ),
                     'colorSpace': v.get('ColorSpace'),
                     'colorTrc': v.get('ColorTransfer') or _fallbackColorTrc(v.get('VideoRangeType')),
                     'colorPrimaries': v.get('ColorPrimaries'),

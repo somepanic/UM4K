@@ -142,6 +142,7 @@ def mediaElement(version):
             'editionKey': version.get('edition_key'),
             'editionTitle': version.get('edition_raw'),
             'libraryID': version.get('library_id'),
+            'resolutionClass': version.get('resolution'),
             'duration': duration,
             'bitrate': version.get('bitrate'),
             'width': width,

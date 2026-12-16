@@ -141,6 +141,19 @@ class SourcesTest(KodiTestCase):
         self.assertTrue(lookup.failed)
         self.assertEqual(Lookup(original, lambda: True).run(), [])
 
+    def test_an_unanswered_search_or_batch_is_a_failure_not_no_copies(self):
+        from lib.version_sources import Lookup
+
+        # PlexServer.query() answers None for a timeout or a lost connection
+        for answers in ([None], [response(film('1'), film('2')), None]):
+            with self.subTest(answers=len(answers)):
+                server = mock.Mock(uuid='one', sourceType='plex')
+                server.query.side_effect = answers
+                original = video.Movie(film('1'), server=server)
+                lookup = Lookup(original)
+                self.assertEqual([s.item for s in lookup.run()], [original])
+                self.assertTrue(lookup.failed)
+
     def test_local_ids_do_not_trigger_cross_library_queries(self):
         from lib.version_sources import discover
 

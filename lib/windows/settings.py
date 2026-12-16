@@ -26,6 +26,7 @@ from lib.util import T
 from . import dialog
 from . import kodigui
 from . import windowutils
+from . import version_settings
 
 
 UNDEF = "__UNDEF__"
@@ -599,6 +600,7 @@ class Settings(object):
                 ),
             )
         ),
+        'versions': ('Versions', version_settings.controls()),
         'video': (
             T(32053, 'Video'), (
                 QualitySetting('local_quality2', T(32020, 'Local Quality'), 16),
@@ -1334,7 +1336,7 @@ class Settings(object):
         ),
     }
 
-    SECTION_IDS = ('main', 'video', 'audio', 'ui', 'player', 'player_user', 'network', 'system', 'about')
+    SECTION_IDS = ('main', 'versions', 'video', 'audio', 'ui', 'player', 'player_user', 'network', 'system', 'about')
 
     def __getitem__(self, key):
         return self.SETTINGS[key]
@@ -1490,7 +1492,8 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
         elif setting.type == 'STRING' and not from_right:
             self.editString(mli, setting, clear=clear)
         elif setting.type == 'BUTTON':
-            self.buttonDialog(mli, setting)
+            setting.edit()
+            self.showSettings(self.lastSection)
 
     def changeSetting(self):
         optionItem = self.optionsList.getSelectedItem()
@@ -2017,7 +2020,9 @@ class SettingsPickers(object):
                 setting.type == 'BOOL' and bool(setting.get()), props)
 
     def editSetting(self, setting):
-        if setting.type == 'BOOL':
+        if setting.type == 'BUTTON':
+            setting.edit()
+        elif setting.type == 'BOOL':
             setting.set(not setting.get())
         elif setting.type in ('LIST', 'OPTIONS'):
             self.chooseValue(setting)
