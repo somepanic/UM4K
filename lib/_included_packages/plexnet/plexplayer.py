@@ -349,8 +349,12 @@ class PlexPlayer(BasePlayer):
         position = self.seekValue
         if position > 0:
             position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
-        audio = self.choice.audioStream
-        subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
+        explicit = self._explicitJellyfinTracks(part)
+        audio = explicit.get(2, self.choice.audioStream)
+        if 3 in explicit:
+            subtitle = explicit[3]
+        else:
+            subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
         audio_index = audio.index.asInt() if audio and audio.index else None
         if subtitle is not None and subtitle.index:
             subtitle_index = subtitle.index.asInt()
@@ -372,9 +376,11 @@ class PlexPlayer(BasePlayer):
                 subtitle_index,
                 bandwidthCap=cap or None,
                 hdr=not self.item.settings.getPreference("disable_hdr", False),
+                explicitTracks={name for kind, name in ((2, 'Audio'), (3, 'Subtitle')) if explicit.get(kind)},
             )
         except JellyfinError as e:
             raise DecisionFailure(str(e.status), e.message or str(e.status))
+        part = self._deliveredJellyfinPart(part, session)
 
         # the played file's skip markers and chapters, which the player reads off the item (decision D16)
         self.item.markers, chapters = server.watchInfo(self.item, part.id)
@@ -410,6 +416,43 @@ class PlexPlayer(BasePlayer):
         self.metadata = obj
         util.LOG("Constructed Jellyfin video item for playback: {0}", util.cleanObjTokens(dict(obj)))
         return self.metadata
+
+    def _explicitJellyfinTracks(self, part):
+        """The viewer's own track choices for part (PlexPart.setSelectedStream()): {2: audio, 3: subtitle or None
+        for off}. One the file no longer lists is refused, so a reload's new default isn't played as the viewer's."""
+        chosen = {}
+        for (part_id, kind), stream_id in (vars(self.item).get('explicitTracks') or {}).items():
+            if part_id != str(part.id) or kind not in (2, 3):
+                continue
+            if kind == 3 and stream_id in ('', '0'):
+                chosen[kind] = None
+                continue
+            stream = next((s for s in part.streams if str(s.id) == stream_id), None)
+            if stream is None:
+                from lib.i18n import T
+
+                raise DecisionFailure('unavailable', T(35573, 'Selected track unavailable. Please choose another track.'))
+            chosen[kind] = stream
+        return chosen
+
+    def _deliveredJellyfinPart(self, part, session):
+        """The part Jellyfin plays: an automatic pick's source can be replaced by another of the item's (an explicit
+        one can't, jellynet.playback.Playback.start()). The player's runtime and subtitles and the local history
+        (version_progress.record()) then follow that source; one the item doesn't list is refused."""
+        delivered = str(session.media_source_id)
+        if not part.id or delivered == str(part.id):
+            return part
+        for index, media in enumerate(self.item.media):
+            if any(str(p.id) == delivered for p in media.parts):
+                util.LOG("Jellyfin plays source {0} instead of {1}", delivered, part.id)
+                self.media = media
+                self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(self.item, media, 0)
+                self.item.mediaChoice = self.choice
+                self.item.resetStreams()
+                return self.choice.part
+        from lib.i18n import T
+
+        raise DecisionFailure('unavailable', T(35572, 'Selected version unavailable. Please choose another version.'))
 
     @property
     def startOffset(self):
