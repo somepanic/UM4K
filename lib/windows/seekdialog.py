@@ -634,6 +634,27 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # setup() will reset certain assumptions, set them here
         self.setBoolProperty("initialized", True)
 
+    def _setupHead(self, keepMarkerDef):
+        """First in setup(): the navbar's room for the subtitle button."""
+        if not self.getProperty('nav.playlist'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+        if not self.getProperty('nav.prevnext'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+    def _hideTitle(self):
+        return (self.player.video.type == 'episode'
+                and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+
+    def setTitleLines(self):
+        """The title lines the OSD shows; the PM4K OSD's skin has its own."""
+
+    def _setupTail(self, duration, keepMarkerDef):
+        """Last in setup(), before the dialog is reused or updated: what depends on the video's length."""
+        self._videoBelowOneHour = duration / 3600000 < 1
+        if self._videoBelowOneHour:
+            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
+
     def setup(self, duration, meta, offset=0, bif_url=None, title='', title2='', chapters=None, keepMarkerDef=False,
               reused=False):
         """
@@ -645,6 +666,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.title = title
         self.title2 = title2
         self.chapters = chapters or []
+        self._setupHead(keepMarkerDef)
         self.isDirectPlay = not meta.isTranscoded
         self.isTranscoded = not self.isDirectPlay
         self.setProperty('video.title', title)
@@ -652,10 +674,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # set spoiler-relevant properties immediately; updateProperties() only runs after the window has rendered
         # (fresh dialog) or possibly never (reused dialog without a playlist), which would briefly - or permanently -
         # leak the episode title/times with the previous or empty property state (#279)
-        self.setBoolProperty('hide.title', self.player.video.type == 'episode'
-                             and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+        self.setBoolProperty('hide.title', self._hideTitle())
         self.setBoolProperty('no.osd.hide_info', self.no_time_no_osd_spoilers)
         self.setProperty('ep.year', (self.player.video.type == 'episode') and self.player.video.year or '')
+        self.setTitleLines()
         self.setProperty('has.playlist', self.handler.playlist and '1' or '')
         self.setProperty('shuffled', (self.handler.playlist and self.handler.playlist.isShuffled) and '1' or '')
         self.setProperty('show.buffer', (util.addonSettings.playerShowBuffer and self.isDirectPlay) and '1' or '')
@@ -665,12 +687,6 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.killTimeKeeper()
 
         self.playbackTime = 0
-
-        if not self.getProperty('nav.playlist'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
-
-        if not self.getProperty('nav.prevnext'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
 
         try:
             if self.player.video.type == 'episode':
@@ -705,13 +721,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.offset = 0
         self.idleTime = None
         self.lastSubtitleNavAction = "forward"
-        self._videoBelowOneHour = duration / 3600000 < 1
-        if self._videoBelowOneHour:
-            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
         self._ignoreTick = False
         self._ignoreInput = False
         self.bifURL = bif_url
         self.hasBif = bool(self.bifURL)
+        self._setupTail(duration, keepMarkerDef)
 
         if self.hasBif:
             self.baseURL = re.sub(r'/\d+\?', '/{0}?', self.bifURL)
@@ -2121,11 +2135,15 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.selectedOffset = 1
 
         self.updateProgress(set_to_current=False, no_osd=without_osd)
+        self._showSeekStep(auto_seek)
+        return True
+
+    def _showSeekStep(self, auto_seek):
+        """What follows a seek step's progress update: the OSD shows the step, an auto seek's timer starts."""
         self.setBigSeekShift()
         if auto_seek:
             self.resetAutoSeekTimer()
         self.bigSeekHideTimer.reset()
-        return True
 
     def seekMouse(self, action, without_osd=False, preview=False):
         x = self.mouseXTrans(action.getAmount1())

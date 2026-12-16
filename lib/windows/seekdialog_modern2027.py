@@ -11,7 +11,6 @@ the Modern (2027) theme only (player.SeekPlayerHandler), so PM4K's own themes ke
 """
 from __future__ import absolute_import
 
-import re
 import threading
 import time
 import weakref
@@ -326,94 +325,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.update()
 
         self.setBoolProperty("initialized", True)
-
-    def setup(self, duration, meta, offset=0, bif_url=None, title='', title2='', chapters=None, keepMarkerDef=False,
-              reused=False):
-        """
-        this is called by our handler and occurs earlier than onFirstInit.
-        """
-        keepMarkerDef = self.sameMarkerPart(meta) and keepMarkerDef
-        util.DEBUG_LOG("SeekDialog: setup, keepMarkerDef={}, offset={}", keepMarkerDef, offset)
-        self._duration = duration
-        self.title = title
-        self.title2 = title2
-        self.chapters = chapters or []
-        if not keepMarkerDef:
-            # a new item, not a transcode's seek restarting this one; before the title lines below use it
-            self.hidePreviews, self.hideTitles = self.spoilerHiding(self.player.video)
-        self.isDirectPlay = not meta.isTranscoded
-        self.isTranscoded = not self.isDirectPlay
-        self.setProperty('video.title', title)
-        self.setProperty('is.show', (self.player.video.type == 'episode') and '1' or '')
-        # set spoiler-relevant properties immediately; updateProperties() only runs after the window has rendered
-        # (fresh dialog) or possibly never (reused dialog without a playlist), which would briefly - or permanently -
-        # leak the episode title/times with the previous or empty property state (#279)
-        self.setBoolProperty('hide.title', self.hideTitles)
-        self.setBoolProperty('no.osd.hide_info', self.no_time_no_osd_spoilers)
-        self.setProperty('ep.year', (self.player.video.type == 'episode') and self.player.video.year or '')
-        self.setTitleLines()
-        self.setProperty('has.playlist', self.handler.playlist and '1' or '')
-        self.setProperty('shuffled', (self.handler.playlist and self.handler.playlist.isShuffled) and '1' or '')
-        self.setProperty('show.buffer', (util.addonSettings.playerShowBuffer and self.isDirectPlay) and '1' or '')
-        self.setProperty('theme', 'modern')
-        self.setBoolProperty("initialized", False)
-
-        self.killTimeKeeper()
-
-        self.playbackTime = 0
-        # a new video: its playing item moved, so the play queue row is rebuilt on the next button focus
-        self._queueRowStale = True
-
-        try:
-            if self.player.video.type == 'episode':
-                pbs = self.player.video.playbackSettings
-                util.DEBUG_LOG("Playback settings for {}: {}", self.player.video.ratingKey, pbs)
-
-                self.bingeMode = pbs.binge_mode
-                self.handler.inBingeMode = self.bingeMode
-
-                # don't auto skip intro when on binge mode on the first episode of a season
-                firstEp = self.player.video.index == '1'
-
-                if self.isDirectPlay or util.getUserSetting('auto_skip_in_transcode', True):
-                    self.autoSkipIntro = (self.bingeMode and not firstEp) or pbs.auto_skip_intro
-                    self.autoSkipCredits = self.bingeMode or pbs.auto_skip_credits
-
-                self.showIntroSkipEarly = self.bingeMode or pbs.show_intro_skip_early
-                self.handler.skipPostPlay = self.skipPostPlay = (self.bingeMode or pbs.skip_post_play_tv)
-
-            # in transcoded scenarios, when seeking, keep previous marker states, as the video restarts
-            if not keepMarkerDef:
-                self.resetMarkerStates()
-        except IndexError:
-            self.doClose(delete=True)
-            raise util.NoDataException
-
-        self.showChapters = util.getUserSetting('show_chapters', True) and (
-                bool(chapters) or (util.getUserSetting('virtual_chapters', True) and bool(self.markers)))
-        self.setProperty('has.chapters', self.showChapters and '1' or '')
-
-        self.baseOffset = offset
-        self.offset = 0
-        self.idleTime = None
-        self.setSeekPaused(None)
-        self.lastSubtitleNavAction = "forward"
-        self._ignoreTick = False
-        self._ignoreInput = False
-        self.bifURL = bif_url
-        self.hasBif = bool(self.bifURL)
-        if not keepMarkerDef:
-            # a new item, not a transcode's seek restarting this one: the last one's previews go, its own are
-            # downloaded once it's playing (tick())
-            previews.store.clear()
-            self._previewsStarted = False
-
-        if self.hasBif:
-            self.baseURL = re.sub(r'/\d+\?', '/{0}?', self.bifURL)
-
-        if reused:
-            self.reuseDialog()
-        self.update()
 
     def onAction(self, action):
         if kodigui.forwardSelectDialogAction(action):
@@ -1563,50 +1474,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         finally:
             self.resetSeeking()
 
-    def seekByOffset(self, offset, auto_seek=False, without_osd=False):
-        """
-        Sets the selected offset and updates the progress bar to visually represent the current seek
-        :param offset: offset to seek to
-        :param auto_seek: whether to automatically seek to :offset: after a certain amount of time
-        :param without_osd: indicates whether this seek was done with or without OSD
-        :return:
-        """
-        if self.selectedOffset is None:
-            self.selectedOffset = self.offset
-        lastSelectedOffset = self.selectedOffset
-        # If we are seeking forward and already past 5 seconds from end, don't seek at all
-        if lastSelectedOffset > self.duration - 5000 and offset > 0:
-            return False
-
-        self._seeking = True
-        self._seekingWithoutOSD = without_osd
-        sign = offset > 0 and 1 or -1
-        self.selectedOffset += max(abs(offset), self.useAlternateSeek and util.addonSettings.altseekValidSeekWindow or 0) * sign
-        # Don't skip past 5 seconds from end
-        if self.selectedOffset > self.duration - 5000:
-            # offset = +100, at = 80000, duration = 80007, realoffset = 2
-            self._forcedLastSkipAmount = self.duration - 5000 - lastSelectedOffset
-            self.selectedOffset = self.duration - 5000
-        # Don't skip back past 1 (0 is handled specially so seeking to 0 will not do a seek)
-        elif self.selectedOffset < 1:
-            # offset = -100, at = 5, realat = -95, realoffset = 1 - 5 = -4
-            self._forcedLastSkipAmount = 1 - lastSelectedOffset
-            self.selectedOffset = 1
-
-        self.updateProgress(set_to_current=False, no_osd=without_osd)
-        # after updateProgress(): the seek look and the seek point's times show with this step's values
-        self.setProperty('button.seek', '1')
-        self.beginSeeking()
-        # the skip button follows the seek point straight away, not on the next tick (about a second)
-        if self.initialized and not (self.handler.seekOnStart or self.handler.waitingForSOS or self.handler.seekBackTo):
-            try:
-                self.displayMarkers(offset=self.selectedOffset)
-            except Exception:
-                util.ERROR()
-        if auto_seek:
-            self.resetAutoSeekTimer()
-        return True
-
     def startPreviews(self):
         """
         Starts this item's preview index downloads (previews.store) once it's playing - after any resume seek, so
@@ -1824,6 +1691,37 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def onPlayBackFailed(self):
         self._endScan()
         super(Modern2027SeekDialog, self).onPlayBackFailed()
+
+    def _setupHead(self, keepMarkerDef):
+        if not keepMarkerDef:
+            # a new item, not a transcode's seek restarting this one; before the title lines use it
+            self.hidePreviews, self.hideTitles = self.spoilerHiding(self.player.video)
+        # a new video: its playing item moved, so the play queue row is rebuilt on the next button focus
+        self._queueRowStale = True
+
+    def _showSeekStep(self, auto_seek):
+        # after updateProgress(): the seek look and the seek point's times show with this step's values
+        self.setProperty('button.seek', '1')
+        self.beginSeeking()
+        # the skip button follows the seek point straight away, not on the next tick (about a second)
+        if self.initialized and not (self.handler.seekOnStart or self.handler.waitingForSOS or self.handler.seekBackTo):
+            try:
+                self.displayMarkers(offset=self.selectedOffset)
+            except Exception:
+                util.ERROR()
+        if auto_seek:
+            self.resetAutoSeekTimer()
+
+    def _hideTitle(self):
+        return self.hideTitles
+
+    def _setupTail(self, duration, keepMarkerDef):
+        self.setSeekPaused(None)
+        if not keepMarkerDef:
+            # a new item, not a transcode's seek restarting this one: the last one's previews go, its own are
+            # downloaded once it's playing (tick())
+            previews.store.clear()
+            self._previewsStarted = False
 
     # Caught, not let out: what follows a wait resumes playback, which a failed wait (an empty progress label, say)
     # would otherwise leave paused. Both run from the player's tick.

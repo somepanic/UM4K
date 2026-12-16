@@ -288,3 +288,97 @@ class SetSubtitlesTest(KodiTestCase):
     def test_modern_2027_takes_what_is_on_screen_as_the_settings_baseline(self):
         self.assertEqual(self.set(MODERN).initialSubtitleStream, 'now')
         self.assertEqual(self.set(BASE).initialSubtitleStream, 'old')
+
+
+class SeekByOffsetTest(KodiTestCase):
+    """Selecting a seek point: clamped five seconds short of the end and to 1, then the OSD shows the step."""
+
+    def seek(self, cls, offset, selected=10000, duration=100000, auto_seek=False):
+        dialog = bare(
+            cls, selectedOffset=selected, offset=selected, _duration=duration, useAlternateSeek=False,
+            updateProgress=mock.Mock(), setBigSeekShift=mock.Mock(), resetAutoSeekTimer=mock.Mock(),
+            bigSeekHideTimer=mock.Mock(), setProperty=mock.Mock(), beginSeeking=mock.Mock(), initialized=False,
+            _seeking=False, _seekingWithoutOSD=False, _forcedLastSkipAmount=0)
+        return dialog, dialog.seekByOffset(offset, auto_seek=auto_seek, without_osd=True)
+
+    def test_it_moves_the_selection(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, result = self.seek(cls, 3000)
+                self.assertTrue(result)
+                self.assertEqual((dialog.selectedOffset, dialog._seeking, dialog._seekingWithoutOSD), (13000, True, True))
+                dialog.updateProgress.assert_called_once_with(set_to_current=False, no_osd=True)
+
+    def test_it_stops_five_seconds_before_the_end(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, result = self.seek(cls, 9000, selected=90000)
+                self.assertEqual((result, dialog.selectedOffset, dialog._forcedLastSkipAmount), (True, 95000, 5000))
+                dialog, result = self.seek(cls, 1000, selected=95500)
+                self.assertFalse(result)
+                dialog.updateProgress.assert_not_called()
+
+    def test_it_stops_at_one(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, result = self.seek(cls, -9000, selected=5)
+                self.assertEqual((result, dialog.selectedOffset, dialog._forcedLastSkipAmount), (True, 1, -4))
+
+    def test_an_auto_seek_starts_its_timer(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, _ = self.seek(cls, 3000, auto_seek=True)
+                dialog.resetAutoSeekTimer.assert_called_once_with()
+                dialog, _ = self.seek(cls, 3000)
+                dialog.resetAutoSeekTimer.assert_not_called()
+
+    def test_the_pm4k_osd_shifts_its_big_seek_row_and_keeps_it_up(self):
+        dialog, _ = self.seek(BASE, 3000)
+        dialog.setBigSeekShift.assert_called_once_with()
+        dialog.bigSeekHideTimer.reset.assert_called_once_with()
+
+    def test_modern_2027_shows_the_seek_look(self):
+        dialog, _ = self.seek(MODERN, 3000)
+        dialog.setProperty.assert_called_with('button.seek', '1')
+        dialog.beginSeeking.assert_called_once_with()
+        dialog.setBigSeekShift.assert_not_called()
+
+
+class SetupTest(KodiTestCase):
+    """The PM4K OSD's setup for a new video: its properties, the navbar's room and the time format."""
+
+    def setup_dialog(self, cls=BASE, duration=3_000_000, nav=(), **kwargs):
+        props = {name: '1' for name in nav}
+        video = SimpleNamespace(type='movie', year=1999, ratingKey='1')
+        dialog = bare(
+            cls, handler=SimpleNamespace(player=SimpleNamespace(video=video), playlist=None),
+            no_spoilers=(), no_time_no_osd_spoilers=False, subtitleButtonLeft=0, timeFmtKodi='hh:mm:ss',
+            setProperty=props.__setitem__, setBoolProperty=lambda name, value: props.__setitem__(name, bool(value)),
+            getProperty=lambda name: props.get(name, ''), sameMarkerPart=lambda meta: True, killTimeKeeper=mock.Mock(),
+            resetMarkerStates=mock.Mock(), reuseDialog=mock.Mock(), update=mock.Mock())
+        with mock.patch.object(util.addonSettings, 'playerShowBuffer', True, create=True):
+            dialog.setup(duration, SimpleNamespace(isTranscoded=False), offset=7, bif_url='http://s/1?x', title='T',
+                         title2='T2', chapters=['c'], **kwargs)
+        return dialog, props
+
+    def test_the_title_and_flags(self):
+        dialog, props = self.setup_dialog()
+        self.assertEqual((dialog.title, dialog.title2, dialog.baseOffset, dialog.isDirectPlay, dialog.isTranscoded),
+                         ('T', 'T2', 7, True, False))
+        self.assertEqual(
+            {k: props[k] for k in ('video.title', 'is.show', 'hide.title', 'ep.year', 'show.buffer', 'theme', 'initialized')},
+            {'video.title': 'T', 'is.show': '', 'hide.title': False, 'ep.year': '', 'show.buffer': '1',
+             'theme': 'modern', 'initialized': False})
+        self.assertEqual((dialog.hasBif, dialog.baseURL, dialog.idleTime, dialog.playbackTime), (True, 'http://s/{0}?x', None, 0))
+        dialog.update.assert_called_once_with()
+        dialog.resetMarkerStates.assert_called_once_with()
+
+    def test_the_subtitle_button_moves_over_for_each_missing_navbar_button(self):
+        room = seekdialog.SeekDialog.NAVBAR_BTN_SIZE
+        for nav, buttons in (((), 2), (('nav.playlist',), 1), (('nav.playlist', 'nav.prevnext'), 0)):
+            with self.subTest(nav=nav):
+                self.assertEqual(self.setup_dialog(nav=nav)[0].subtitleButtonLeft, buttons * room)
+
+    def test_a_video_under_an_hour_shows_no_hours(self):
+        self.assertEqual(self.setup_dialog(duration=3_599_000)[0].timeFmtKodi, 'mm:ss')
+        self.assertEqual(self.setup_dialog(duration=3_600_000)[0].timeFmtKodi, 'hh:mm:ss')
