@@ -39,17 +39,28 @@ def load(window):
         except Exception as error:
             util.DEBUG_LOG('Series lookup failed ({})', type(error).__name__)
             failed = True
+        if stale():
+            return
+        version_tv.attach(show, entries)
+        multiple = failed or len(options(entries, '*')) > 1
         with guard.lock:
             if stale():
                 return
             window.showVersions = scope, entries, failed
-            window.setBoolProperty('show.versions', failed or len(options(entries, '*')) > 1)
+            window.setBoolProperty('show.versions', multiple)
 
     window.postpone_simple(discover)
 
 
 def options(entries, number):
     result = []
+    total = 0
+    if entries:
+        show, original = entries[0]
+        if number == '*':
+            total = sum(len(version_tv.season_items(show, n) or []) for n in {str(ep.parentIndex) for ep in original})
+        else:
+            total = len(version_tv.season_items(show, number) or [])
     for show, episodes in entries:
         subset = [ep for ep in episodes if number == '*' or str(ep.parentIndex) == number]
         if not subset:
@@ -58,7 +69,11 @@ def options(entries, number):
         library = str(show.get('librarySectionTitle') or T(35547, 'Source {}').format(show.ratingKey))
         section = str(show.get('librarySectionID')) if versions.provider(show.server) != 'silo' else ''
         for quality in [q for q in ranking.RESOLUTIONS if q in qualities] or ['']:
-            label = version_tv.coverage(subset, quality) if quality else T(35545, '{} episodes').format(len(subset))
+            label = (
+                version_tv.coverage(subset, quality, max(total, len(subset)))
+                if quality
+                else T(35545, '{} episodes').format(len(subset))
+            )
             result.append(
                 (show, (library, label), {'library': section, 'resolution': quality, 'show': str(show.ratingKey)})
             )

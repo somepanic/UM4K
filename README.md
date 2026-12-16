@@ -62,6 +62,9 @@ Copies of the same cut share the latest progress on this Kodi profile. Each cut 
 its own history. If runtimes differ by a minute or more, check the resume time or
 start over. Only the item you play sends progress to the server.
 
+For an incomplete season, Pendulum can fill gaps from another library when the
+show edition and episode order match. Specials keep their original listing.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

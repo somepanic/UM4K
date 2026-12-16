@@ -34,7 +34,12 @@ def put(item, kind, identity, value):
 def title(item):
     ids = version_sources.external_ids(item)
     identifier = version_sources.agent_id(item) or next((k + '://' + v for k, v in ids.items()), str(item.ratingKey))
-    parent = str(item.get('grandparentGuid') or item.get('grandparentRatingKey')) if item.TYPE == 'episode' else ''
+    parent = ''
+    if item.TYPE == 'episode':
+        parent = (
+            str(item.get('versionSeries') or item.get('grandparentGuid') or item.get('grandparentRatingKey')),
+            str(item.get('versionShowEdition')),
+        )
     return item.TYPE, identifier, parent
 
 

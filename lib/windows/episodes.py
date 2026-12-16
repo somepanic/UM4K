@@ -104,6 +104,11 @@ class EpisodesPaginator(pagination.MCLPaginator):
         self._currentEpisode = None
 
     def getData(self, offset, amount):
+        season = self.parentWindow.season
+        if season:
+            rows = version_tv.season_items(self.parentWindow.show_, season.index)
+            if rows is not None:
+                return rows[offset:offset + amount]
         return (self.parentWindow.season or self.parentWindow.show_).episodes(offset=offset, limit=amount)
 
     def createListItem(self, data):
@@ -753,8 +758,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if not self.episodesPaginator:
             cls = ContinuousEpisodesPaginator if pagination.continuousRows(self.fromWatchlist) else EpisodesPaginator
+            merged = version_tv.season_items(self.show_, self.season.index) if self.season else None
+            size = int(self.season.leafCount) if self.season else 0
             self.episodesPaginator = cls(self.episodeListControl,
-                                         leaf_count=int(self.season.leafCount) if self.season else 0,
+                                         leaf_count=len(merged) if merged is not None else size,
                                          parent_window=self)
 
         if not self.relatedPaginator:
@@ -1399,7 +1406,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                           start_over=False, resume_now=False):
         if shuffle:
             seasonOrShow = self.season or self.show_
-            items = seasonOrShow.all()
+            items = version_tv.queue(self.show_, seasonOrShow.all())
             pl = playlist.LocalPlaylist(items, seasonOrShow.getServer())
             pl.versionQueue = True
 
@@ -1549,7 +1556,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         self.invalidatePlaybackReturn(clear_progress=True)
 
         items = playlist.reorder_with_specials(
-            self.show_.all(),
+            version_tv.queue(self.show_, self.show_.all()),
             mode=util.getSetting('tv_specials_order', 'default')
         )
         original = getattr(self, 'autoplayOrigin', None) if force_episode and from_auto_play else None
@@ -1756,6 +1763,8 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         util.LOG('Media DELETE: {0} - {1}', video, success and 'SUCCESS' or 'FAILED')
         if success:
             self.episodeListControl.removeItem(mli.pos())
+            if self.show_:
+                version_tv.forget(self.show_, video)
             if not self.episodeListControl.size():
                 self.dismiss()
             else:

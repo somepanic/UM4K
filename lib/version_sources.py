@@ -32,6 +32,7 @@ def sources(item):
         section = str(item.get('librarySectionID') or '')
         if versions.provider(item.server) == 'jellyfin':
             from lib import version_state
+
             key = (str(item.ratingKey), str(media.id), tuple(str(p.id) for p in media.parts))
             edition = version_state.get(item, 'label', key).get('name', edition)
         if versions.provider(item.server) == 'silo':
@@ -130,7 +131,43 @@ def copies(item, cancelled):
             candidate = plexobjects.buildItem(item.server, node, None)
             if same_title(item, candidate):
                 found.append(candidate)
+    if item.TYPE == 'episode' and found and not cancelled():
+        return verified_episodes(item, found, cancelled)
     return found
+
+
+def same_series(first, other):
+    return (
+        same_title(first, other)
+        and first.get('editionTitle') == other.get('editionTitle')
+        and first.get('episodeOrdering') == other.get('episodeOrdering')
+    )
+
+
+def verified_episodes(item, found, cancelled):
+    keys = list(dict.fromkeys(str(ep.grandparentRatingKey) for ep in [item] + found if ep.grandparentRatingKey))
+    if len(keys) < 2:
+        return found
+    shows = {}
+    for start in range(0, len(keys), 32):
+        if cancelled():
+            return []
+        batch = keys[start : start + 32]
+        path = '/library/metadata/' + ','.join(quote(key, safe='') for key in batch)
+        for node in item.server.query(path, params={'excludeFields': 'summary'}):
+            if node.get('type') == 'show' and node.get('ratingKey') in batch:
+                shows[node.get('ratingKey')] = plexobjects.buildItem(item.server, node, None)
+    first = shows.get(item.grandparentRatingKey)
+    if not first or cancelled():
+        return []
+    verified = []
+    for ep in found:
+        other = shows.get(ep.grandparentRatingKey)
+        if other and same_series(first, other):
+            item.versionSeries = ep.versionSeries = agent_id(first) or str(first.ratingKey)
+            item.versionShowEdition = ep.versionShowEdition = str(first.get('editionTitle'))
+            verified.append(ep)
+    return verified
 
 
 class Lookup:
@@ -172,10 +209,18 @@ def same_episode(left, right):
         return False
     if left.get('editionTitle') != right.get('editionTitle'):
         return False
-    if versions.provider(left.server) == 'jellyfin':
-        # The index already verified both parent series.
-        return True
-    return bool(left.get('grandparentGuid')) and left.get('grandparentGuid') == right.get('grandparentGuid')
+    if left.get('versionShowEdition') != right.get('versionShowEdition'):
+        return False
+    for key in ('parentIndex', 'index'):
+        if left.get(key) and right.get(key) and left.get(key) != right.get(key):
+            return False
+    if (left.get('indexEnd') or left.index) != (right.get('indexEnd') or right.index):
+        return False
+    for key in ('versionSeries', 'grandparentGuid', 'grandparentRatingKey'):
+        a, b = left.get(key), right.get(key)
+        if a and b:
+            return a == b and not str(a).startswith('local://')
+    return False
 
 
 def discover(item):
