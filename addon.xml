@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.unimod"
        name="Pendulum"
-       version="2.0.6"
+       version="2.1.0~rc1"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,10 +35,10 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
-- Home stays responsive on devices that bake the colour panel's dithering.
-- Seasons open on the selected episode and load more episodes as you navigate.
-- Mapped playback keeps the intended embedded subtitle when external files are present.
-- Silo external and downloaded subtitles work with authenticated playback.
+- Browse alternate copies and editions and choose which version to play.
+- Automatic playback skips copies the server could not read.
+- Next Up shows one episode per show across library copies.
+- Modern (2027) shares more layouts across Home, libraries, dialogs, and playback controls.
         </news>
         <assets>
             <icon>pendulum-soft-tips.png</icon>
