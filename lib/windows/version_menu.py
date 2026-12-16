@@ -473,16 +473,13 @@ def choose(window, restart=False):
         if label and valid(window):
             cleaned = label.replace('[', '').replace(']', '').strip()[:80]
             if cleaned:
-                if kept(version_state.put(checked.item, 'label', checked.key, {'name': cleaned}), choice=False):
-                    version_state.move_edition(checked, cleaned)
+                kept(version_state.move_edition(checked, cleaned, {'name': cleaned}), choice=False)
                 load(window, window.versionRow, same_visit=True)
         return True
     if picked == 'reset_label' and checked:
-        cleared = kept(version_state.put(checked.item, 'label', checked.key, {}), choice=False)
         # back to the provider's name for the file
-        provided = next((s for s in version_sources.sources(checked.item, offline=True) if s.key == checked.key), None)
-        if cleared and provided is not None:
-            version_state.move_edition(checked, provided.edition_id)
+        provided = version_sources.provided_edition(checked.item, checked.media)
+        kept(version_state.move_edition(checked, provided, {}), choice=False)
         load(window, window.versionRow, same_visit=True)
         return True
     if picked == 'auto' and versions.provider(window.video.server) == 'silo' and (
