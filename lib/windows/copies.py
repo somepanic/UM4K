@@ -97,17 +97,14 @@ def versionEntries(copies):
 
 def chooseVersion(copy, media):
     """Remember the chosen version before opening a fresh detail page. One that couldn't be saved plays this time,
-    the viewer told (version_menu.kept()), and no title-level record claims it."""
-    saved = versions.remember(copy, media)
-    if saved:
-        from lib import version_sources, version_state
-        if versions.manager_for(copy):
-            for source in version_sources.sources(copy):
-                if source.media is media:
-                    saved = version_state.remember(source, True)
-                    break
+    the viewer told (version_menu.kept()), and neither its item's nor a title-level record claims it."""
+    from lib import version_sources
+    from . import version_menu
+    source = None
+    if versions.manager_for(copy):
+        source = next((s for s in version_sources.sources(copy) if s.media is media), None)
+    saved = versions.remember(copy, media) if source is None else version_menu.save(source, True, True)
     if saved is False and versions.manager_for(copy):
-        from . import version_menu
         version_menu.kept(False)
 
 

@@ -36,11 +36,16 @@ def preferences(item):
     ]
 
 
-def prefer(source):
+def prefer(source, origin=None):
+    """origin: the episode a queue was opened from, when it's another copy's series: it gets the preference in the
+    same write, so both series have it or neither does."""
     item = source.item
     inferred = ranking.read(item.server).get('inferred', False)
     wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k, inferred=inferred)] if v}
-    return state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
+    records = [(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)]
+    if origin is not None and series(origin) != series(item):
+        records.append((origin, 'tv', preference_key(origin, str(origin.parentIndex)), wanted))
+    return state.put_all(item, records)
 
 
 def coverage(episodes, quality, total=None):

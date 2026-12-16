@@ -105,13 +105,37 @@ def remember(item, media):
     manager = manager_for(item)
     if manager:
         manager(item, key='media_version', value=media.id)
+        if manager.lastSaveOk is False:
+            # not written, nor kept by the manager (its next write would save it): it holds for this playback only
+            hold(item, media)
+            return False
         # requested() reads the item's own choice first: one kept from before mustn't outrank this
         item.manualVersion = None
-        # not written: it holds until Kodi restarts, and isn't reported as saved
-        return manager.lastSaveOk is not False
+        return True
     elif isinstance(media.parts, (list, tuple)):
         item.manualVersion = dict(identity(media), provider=provider(item.server))
     return True
+
+
+def hold(item, media):
+    """media plays for this item, with no saved choice changed: a write that went with the choice failed."""
+    select(item, media)
+    item.manualVersion = dict(identity(media), provider=provider(item.server))
+
+
+def saved_states(items):
+    """The items' saved files as they are now: restore() puts them back when a write that goes with a change fails."""
+    states = []
+    for item in items:
+        manager = manager_for(item)
+        if manager:
+            states.append((manager, manager.itemState(item)))
+    return states
+
+
+def restore(states):
+    """Put back what saved_states() read; False when that couldn't be written either."""
+    return all([manager.restoreItem(state) for manager, state in states])
 
 
 def clear(item):
