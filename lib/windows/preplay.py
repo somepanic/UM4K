@@ -220,7 +220,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def doAutoPlay(self, blind=False):
         # First reload the video to get all the other info
         self.video.reload(checkFiles=1, **VIDEO_RELOAD_KW)
-        selected = version_menu.direct(self.video)
+        selected = version_menu.direct(self.video, restart=bool(self.startOver))
         if selected is None:
             return False
         self.video = selected
@@ -733,7 +733,21 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def playVideo(self, from_auto_play=False, force_resume_menu=False, resume=None):
         if self.playBtnClicked:
             return
+        # Play holds the film and its resume decision while it prepares them: a lookup finishing meanwhile leaves
+        # both alone (version_menu.load()), and looks again when Play is cancelled
+        self.playBtnClicked = self.versionHeld = True
+        started = False
+        try:
+            started = self._playVideo(from_auto_play, force_resume_menu, resume)
+            return started
+        finally:
+            self.versionHeld = False
+            if not started or from_auto_play:
+                self.playBtnClicked = False
+            if not started and vars(self).pop('versionDeferred', False):
+                version_menu.load(self)
 
+    def _playVideo(self, from_auto_play, force_resume_menu, resume):
         if not version_menu.ready(self, restart=resume is False or self.startOver):
             return
         if not self.video.available():
@@ -746,9 +760,6 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
         if resume is None:
             return
-
-        if not from_auto_play:
-            self.playBtnClicked = True
 
         self.fromPlayback = True
         self.invalidatePlaybackReturn(clear_progress=True)

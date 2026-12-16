@@ -97,7 +97,7 @@ def fill_gaps(original, other):
     return result
 
 
-def attach(show, entries):
+def attach(show, entries, scope=None):
     """One profile-bound snapshot of the lightweight listings for a show."""
     vars(show).pop('versionSeasons', None)
     if not entries or entries[0][0] is not show:
@@ -119,7 +119,7 @@ def attach(show, entries):
                 if number in merged and number not in ('0', ''):
                     merged[number] = fill_gaps(merged[number], rows)
     if len(entries) > 1:
-        show.versionSeasons = (versions.scope(show), merged)
+        show.versionSeasons = (versions.scope(show) if scope is None else scope, merged)
 
 
 def forget(show, episode):

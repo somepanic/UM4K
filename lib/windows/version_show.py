@@ -29,7 +29,13 @@ def load(window):
         try:
             shows = [show]
             if ranking.enabled(show.server, 'show'):
-                shows += version_sources.copies(show, stale)
+                section = str(show.get('librarySectionID') or '')
+                # another show in the same library is no other source to choose from
+                shows += [
+                    copy
+                    for copy in version_sources.copies(show, stale)
+                    if not section or str(copy.get('librarySectionID') or '') != section
+                ]
                 if versions.provider(show.server) == 'jellyfin' and len(shows) > 1:
                     from jellynet.discovery_index import bind_series
 
@@ -46,7 +52,7 @@ def load(window):
             failed = True
         if stale():
             return
-        version_tv.attach(show, entries)
+        version_tv.attach(show, entries, scope)
         multiple = failed or len(options(entries, '*')) > 1
         with guard.lock:
             if stale():

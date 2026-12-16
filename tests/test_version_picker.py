@@ -432,3 +432,468 @@ class PickerTest(KodiTestCase):
         action.getAmount2.return_value = 100
         dlg.onAction(action)
         dlg.reorder.assert_not_called()
+
+
+    def silo_window(self, last_file='1', finish=True, second='main', length=7450):
+        """A Silo movie with two cuts of different runtime; the provider's 500000 ms cursor belongs to last_file."""
+        from lib import version_sources
+        from silonet import detail
+
+        self.server.sourceType = 'silo'
+        self.server.pinnedFiles = {}
+        node = detail.detailElement(
+            {
+                'type': 'movie',
+                'content_id': 'a',
+                'title': 'Film',
+                'versions': [
+                    {'file_id': '1', 'edition_key': 'main', 'duration': 7200},
+                    {'file_id': '2', 'edition_key': second, 'duration': length},
+                ],
+                'user_data': {'last_file_id': last_file},
+            }
+        )
+        node.set('viewOffset', '500000')
+        item = video.Movie(node, server=self.server)
+        window = mock.Mock(
+            video=item, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        patches = [
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[]),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        version_menu.load(window)
+        if finish:
+            window.postpone_simple.call_args.args[0]()
+        return window, item
+
+    def test_a_pick_discarded_during_the_runtime_dialog_leaves_the_resume_state_alone(self):
+        window, item = self.silo_window()
+        other = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+
+        def answers(title, options, **kwargs):
+            if 'Runtime' in title:
+                # discovery finishes while the dialog is open and publishes a new list
+                window.versionChoices = list(window.versionChoices)
+                return 'restart'
+            return other
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=answers):
+            version_menu.choose(window)
+        self.assertEqual(version_menu.selected(window.versionChoices, item).media.id, '1')
+        self.assertEqual(item.viewOffset.asInt(), 500000)
+        self.assertNotIn('versionConfirmed', vars(item))
+
+    def missing_saved_copy(self):
+        """A window on movie 1 whose saved copy (movie 2) is gone, with another file to pick."""
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        window = mock.Mock(
+            video=video.Movie(film('1'), server=self.server),
+            _writeGuard=kodigui.WriteGuard(),
+            tasks=[],
+            playBtnClicked=False,
+            fromPlayback=False,
+        )
+        copy = video.Movie(film('2'), server=self.server)
+        patches = [
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[copy]),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        version_menu.load(window)
+        window.postpone_simple.call_args.args[0]()
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value=1):
+            version_menu.choose(window)
+        self.assertEqual(window.video.ratingKey, '2')
+        patches[1].stop()
+        gone = mock.patch.object(version_sources, 'copies', return_value=[])
+        gone.start()
+        self.addCleanup(gone.stop)
+        reopened = mock.Mock(
+            video=video.Movie(film('1'), server=self.server),
+            _writeGuard=kodigui.WriteGuard(),
+            tasks=[],
+            playBtnClicked=False,
+            fromPlayback=False,
+        )
+        version_menu.load(reopened)
+        reopened.postpone_simple.call_args.args[0]()
+        self.assertTrue(reopened.versionMissing)
+        return reopened
+
+    def test_a_recovered_missing_file_counts_as_prepared_for_the_queue(self):
+        window = self.missing_saved_copy()
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value='auto'):
+            self.assertTrue(version_menu.ready(window))
+        self.assertEqual(vars(window.video).get('versionPrepared'), version_menu.versions.scope(window.video))
+
+    def test_a_cancelled_previous_episode_leaves_the_queue_position_alone(self):
+        from plexnet.serverdecision import DecisionFailure
+        from lib import version_tv
+        from lib.windows import videoplayer
+
+        class Queue:
+            versionQueue = True
+
+            def __init__(self, items):
+                self.items, self.pos = items, 2
+
+            def prev(self):
+                self.pos -= 1
+
+            def setCurrent(self, pos):
+                self.pos = pos
+
+            def current(self):
+                return self.items[self.pos]
+
+        episodes = [mock.Mock(TYPE='episode') for _ in range(4)]
+        for failure in (None, DecisionFailure('cancelled', 'x')):
+            with self.subTest(failure=failure):
+                win = videoplayer.VideoPlayerWindow.__new__(videoplayer.VideoPlayerWindow)
+                win.cancelTimer, win.play = mock.Mock(), mock.Mock()
+                win.playlist = Queue(episodes)
+                win.next, win.prev = episodes[3], episodes[1]
+                with (
+                    mock.patch.object(version_tv, 'prepare', side_effect=failure, return_value=None),
+                    mock.patch.object(videoplayer.util, 'showNotification'),
+                ):
+                    win.playVideo(prev=True)
+                self.assertEqual(win.playlist.pos, 2)
+                win.play.assert_not_called()
+
+    def test_start_over_skips_the_runtime_prompt(self):
+        from lib import version_state
+
+        window, item = self.silo_window()
+        cut = next(s for s in window.versionChoices if s.media.id == '2')
+        version_state.remember(cut, True)
+        with mock.patch.object(version_menu, 'showOptionsDialog') as dialog:
+            selected = version_menu.direct(item, restart=True)
+            self.assertIs(selected, item)
+            self.assertEqual(vars(item).get('automaticVersion', {}).get('media'), '2')
+        dialog.assert_not_called()
+        # without the start-over intent the viewer is asked where to start
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value=None) as dialog:
+            self.assertIsNone(version_menu.direct(item))
+        self.assertIn('Runtime', dialog.call_args.args[0])
+
+    def test_start_over_pick_in_the_picker_skips_the_runtime_prompt(self):
+        window, item = self.silo_window()
+        other = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value=other) as dialog:
+            version_menu.choose(window, restart=True)
+        self.assertEqual(dialog.call_count, 1)
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+
+    def test_an_early_pick_without_a_saved_choice_uses_the_files_own_history(self):
+        window, item = self.silo_window(finish=False, second='cut')
+        self.assertFalse(window.versionPending)
+        cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value=cut):
+            version_menu.choose(window)
+        # the provider's 500000 is the first cut's place, not the second cut's
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+        self.assertEqual(item.viewOffset.asInt(), 0)
+
+    def test_a_pick_survives_a_lookup_that_finishes_while_the_picker_is_open(self):
+        from lib import version_sources
+
+        window, item = self.silo_window(finish=False, length=7200)
+        cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+
+        def discovery_finishes(title, options, **kwargs):
+            window.versionChoices = version_sources.sources(item)
+            return cut
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=discovery_finishes):
+            version_menu.choose(window)
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+
+    def test_an_early_pick_does_not_cancel_the_search_for_other_libraries(self):
+        window, item = self.silo_window(finish=False, length=7200)
+        cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value=cut):
+            version_menu.choose(window)
+        self.assertEqual(window.postpone_simple.call_count, 2)
+        window.postpone_simple.call_args.args[0]()
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+
+    def test_a_reload_keeps_the_title_the_viewer_opened_as_the_navigation_origin(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        first, copy = [video.Movie(film(key), server=self.server) for key in ('1', '2')]
+        window = mock.Mock(
+            video=first, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[copy]),
+        ):
+            version_menu.load(window)
+            window.postpone_simple.call_args.args[0]()
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value=1):
+                version_menu.choose(window)
+            self.assertIs(window.video, copy)
+            # Retry, or a rename of the edition, reloads the picker on the file now shown
+            version_menu.load(window, retry=True)
+            self.assertIs(window.versionOrigin, first)
+            self.assertTrue(version_menu.valid(window))
+
+    def test_a_returning_row_keeps_the_episode_its_queue_is_built_from(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        original, copy = self.episode('11', 'a', '1080'), self.episode('21', 'b', '4k')
+        original.setMediaChoice(original.media[0])
+        row = mock.Mock(dataSource=original)
+        window = mock.Mock(
+            video=original,
+            _writeGuard=kodigui.WriteGuard(),
+            tasks=[],
+            playBtnClicked=False,
+            fromPlayback=False,
+            fromWatchlist=False,
+        )
+        window.episodeListControl.getSelectedItem.return_value = row
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[copy]),
+            mock.patch.object(version_sources, 'same_episode', return_value=True),
+        ):
+            version_menu.load(window, row)
+            window.postpone_simple.call_args.args[0]()
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value=1):
+                version_menu.choose(window)
+            self.assertIs(row.dataSource, copy)
+            # navigating away and back reloads the row, now holding the copy
+            version_menu.load(window, row)
+            self.assertIs(window.versionOrigin, original)
+            self.assertTrue(version_menu.valid(window))
+
+    def test_a_season_preference_also_reaches_the_opened_series(self):
+        from lib import version_sources, version_tv
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        opened, copy = self.episode('11', 'a', '1080'), self.episode('21', 'b', '4k')
+        opened.set('grandparentGuid', 'plex://show/a')
+        copy.set('grandparentGuid', 'plex://show/b')
+        later = self.episode('12', 'a', '1080')
+        later.set('grandparentGuid', 'plex://show/a')
+        with mock.patch.object(ensure_plex_interface(), 'playbackManager', manager):
+            window = mock.Mock(
+                video=copy,
+                versionOrigin=opened,
+                versionChoices=version_sources.sources(opened) + version_sources.sources(copy),
+                versionLookup=version_sources.Lookup(copy),
+                versionPreferences=(),
+                versionMissing=False,
+                versionRow=mock.Mock(),
+                _writeGuard=kodigui.WriteGuard(),
+            )
+            window.episodeListControl.getSelectedItem.return_value = window.versionRow
+            window.versionRow.dataSource = copy
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value='season'):
+                version_menu.choose(window)
+            self.assertEqual([p.get('resolution') for p in version_tv.preferences(later)], ['4k'])
+
+    def test_a_listing_fetched_for_one_viewer_is_not_stamped_for_the_next(self):
+        import threading
+        from lib import version_tv
+        from lib.windows import version_show
+
+        show, copy = mock.Mock(TYPE='show', ratingKey='1'), mock.Mock(TYPE='show', ratingKey='2')
+        episode = mock.Mock(parentIndex='1', media=[])
+        episode.get.side_effect = {'grandparentRatingKey': '1'}.get
+        show.all.return_value, copy.all.return_value = [episode], []
+        current = [('viewer 1',)]
+
+        def switch_viewer_while_attaching(*args):
+            current[0] = ('viewer 2',)
+            return real_attach(*args)
+
+        real_attach = version_tv.attach
+        window = mock.Mock(mediaItem=show, fromWatchlist=False, tasks=[])
+        window._writeGuard = mock.Mock(closed=False, lock=threading.Lock())
+        window.postpone_simple = lambda task: task()
+        with (
+            mock.patch.object(version_show.ranking, 'enabled', return_value=True),
+            mock.patch.object(version_tv.ranking, 'enabled', return_value=True),
+            mock.patch.object(version_show.version_sources, 'copies', return_value=[copy]),
+            mock.patch.object(version_tv.sources, 'same_series', return_value=True),
+            mock.patch.object(version_show.versions, 'scope', side_effect=lambda item: current[0]),
+            mock.patch.object(version_tv.versions, 'scope', side_effect=lambda item: current[0]),
+            mock.patch.object(version_show.version_tv, 'attach', side_effect=switch_viewer_while_attaching),
+        ):
+            version_show.load(window)
+            self.assertIsNone(version_tv.season_items(show, '1'))
+
+    def test_a_show_in_the_same_library_is_not_another_source(self):
+        import threading
+        from lib.windows import version_show
+
+        show, same, other = [mock.Mock(TYPE='show') for _ in range(3)]
+        show.get.return_value = same.get.return_value = 'movies'
+        other.get.return_value = 'archive'
+        for candidate in (show, same, other):
+            candidate.all.return_value = []
+        window = mock.Mock(mediaItem=show, fromWatchlist=False, tasks=[])
+        window._writeGuard = mock.Mock(closed=False, lock=threading.Lock())
+        window.postpone_simple = lambda task: task()
+        with (
+            mock.patch.object(version_show.ranking, 'enabled', return_value=True),
+            mock.patch.object(version_show.version_sources, 'copies', return_value=[same, other]),
+            mock.patch.object(version_show.versions, 'scope', return_value=('scope',)),
+        ):
+            version_show.load(window)
+        self.assertEqual([c for c in (show, same, other) if c.all.called], [show, other])
+
+    def test_a_discarded_episode_lookup_does_not_leave_play_waiting(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        original = self.episode('11', 'a', '1080')
+        original.setMediaChoice(original.media[0])
+        row, other_row = mock.Mock(dataSource=original), mock.Mock()
+        window = mock.Mock(
+            video=original,
+            _writeGuard=kodigui.WriteGuard(),
+            tasks=[],
+            playBtnClicked=False,
+            fromPlayback=False,
+            fromWatchlist=False,
+        )
+        window.episodeListControl.getSelectedItem.return_value = row
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[]),
+        ):
+            version_menu.load(window, row)
+            self.assertTrue(window.versionPending)
+            # the viewer moves to another episode before the lookup finishes, then comes back
+            window.episodeListControl.getSelectedItem.return_value = other_row
+            window.postpone_simple.call_args.args[0]()
+            window.episodeListControl.getSelectedItem.return_value = row
+            self.assertTrue(version_menu.ready(window))
+
+    def test_a_file_without_a_runtime_does_not_borrow_the_shown_files(self):
+        from lib import version_sources
+
+        node = film('1')
+        node.set('duration', '6000000')
+        node[0].set('duration', '6000000')
+        for name, length in (('m2', '7200000'), ('m3', '')):
+            media = ET.SubElement(node, 'Media', id=name, duration=length)
+            ET.SubElement(media, 'Part', id='file-' + name)
+        item = video.Movie(node, server=self.server)
+        sources = version_sources.sources(item)
+        before = version_menu.heading(sources[2])
+        window = mock.Mock(video=item, versionRow=None, versionOrigin=item)
+        version_menu.refresh(window, sources[1])
+        self.assertEqual(item.duration.asInt(), 7200000)
+        self.assertEqual(version_menu.heading(sources[2]), before)
+
+    def test_automatic_leaves_the_saved_version_alone_while_a_file_is_pinned(self):
+        from lib import version_state
+
+        window, item = self.silo_window(length=7200)
+        cut = next(s for s in window.versionChoices if s.media.id == '2')
+        version_state.remember(cut, True)
+        self.server.pinnedFiles = {str(item.ratingKey): '1'}
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value='auto'):
+            version_menu.choose(window)
+        self.assertEqual(version_state.saved(item, cut.edition_id).get('media'), '2')
+
+    def test_the_saved_edition_choice_overrides_the_target_items_own_request(self):
+        from lib import version_sources, version_state
+
+        # item 1 holds edition X (file a) and edition Y (file b); its own request names b
+        both = film('1', edition='')
+        both[0].set('editionTitle', 'X')
+        extra = ET.SubElement(both, 'Media', id='media-b', editionTitle='Y')
+        ET.SubElement(extra, 'Part', id='file-b')
+        shared, direct_copy = video.Movie(both, server=self.server), video.Movie(film('9', edition='X'), server=self.server)
+        manager = mock.Mock(_currentServerUUID='elsewhere', _currentUserID='viewer')
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[shared]),
+        ):
+            version_state.remember(version_sources.sources(shared)[0], True)
+            versions = version_menu.versions
+            versions.remember(shared, shared.media[1])
+            selected = version_menu.direct(direct_copy)
+            self.assertIs(selected, shared)
+            playing = versions.resolve(shared, versions.requested(shared))
+            self.assertEqual(playing.id, 'media-1')
+
+    def test_play_waits_for_the_saved_copy_when_the_opened_file_is_offline(self):
+        from lib import version_sources, version_state
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        offline = film('1')
+        offline.find('Media/Part').set('exists', '0')
+        first, other = video.Movie(offline, server=self.server), video.Movie(film('2'), server=self.server)
+        window = mock.Mock(
+            video=first, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[other]),
+        ):
+            version_state.remember(version_sources.sources(other)[0], True)
+            version_menu.load(window)
+            self.assertFalse(version_menu.ready(window))
+            window.postpone_simple.call_args.args[0]()
+            self.assertTrue(version_menu.ready(window))
+            self.assertEqual(window.video.ratingKey, '2')
+
+    def test_the_edition_picked_by_hand_is_restored_when_another_cut_is_opened(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        opened = video.Movie(film('1', edition='Original'), server=self.server)
+        extended = video.Movie(film('2', edition='Extended'), server=self.server)
+        window = mock.Mock(
+            video=opened, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[extended]),
+        ):
+            version_menu.version_state.remember(version_sources.sources(extended)[0], True)
+            version_menu.load(window)
+            self.assertFalse(version_menu.ready(window))
+            window.postpone_simple.call_args.args[0]()
+            self.assertTrue(version_menu.ready(window))
+            self.assertEqual(window.video.ratingKey, '2')
+
+    def test_play_asks_for_another_file_when_the_edition_picked_by_hand_is_gone(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        opened = video.Movie(film('1', edition='Original'), server=self.server)
+        extended = video.Movie(film('2', edition='Extended'), server=self.server)
+        window = mock.Mock(
+            video=opened, _writeGuard=kodigui.WriteGuard(), tasks=[], playBtnClicked=False, fromPlayback=False
+        )
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_sources, 'copies', return_value=[]),
+        ):
+            version_menu.version_state.remember(version_sources.sources(extended)[0], True)
+            version_menu.load(window)
+            self.assertTrue(window.versionPending)
+            window.postpone_simple.call_args.args[0]()
+            self.assertTrue(window.versionMissing)
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value=None) as dialog:
+                self.assertFalse(version_menu.ready(window))
+            self.assertIn('unavailable', dialog.call_args.args[0])
