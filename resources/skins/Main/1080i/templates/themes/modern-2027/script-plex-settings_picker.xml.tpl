@@ -7,10 +7,10 @@
      values, each opened over the one before - with the focused row's help in a panel to its right. -->
 {% include "includes/option_card_frame.xml.tpl" with settings_tree=True & list_height=624 & row_height=52 & card_height=46 & line1_y=6 & line2_y=28 & frame_x=1484 & frame_y=149 & backdrop_height=680 & shadow_height=760 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
 <!-- The focused row's description: shown while it has one, and while no picker of these is open over this one
-     ('covered'), whose own panel is in its place. 20 right of the frame's panel (325-965), its top level with the
-     frame's (103) and as tall as the text: 20 above and below lines of font10, 25 in from each side, as the confirm
-     box's message. The text is a window property, not the focused item's, so that SettingsPickerDialog.fitDescription()
-     sizes the box before the text arrives: a textbox lays out its lines when its text changes, so a box resized
+     ('covered'), whose own panel is in its place. 20 right of the 424-wide frame beside the sidebar (325-749 -> 769),
+     positioned dynamically beside the focused row by SettingsPickerDialog.fitDescription() and tinted with the dialog's
+     active menu.* palette. The text is a window property, not the focused item's, so that fitDescription() sizes and
+     positions the card before the text arrives: a textbox lays out its lines when its text changes, so a box resized
      after that showed the previous row's number of lines. -->
 <control type="group" id="300">
     <visible>!String.IsEmpty(Window.Property(description)) + String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
@@ -21,21 +21,30 @@
     <control type="image" id="302">
         <posx>-40</posx>
         <posy>{{ vscale(-40) }}</posy>
-        <width>720</width>
+        <width>580</width>
         <height>{{ vscale(148) }}</height>
         <texture border="42">script.plex/drop-shadow.png</texture>
     </control>
     <control type="image" id="301">
         <posx>0</posx>
         <posy>0</posy>
-        <width>640</width>
+        <width>500</width>
         <height>{{ vscale(68) }}</height>
-        <texture colordiffuse="F2111111" border="10">script.plex/white-square-rounded.png</texture>
+        <texture border="16">script.plex/menu/panel-fill-15.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
+    </control>
+    <control type="image" id="304">
+        <posx>0</posx>
+        <posy>0</posy>
+        <width>500</width>
+        <height>{{ vscale(68) }}</height>
+        <texture border="16">script.plex/menu/panel-border-15.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
     </control>
     <control type="textbox" id="303">
         <posx>25</posx>
         <posy>{{ vscale(20) }}</posy>
-        <width>590</width>
+        <width>450</width>
         <height>{{ vscale(32) }}</height>
         <font>font10</font>
         <align>left</align>
@@ -45,21 +54,42 @@
         <label>$INFO[Window.Property(description)]</label>
     </control>
 </control>
-<control type="group">
+<control type="group" id="310">
     <visible>!String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
+    <animation effect="fade" start="0" end="100" time="150">Visible</animation>
+    <animation effect="fade" start="100" end="0" time="150">Hidden</animation>
     <posx>769</posx>
     <posy>{{ vscale(103) }}</posy>
     <control type="image">
-        <width>640</width>
+        <posx>-40</posx>
+        <posy>{{ vscale(-40) }}</posy>
+        <width>580</width>
+        <height>{{ vscale(148) }}</height>
+        <texture border="42">script.plex/drop-shadow.png</texture>
+    </control>
+    <control type="image">
+        <posx>0</posx>
+        <posy>0</posy>
+        <width>500</width>
         <height>{{ vscale(68) }}</height>
-        <texture colordiffuse="F2111111" border="10">script.plex/white-square-rounded.png</texture>
+        <texture border="16">script.plex/menu/panel-fill-15.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
+    </control>
+    <control type="image">
+        <posx>0</posx>
+        <posy>0</posy>
+        <width>500</width>
+        <height>{{ vscale(68) }}</height>
+        <texture border="16">script.plex/menu/panel-border-15.png</texture>
+        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
     </control>
     <control type="label">
         <posx>25</posx>
-        <width>590</width>
+        <width>450</width>
         <height>{{ vscale(68) }}</height>
         <font>font10</font>
         <aligny>center</aligny>
+        <textcolor>FFDDDDDD</textcolor>
         <scroll>true</scroll>
         <scrollspeed>35</scrollspeed>
         <label>$INFO[Window.Property(about.value)]</label>

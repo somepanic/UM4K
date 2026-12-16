@@ -351,7 +351,7 @@
                     <font>font8</font>
                     <align>right</align>
                     <aligny>center</aligny>
-                    <textcolor>E0FFFFFF</textcolor>
+                    <textcolor>FFFFFFFF</textcolor>
                     <scroll>true</scroll>
                     <scrollspeed>20</scrollspeed>
                     <label>$INFO[ListItem.Label2]</label>
@@ -436,7 +436,7 @@
                     <font>font8</font>
                     <align>left</align>
                     <aligny>center</aligny>
-                    <textcolor>CCFFFFFF</textcolor>
+                    <textcolor>FFFFFFFF</textcolor>
                     <scroll>true</scroll>
                     <scrollspeed>20</scrollspeed>
                     <label>$INFO[ListItem.Label2]</label>

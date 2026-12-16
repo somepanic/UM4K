@@ -48,6 +48,18 @@ class DialogFadeTest(KodiTestCase):
         for name in FADING:
             self.assertEqual(len(closeFades(rendered[name])), 1, name)
 
+    def test_focused_menu_rows_use_opaque_text(self):
+        # The focus colour is clamped to 4.5:1 against opaque white only (menu_colors._clamp_focus_contrast).
+        rendered = render('modern-2027')
+        for name in ('options_dialog', 'settings_select_dialog', 'wide_select_dialog', 'card_list'):
+            for layout in ET.fromstring(rendered[name]).iter('focusedlayout'):
+                for label in layout.iter('control'):
+                    # a section heading row never shows the focus pill: it sits on the surface
+                    if label.findtext('visible') == '!String.IsEmpty(ListItem.Property(group))':
+                        continue
+                    for colour in label.findall('textcolor'):
+                        self.assertEqual(colour.text.upper(), 'FFFFFFFF', name)
+
     def test_pm4ks_themes_keep_none(self):
         rendered = render('modern')
         for name in ('card_list', 'options_dialog', 'settings_select_dialog'):
