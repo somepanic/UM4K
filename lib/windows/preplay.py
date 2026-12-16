@@ -339,7 +339,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
                     return
                 if controlID == self.PLAY_BUTTON_ID:
                     if version_menu.valid(self) and self.getProperty('media.multiple'):
-                        self.showPlayChoices(streams=True, multiple=True)
+                        # no Resume and Restart buttons here: this menu is where a resume point offers them
+                        play = [(T(32316, 'Resume'), lambda: self.playVideo(resume=True)),
+                                (T(32317, 'Play from beginning'), lambda: self.playVideo(resume=False))] \
+                            if self.video.viewOffset.asInt() else None
+                        self.showPlayChoices(streams=True, multiple=True, play=play)
                         return
                     self.playVideo(force_resume_menu=True)
                     return
@@ -750,11 +754,12 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def _playVideo(self, from_auto_play, force_resume_menu, resume):
         if not version_menu.ready(self, restart=resume is False or self.startOver):
             return
+        # read first: a Play that stops here must not leave the answer for the next file of this item
+        confirmed = vars(self.video).pop('versionConfirmed', None)
         if not self.video.available():
             util.messageDialog(T(32312, 'Unavailable'), T(32313, 'This item is currently unavailable.'))
             return
 
-        confirmed = vars(self.video).pop('versionConfirmed', None)
         if resume is None and not self.startOver:
             resume = confirmed
         resume = self.resumeChoice(from_auto_play, force_resume_menu, resume)
@@ -966,7 +971,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             available = sum(1 for version in self.video.media() if version.isAccessible())
             choices = getattr(self, 'versionChoices', ())
             more = len(choices) > 1 and any(source.item is self.video for source in choices)
-            self.setBoolProperty('media.multiple', available > 1 or more)
+            # a failed version lookup keeps the button, to retry it (version_menu.show_button())
+            retry = version_menu.valid(self) and (self.versionLookup.failed or self.versionMissing)
+            self.setBoolProperty('media.multiple', available > 1 or more or retry)
 
         self.populateRatings(self.video, self)
         # a film's edition ("Director's Cut"), the Modern (2027) meta row's pill; written empty too, as next and previous reuse
