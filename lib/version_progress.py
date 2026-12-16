@@ -87,6 +87,14 @@ def move(item, **values):
     item.versionServerCursor = cursor, marks(item)
 
 
+def moved(item):
+    """What move() set on item, while nothing else has set those values since; else {}."""
+    saved = vars(item).get('versionServerCursor')
+    if saved and all(value is ours for value, ours in zip(marks(item), saved[1])):
+        return dict(zip(('viewOffset', 'viewCount', 'lastViewedAt'), (str(value) for value in saved[1])))
+    return {}
+
+
 def apply(item, data):
     move(item, viewOffset=data['offset'], viewCount=data['count'], lastViewedAt=int(data['at']))
 
@@ -176,6 +184,8 @@ def confirm(source, choices, dialog):
     answer = dialog(T(35551, 'Runtime differs. Choose where to start'), rows, non_playback=True)
     if answer == 'original' and original:
         activate(original)
+        # resume it: a generated episode queue starts at 0 otherwise (PlexPlayer.playVideoPlaylist())
+        original.item.versionConfirmed = bool(data['offset'])
         return original
     if answer not in ('resume', 'restart'):
         return None

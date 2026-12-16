@@ -43,6 +43,29 @@ def select(item, media, part_index=0):
         item.setMediaChoice(media)
 
 
+def select_for_resume(item, media):
+    """Honor the original timeline on this item without changing the profile's saved file."""
+    select(item, media)
+    item.versionScope = scope(item)
+    item.automaticVersion = None
+    item.resumeVersion = dict(identity(media), provider=provider(item.server))
+
+
+def begin_selection(item):
+    """A cached video can be opened again after a one-time resume choice."""
+    if not vars(item).pop('resumeVersion', None):
+        return
+    saved = requested(item)
+    media = resolve(item, saved) if saved else None
+    if media:
+        select(item, media)
+    else:
+        for candidate in item.media or ():
+            candidate.set('selected', '')
+        item.mediaChoice = None
+        item.resetStreams()
+
+
 def remember(item, media):
     if not media.parts:
         return False
@@ -50,6 +73,7 @@ def remember(item, media):
     item.automaticVersion = None
     if not media.id:
         return False
+    vars(item).pop('resumeVersion', None)
     item.versionScope = scope(item)
     manager = manager_for(item)
     if manager:
@@ -62,6 +86,7 @@ def remember(item, media):
 
 
 def clear(item):
+    vars(item).pop('resumeVersion', None)
     manager = manager_for(item)
     if manager:
         manager(item, kv_dict={'media_version': manager.glob.media_version})
@@ -80,7 +105,7 @@ def requested(item):
         return None
     if item.versionScope and item.versionScope != scope(item):
         return None
-    choice = getattr(item, 'manualVersion', None)
+    choice = vars(item).get('resumeVersion') or getattr(item, 'manualVersion', None)
     if not choice:
         manager = manager_for(item)
         settings = manager(item) if manager else None

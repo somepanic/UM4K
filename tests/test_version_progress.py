@@ -278,3 +278,41 @@ class ProgressTest(KodiTestCase):
         self.assertIs(choice, original)
         # version_tv.prepare() plays it without resolving (and asking) again
         self.assertEqual(vars(choice).get('versionPrepared'), versions.scope(choice))
+
+
+    def resumed_copy(self, answer):
+        """A copy whose runtime differs from the file with the history: the answer to the runtime question."""
+        from lib import version_progress as progress
+
+        original = self.movie('a', 900000, 20)
+        other = self.movie('b', duration=7700000)
+        a, b = version_sources.sources(original)[0], version_sources.sources(other)[0]
+        progress.reconcile([a, b])
+        return progress.confirm(b, [a, b], mock.Mock(return_value=answer)).item
+
+    def play_queue(self, item, server_offset):
+        from types import SimpleNamespace
+        from lib import player, version_tv
+
+        def reload(**kwargs):
+            item.set('viewOffset', server_offset)  # the provider's cursor for this item's own file
+
+        item.softReload = reload
+        p = player.PlexPlayer.__new__(player.PlexPlayer)
+        p.bgmPlaying = False
+        p.sessionID = 'session'
+        p.open = mock.Mock()
+        p._playVideo = mock.Mock()
+        queue = SimpleNamespace(isRemote=False, versionQueue=True)
+        with mock.patch.object(version_tv, 'prepare', return_value=item), mock.patch.object(player, 'SeekPlayerHandler'):
+            # a generated episode queue starts without resuming (resume=False) unless the version step confirmed it
+            p.playVideoPlaylist(queue, resume=False)
+        return p._playVideo.call_args.args[0]
+
+    def test_a_queue_resumes_where_the_runtime_answer_said(self):
+        self.assertEqual(self.play_queue(self.resumed_copy('resume'), 300000), 900000)
+
+    def test_a_queue_resumes_the_original_file_picked_instead(self):
+        original = self.resumed_copy('original')
+        self.assertEqual(original.ratingKey, 'a')
+        self.assertEqual(self.play_queue(original, 900000), 900000)

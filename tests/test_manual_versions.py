@@ -10,7 +10,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from plexnet import video, plexplayer, util  # noqa: E402
-from lib.windows import copies, episodes  # noqa: E402
+from lib.windows import copies, episodes, kodigui  # noqa: E402
 from lib.playback_utils import PlaybackManager  # noqa: E402
 from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
@@ -85,6 +85,86 @@ class ManualVersionTest(KodiTestCase):
         query = parse_qs(urlsplit(result.streamUrls[0]).query)
         self.assertEqual(query['mediaIndex'], ['1'])
         self.assertEqual(query['offset'], ['42'])
+
+    def test_resume_on_original_file_overrides_saved_encode_for_this_playback(self):
+        from lib.windows import version_menu
+
+        data = metadata(['hd', 'uhd'], True)
+        data.attrib.update(viewOffset='470000', lastViewedAt='100')
+        data[0].set('duration', '7000000')
+        data[1].set('duration', '7600000')
+        movie = video.Movie(data, server=self.server)
+        copies.chooseVersion(movie, movie.media[1])
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value='original') as prompt:
+            selected = version_menu.direct(movie)
+        prompt.assert_called_once()
+        self.assertEqual(selected.viewOffset.asInt(), 470000)
+        selected.reload(data=data)
+        current = plexplayer.PlexPlayer(selected, 470000, forceUpdate=True)
+        self.assertEqual(current.choice.part.key, '/parts/hd')
+        self.assertEqual(current.choice.audioStream.id, 'audio-hd')
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value='resume'):
+            following = version_menu.direct(selected)
+        self.assertEqual(plexplayer.PlexPlayer(following).choice.part.key, '/parts/uhd')
+        reopened = video.Movie(data, server=self.server)
+        self.assertEqual(plexplayer.PlexPlayer(reopened).choice.part.key, '/parts/uhd')
+
+    def test_manual_picker_original_resume_does_not_change_either_saved_choice(self):
+        from lib import version_progress, version_sources, version_state
+        from lib.windows import version_menu
+        from plexnet import versions
+
+        data = metadata(['hd', 'uhd'], True)
+        data.attrib.update(viewOffset='470000', lastViewedAt='100')
+        data[0].set('duration', '7000000')
+        data[1].set('duration', '7600000')
+        movie = video.Movie(data, server=self.server)
+        copies.chooseVersion(movie, movie.media[1])
+        choices = version_sources.sources(movie)
+        version_state.remember(choices[1], True)
+        version_progress.reconcile(choices)
+        window = mock.Mock(
+            video=movie,
+            versionOrigin=movie,
+            versionChoices=choices,
+            versionLookup=version_sources.Lookup(movie),
+            versionPreferences=(),
+            versionMissing=False,
+            versionRow=None,
+            _writeGuard=kodigui.WriteGuard(),
+        )
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=[1, 'original']):
+            version_menu.choose(window)
+        self.assertEqual(movie.mediaChoice.media.id, 'hd')
+        reopened = video.Movie(data, server=self.server)
+        self.assertEqual(versions.requested(reopened)['media'], 'uhd')
+        self.assertEqual(version_state.saved(reopened, '')['media'], 'uhd')
+
+    def test_detail_resume_uses_original_until_an_explicit_new_pick(self):
+        from lib import version_progress, version_sources
+        from lib.windows import version_menu
+
+        data = metadata(['hd', 'uhd'], True)
+        data.attrib.update(viewOffset='470000', lastViewedAt='100')
+        data[0].set('duration', '7000000')
+        data[1].set('duration', '7600000')
+        movie = video.Movie(data, server=self.server)
+        copies.chooseVersion(movie, movie.media[1])
+        choices = version_sources.sources(movie)
+        version_progress.reconcile(choices)
+        window = mock.Mock(
+            video=movie,
+            versionOrigin=movie,
+            versionChoices=choices,
+            versionLookup=version_sources.Lookup(movie),
+            versionMissing=False,
+            versionRow=None,
+        )
+        with mock.patch.object(version_menu, 'showOptionsDialog', return_value='original'):
+            self.assertTrue(version_menu.ready(window))
+        self.assertEqual(plexplayer.PlexPlayer(window.video, 470000).choice.part.key, '/parts/hd')
+        copies.chooseVersion(movie, movie.media[1])
+        self.assertEqual(plexplayer.PlexPlayer(movie, forceUpdate=True).choice.part.key, '/parts/uhd')
 
     def test_restart_resume_and_profile_switch(self):
         first = video.Movie(metadata(['hd', 'uhd'], True), server=self.server)

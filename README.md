@@ -59,8 +59,10 @@ own switch. Library grids, collections and playlists keep their original entries
 When two named cuts are equally likely, Pendulum asks which to open.
 
 Copies of the same cut share the latest progress on this Kodi profile. Each cut has
-its own history. If runtimes differ by a minute or more, check the resume time or
-start over. Only the item you play sends progress to the server.
+its own history. If runtimes differ by a minute or more, check the resume time,
+start over or return to the original file when available. Choosing the original
+at playback keeps your saved file for the next visit. Only the item you play
+sends progress to the server.
 
 For an incomplete season, Pendulum can fill gaps from another library when the
 show edition and episode order match. Specials keep their original listing.

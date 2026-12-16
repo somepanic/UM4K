@@ -76,12 +76,23 @@ def selected(choices, item):
     return progress.active(choices, item)
 
 
+def confirm_choice(proposed, choices, valid):
+    """A one-time resume must never change either saved selection."""
+    choice = progress.confirm(proposed, choices, showOptionsDialog)
+    if not choice or not valid():
+        return None
+    if choice is not proposed:
+        versions.select_for_resume(choice.item, choice.media)
+    return choice
+
+
 def direct(item):
     """A shortcut bypasses window initialization. Resolve before the normal resume decision."""
     if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not versions.manager_for(item):
         return item
     if versions.provider(item.server) == 'silo' and item.server.pinnedFiles.get(str(item.ratingKey)):
         return item
+    versions.begin_selection(item)
     across = ranking.enabled(item.server, item.TYPE)
     lookup = version_sources.Lookup(item)
     choices = lookup.run() if across else version_sources.sources(item)
@@ -104,12 +115,13 @@ def direct(item):
         )
         if index is None or lookup.stale():
             return None
-        choice = progress.confirm(eligible[index], choices, showOptionsDialog)
+        choice = confirm_choice(eligible[index], choices, lambda: not lookup.stale())
         if not choice:
             return None
-        versions.remember(choice.item, choice.media)
-        if across:
-            version_state.remember(choice, True)
+        if choice is eligible[index]:
+            versions.remember(choice.item, choice.media)
+            if across:
+                version_state.remember(choice, True)
         return prepared(choice)
     if not choice:
         preferences = ()
@@ -118,13 +130,15 @@ def direct(item):
 
             preferences = version_tv.preferences(item)
         choice, _ = ranking.rank(eligible, ranking.read(item.server), eligible[0].library_id, preferences)
-    choice = progress.confirm(choice, choices, showOptionsDialog)
-    if not choice or lookup.stale():
+    proposed = choice
+    choice = confirm_choice(proposed, choices, lambda: not lookup.stale())
+    if not choice:
         return None
     target = choice.item
-    versions.select(target, choice.media)
-    target.versionScope = versions.scope(target)
-    target.automaticVersion = versions.identity(choice.media)
+    if choice is proposed:
+        versions.select(target, choice.media)
+        target.versionScope = versions.scope(target)
+        target.automaticVersion = versions.identity(choice.media)
     return prepared(choice)
 
 
@@ -188,6 +202,7 @@ def load(window, row=None, retry=False):
             or active is not getattr(plexapp.SERVERMANAGER, 'selectedServer', None)
         )
 
+    versions.begin_selection(video)
     lookup = window.versionLookup = version_sources.Lookup(video, stale)
     window.versionOrigin = video
     window.versionRow = row
@@ -268,12 +283,10 @@ def ready(window, restart=False):
     if valid(window):
         source = selected(window.versionChoices, window.video)
         if source and not restart and 'versionConfirmed' not in vars(window.video):
-            selected_source = progress.confirm(source, window.versionChoices, showOptionsDialog)
-            if not selected_source or not valid(window):
+            selected_source = confirm_choice(source, window.versionChoices, lambda: valid(window))
+            if not selected_source:
                 return False
             if selected_source is not source:
-                versions.select(selected_source.item, selected_source.media)
-                selected_source.item.automaticVersion = versions.identity(selected_source.media)
                 refresh(window, selected_source)
         window.video.versionPrepared = versions.scope(window.video)
     return True
@@ -344,27 +357,36 @@ def choose(window):
             version_state.put(checked.item, 'label', checked.key, {'name': label.strip()})
             load(window, window.versionRow)
         return True
-    if not (picked == 'auto' and best) and not isinstance(picked, int):
+    if picked == 'auto' and best:
+        proposed = best
+    elif isinstance(picked, int):
+        proposed = choices[picked]
+    else:
         return True
     if getattr(window, 'versionPending', False) is True:
         # picked before the lookup finished, which reconciles (load()'s finish()): the files' history first
         with window._writeGuard.lock:
             progress.reconcile(choices)
-    choice = progress.confirm(best if picked == 'auto' else choices[picked], choices, showOptionsDialog)
+    choice = confirm_choice(
+        proposed,
+        choices,
+        lambda: valid(window) and window.versionLookup is lookup and window.versionChoices is choices,
+    )
     if not choice:
         return True
     # load()'s finish() commits under this lock too: a lookup finishing now can't land between the check and the pick
     with window._writeGuard.lock:
         if window.versionLookup is not lookup or not valid(window) or window.versionChoices is not choices:
             return True
-        if picked == 'auto':
-            for source in ranking.current_edition(choices, window.video):
-                versions.clear(source.item)
-            ranking.apply_automatic([choice])
-        else:
-            versions.remember(choice.item, choice.media)
-        if ranking.enabled(window.video.server, window.video.TYPE):
-            version_state.remember(choice, picked != 'auto')
+        if choice is proposed:
+            if picked == 'auto':
+                for source in ranking.current_edition(choices, window.video):
+                    versions.clear(source.item)
+                ranking.apply_automatic([choice])
+            else:
+                versions.remember(choice.item, choice.media)
+            if ranking.enabled(window.video.server, window.video.TYPE):
+                version_state.remember(choice, picked != 'auto')
         window.versionToken = object()
         window.versionPending = False
         window.versionMissing = False
