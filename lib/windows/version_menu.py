@@ -101,6 +101,17 @@ def heading(source):
     )
 
 
+def kept(saved, choice=True):
+    """saved, and when a write failed (False), the viewer told: a version choice then holds for this playback only,
+    another change isn't made."""
+    if saved is False:
+        if choice:
+            util.showNotification(T(35600, "Couldn't save this version choice. It applies to this playback only."))
+        else:
+            util.showNotification(T(35601, "Couldn't save this change."))
+    return saved is not False
+
+
 def selected(choices, item):
     return progress.active(choices, item)
 
@@ -159,9 +170,10 @@ def direct(item, restart=False):
         if not choice:
             return None
         if choice is eligible[index]:
-            versions.remember(choice.item, choice.media)
-            if across:
-                version_state.remember(choice, True)
+            saved = versions.remember(choice.item, choice.media)
+            if saved and across:
+                saved = version_state.remember(choice, True)
+            kept(saved)
         return prepared(choice)
     if not choice:
         preferences = ()
@@ -433,13 +445,14 @@ def choose(window, restart=False):
     if picked == 'season' and checked:
         from lib import version_tv
 
-        version_tv.prefer(checked)
+        saved = version_tv.prefer(checked)
         origin = window.versionOrigin
-        if version_tv.series(origin) != version_tv.series(checked.item):
+        if saved and version_tv.series(origin) != version_tv.series(checked.item):
             # the rest of the queue still belongs to the opened title's series
             wanted = checked.item
             record = version_state.get(wanted, 'tv', version_tv.preference_key(wanted, str(wanted.parentIndex)))
-            version_state.put(origin, 'tv', version_tv.preference_key(origin, str(origin.parentIndex)), record)
+            saved = version_state.put(origin, 'tv', version_tv.preference_key(origin, str(origin.parentIndex)), record)
+        kept(saved, choice=False)
         window.versionPreferences = version_tv.preferences(window.video)
         return True
     if picked == 'label' and checked:
@@ -449,11 +462,16 @@ def choose(window, restart=False):
         if label and valid(window):
             cleaned = label.replace('[', '').replace(']', '').strip()[:80]
             if cleaned:
-                version_state.put(checked.item, 'label', checked.key, {'name': cleaned})
+                if kept(version_state.put(checked.item, 'label', checked.key, {'name': cleaned}), choice=False):
+                    version_state.move_edition(checked, cleaned)
                 load(window, window.versionRow)
         return True
     if picked == 'reset_label' and checked:
-        version_state.put(checked.item, 'label', checked.key, {})
+        cleared = kept(version_state.put(checked.item, 'label', checked.key, {}), choice=False)
+        # back to the provider's name for the file
+        provided = next((s for s in version_sources.sources(checked.item, offline=True) if s.key == checked.key), None)
+        if cleared and provided is not None:
+            version_state.move_edition(checked, provided.edition_id)
         load(window, window.versionRow)
         return True
     if picked == 'auto' and versions.provider(window.video.server) == 'silo' and (
@@ -491,21 +509,24 @@ def choose(window, restart=False):
     with window._writeGuard.lock:
         if window.versionLookup is not lookup or not valid(window) or window.versionChoices is not choices:
             return True
+        saved = True
         if choice is proposed:
             if picked == 'auto':
-                for source in ranking.current_edition(choices, window.video):
-                    versions.clear(source.item)
+                saved = all([versions.clear(source.item) for source in ranking.current_edition(choices, window.video)])
                 ranking.apply_automatic([choice])
             else:
-                versions.remember(choice.item, choice.media)
-            if ranking.enabled(window.video.server, window.video.TYPE):
-                version_state.remember(choice, picked != 'auto')
+                saved = versions.remember(choice.item, choice.media)
+            if saved and ranking.enabled(window.video.server, window.video.TYPE):
+                saved = version_state.remember(choice, picked != 'auto')
         window.versionToken = object()
         window.versionReconciled = True
         window.versionPending = False
-        window.versionMissing = False
+        # a choice that wasn't saved plays this time: the saved one is still missing, and the retry stays
+        if saved:
+            window.versionMissing = False
         refresh(window, choice)
         show_button(window)
+    kept(saved)
     if early:
         # the pick cancelled the unfinished lookup: look again, so other libraries' copies still arrive
         load(window, window.versionRow)

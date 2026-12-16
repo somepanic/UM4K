@@ -40,7 +40,7 @@ def prefer(source):
     item = source.item
     inferred = ranking.read(item.server).get('inferred', False)
     wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k, inferred=inferred)] if v}
-    state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
+    return state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
 
 
 def coverage(episodes, quality, total=None):

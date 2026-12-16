@@ -413,6 +413,52 @@ class PickerTest(KodiTestCase):
                 self.assertIn('reset_label', [r[0] for r in dlg.call_args.args[1] if isinstance(r, tuple)])
             self.assertEqual(version_state.get(first, 'label', choices[0].key), {})
 
+    def test_renaming_an_edition_label_moves_the_files_history_and_choice_with_it(self):
+        # ranking-M05, menu-m31: the label is the file's edition, which files its history and saved choice
+        from lib import version_progress, version_sources, version_state
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        self.server.sourceType = 'jellyfin'
+        for played in (0, 1):
+            with self.subTest(played=('renamed file', 'other file')[played]):
+                guid = 'plex://movie/%d' % played  # each its own title: nothing shared with the other subtest
+                first = video.Movie(film('1', guid=guid), server=self.server)
+                second = video.Movie(film('2', guid=guid), server=self.server)
+                choices = version_sources.sources(first) + version_sources.sources(second)
+                with (
+                    mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+                    mock.patch.object(version_menu, 'load'),
+                ):
+                    version_progress.record(choices[played].item, 900000, choices[played])
+                    version_state.remember(choices[played], True)
+                    window = mock.Mock(
+                        video=first,
+                        versionOrigin=first,
+                        versionChoices=choices,
+                        versionLookup=version_sources.Lookup(first),
+                        versionPreferences=(),
+                        versionMissing=False,
+                        versionRow=None,
+                        _writeGuard=kodigui.WriteGuard(),
+                        tasks=[],
+                    )
+                    with (
+                        mock.patch.object(version_menu, 'showOptionsDialog', return_value='label'),
+                        mock.patch('kodi_six.xbmcgui.Dialog.input', return_value='Director Cut'),
+                    ):
+                        version_menu.choose(window)
+                    self.assertEqual(version_sources.sources(first)[0].edition_id, 'Director Cut')
+                    moved = version_progress.local(first, 'Director Cut').get('offset')
+                    kept = version_progress.local(second, '').get('offset')
+                    self.assertEqual((moved, kept), ((900000, None), (None, 900000))[played])
+                    chosen = version_state.saved(first, 'Director Cut').get('media')
+                    self.assertEqual(chosen, ('media-1', None)[played])
+                    # the picker reloads (load()): the files under their new names
+                    window.versionChoices = version_sources.sources(first) + version_sources.sources(second)
+                    with mock.patch.object(version_menu, 'showOptionsDialog', return_value='reset_label'):
+                        version_menu.choose(window)
+                    self.assertEqual(version_progress.local(first, '').get('offset'), 900000)
+
     def test_version_show_choose_and_rank_dialog_guards(self):
         from kodi_six import xbmcgui
         from plexnet import plexapp

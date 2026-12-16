@@ -53,6 +53,7 @@ def _load():
 
 
 def _save(store):
+    """False when version_state.json couldn't be written: the store stays as it was."""
     global _CACHE_KEY, _CACHE
     profile, path = _store_path()
     payload = json.dumps(store)
@@ -74,9 +75,10 @@ def _save(store):
             os.remove(tmp)
         except OSError:
             pass
-        return
+        return False
     _CACHE_KEY = (path, _file_stamp(path))
     _CACHE = store
+    return True
 
 
 def can_store(item):
@@ -181,17 +183,18 @@ def _put(store, item, kind, identity, value):
 
 
 def put(item, kind, identity, value):
-    put_all(item, [(kind, identity, value)])
+    return put_all(item, [(kind, identity, value)])
 
 
 def put_all(item, records):
-    """Several records in one write: none of them is saved without the others."""
+    """Several records in one write: none of them is saved without the others. False when the write failed."""
     with _LOCK:
         # Publish a new snapshot only after the write succeeds. Keep existing hashed keys readable.
         store = _load().copy()
         changed = [_put(store, item, kind, identity, value) for kind, identity, value in records]
         if any(changed):
-            _save(store)
+            return _save(store)
+        return True
 
 
 def title(item):
@@ -229,13 +232,40 @@ def remember(source, manual):
     value = {}
     if manual:
         value = dict(versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item))
-    put_all(
+    return put_all(
         item,
         [
             ('choice', (title(item), source.edition_id), value),
             ('edition', title(item), {'edition': source.edition_id, 'manual': manual, 'item': str(item.ratingKey)}),
         ],
     )
+
+
+def move_edition(source, new):
+    """A Jellyfin file's edition label changed (the Versions menu): what its old edition files for this file - its
+    history, its saved choice and the title's edition preference naming them - moves to new, not left under a name
+    nothing reads any more. Records of the old edition's other files stay, so files can be given editions apart."""
+    item, old = source.item, source.edition_id
+    if old == new:
+        return
+    named, rating_key, media_id = title(item), str(item.ratingKey), str(source.media.id)
+    records = []
+    history = get(item, 'progress', (named, old))
+    if history.get('item') == rating_key and history.get('file') == media_id:
+        if history.get('at', 0) > get(item, 'progress', (named, new)).get('at', 0):
+            records.append(('progress', (named, new), history))
+        records.append(('progress', (named, old), {}))
+        played = get(item, 'played', rating_key)
+        if played.get('edition') == old:
+            records.append(('played', rating_key, dict(played, edition=new)))
+    choice = get(item, 'choice', (named, old))
+    if choice.get('item') == rating_key and choice.get('media') == media_id:
+        records += [('choice', (named, new), choice), ('choice', (named, old), {})]
+        preference = get(item, 'edition', named)
+        if preference.get('edition') == old:
+            records.append(('edition', named, dict(preference, edition=new)))
+    if records:
+        put_all(item, records)
 
 
 def match(choices, record):

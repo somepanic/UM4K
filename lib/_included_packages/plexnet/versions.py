@@ -80,22 +80,28 @@ def remember(item, media):
         manager(item, key='media_version', value=media.id)
         # requested() reads the item's own choice first: one kept from before mustn't outrank this
         item.manualVersion = None
+        # not written: it holds until Kodi restarts, and isn't reported as saved
+        return manager.lastSaveOk is not False
     elif isinstance(media.parts, (list, tuple)):
         item.manualVersion = dict(identity(media), provider=provider(item.server))
     return True
 
 
 def clear(item):
+    """False when the cleared choice couldn't be written: the old one comes back after a restart."""
     vars(item).pop('resumeVersion', None)
     manager = manager_for(item)
+    saved = True
     if manager:
         manager(item, kv_dict={'media_version': manager.glob.media_version})
+        saved = manager.lastSaveOk is not False
     item.manualVersion = None
     item.automaticVersion = None
     for media in item.media:
         media.set('selected', '')
     item.mediaChoice = None
     item.resetStreams()
+    return saved
 
 
 def requested(item):

@@ -130,8 +130,12 @@ def choose(window):
         candidate, number, wanted = show, picked[1], {}
     else:
         candidate, number, wanted = targets[picked]
-    version_state.put(candidate, 'tv', version_tv.preference_key(candidate, number), wanted)
+    from . import version_menu
+
+    if not version_menu.kept(version_state.put(candidate, 'tv', version_tv.preference_key(candidate, number), wanted),
+                             choice=False):
+        return
     if candidate is not show and not version_sources.same_series(show, candidate):
         window.openItem(item=candidate)
     elif version_tv.series(show) != version_tv.series(candidate):
-        version_state.put(show, 'tv', version_tv.preference_key(show, number), wanted)
+        version_menu.kept(version_state.put(show, 'tv', version_tv.preference_key(show, number), wanted), choice=False)

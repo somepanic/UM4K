@@ -43,6 +43,8 @@ class PlaybackManager(object):
     _data = None
     _currentServerUUID = None
     _currentUserID = None
+    # whether the last change (__call__()) reached the file; its in-memory data holds for the session either way
+    lastSaveOk = True
 
     transMap = TRANS_MAP
 
@@ -121,7 +123,7 @@ class PlaybackManager(object):
             if not self._data[csid][cuid][obj.ratingKey]:
                 del self._data[csid][cuid][obj.ratingKey]
 
-            self.save()
+            self.lastSaveOk = self.save()
             return self.glob._replace(**ukv)
 
         if not obj.ratingKey:
@@ -218,6 +220,7 @@ class PlaybackManager(object):
             return {}
 
     def save(self, data=None):
+        """False when playback_settings.json couldn't be written."""
         try:
             f = xbmcvfs.File(self.dataPath, "w")
             try:
@@ -226,4 +229,5 @@ class PlaybackManager(object):
                 f.close()
         except:
             util.ERROR("Couldn't write playback_settings.json")
-            return
+            return False
+        return True
