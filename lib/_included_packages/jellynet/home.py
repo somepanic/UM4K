@@ -171,7 +171,8 @@ def _resumeHub(client, limit):
 
 
 def _nextUpElements(client, items):
-    """Verify only parents of potential duplicates, in bounded metadata-only requests."""
+    """Verify only parents of potential duplicates (a shared episode ID or show name), in bounded metadata-only
+    requests."""
     from .discovery_index import ids, series_keys
     from lib.version_sources import compatible
 
@@ -181,6 +182,10 @@ def _nextUpElements(client, items):
         if isinstance(row, dict) and row.get('SeriesId'):
             for key in ids(row).items():
                 parents.setdefault(key, set()).add(row['SeriesId'])
+            # each copy of a show lists its own next episode, which shares no ID with another copy's
+            name = str(row.get('SeriesName') or '').strip().casefold()
+            if name:
+                parents.setdefault(('series', name), set()).add(row['SeriesId'])
     wanted = sorted({sid for group in parents.values() if len(group) > 1 for sid in group})
     shows = {}
     for start in range(0, len(wanted), 32):

@@ -44,9 +44,13 @@ class CopyFixesTest(KodiTestCase):
         self.manager._currentServerUUID = server.uuid
         return server, rows
 
-    def shows(self, count=3, orders=None):
+    def shows(self, count=3, orders=None, tvdb=None):
         shows = [
-            series(jid(10 * (i + 1)), ProviderIds={'Tvdb': '100'}, DisplayOrder=(orders or ['Aired'] * count)[i])
+            series(
+                jid(10 * (i + 1)),
+                ProviderIds={'Tvdb': (tvdb or ['100'] * count)[i]},
+                DisplayOrder=(orders or ['Aired'] * count)[i],
+            )
             for i in range(count)
         ]
         eps = [
@@ -159,6 +163,16 @@ class CopyFixesTest(KodiTestCase):
         self.assertEqual(len(hub), 1)
         answer = home.rowItems(server.client, 'nextup')
         self.assertEqual(len(answer), 1)
+
+    def test_next_up_links_copies_of_a_show_that_list_different_episodes(self):
+        # the rig, 2026-12-16: each copy of a show lists its own next episode, which shares no ID with the other's
+        for tvdb, linked in ((['100', '100'], {jid(10)}), (['100', '200'], {''})):
+            with self.subTest(tvdb=tvdb):
+                server, eps = self.shows(count=2, tvdb=tvdb)
+                eps[1].update(IndexNumber=2, ProviderIds={'Tvdb': '102'})
+                hub = home._nextUpHub(server.client, 10)
+                rows = [video.Episode(e, server=server) for e in hub]
+                self.assertEqual({str(r.get('versionSeries') or '') for r in rows}, linked)
 
     def test_a_next_up_page_missing_the_lowest_copy_uses_the_key_discovery_gave(self):
         server, eps = self.shows()

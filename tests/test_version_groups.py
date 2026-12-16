@@ -1,6 +1,7 @@
 """View-level version grouping, edition precedence and pagination."""
 
 from unittest import mock
+from xml.etree import ElementTree as ET
 
 from kodienv import ENV
 
@@ -70,6 +71,46 @@ class GroupTest(KodiTestCase):
         other = self.movie('3', guid='plex://movie/z')
         self.assertEqual([i.ratingKey for i in groups.home(row, [b, other], False, extend=True)], ['3'])
         self.assertEqual(row.versionOffset, 4)
+
+    def episode(self, key, season, number, server, series='show-1', section=None, **attrs):
+        node = ET.Element(
+            'Video',
+            type='episode',
+            ratingKey=key,
+            key='/library/metadata/' + key,
+            title='Episode',
+            grandparentRatingKey='s' + key,
+            parentIndex=str(season),
+            index=str(number),
+            librarySectionID=section or key,
+            versionSeries=series,
+            external_tvdb='%s-%d-%d' % (series, season, number),
+        )
+        node.attrib.update(attrs)
+        ET.SubElement(ET.SubElement(node, 'Media', id='m' + key), 'Part', id='p' + key)
+        return video.Episode(node, server=server)
+
+    def test_next_up_offers_one_episode_per_show_across_copies(self):
+        # the rig, 2026-12-16: after S1E2 played from one copy of a show, Jellyfin's Next Up listed S1E3 from that copy
+        # and S1E2 from the other, whose watched state the server keeps apart
+        from lib import version_groups as groups
+
+        server = mock.Mock(uuid='media', sourceType='jellyfin')
+        row = mock.Mock(hubIdentifier='jellyfin.home.nextup', key='/hubs', is_watchlist=False)
+        latest = self.episode('3', 1, 3, server, section='a')
+        behind = self.episode('12', 1, 2, server, section='b')
+        other = self.episode('20', 1, 1, server, series='show-2')
+        self.assertEqual(groups.home(row, [latest, behind, other], False), [latest, other])
+        # a later page doesn't bring the other copy's episode back either
+        self.assertEqual(groups.home(row, [latest], False), [latest])
+        self.assertEqual(groups.home(row, [behind, other], False, extend=True), [other])
+        # the same episode in both copies is still one card with both copies
+        twin = self.episode('13', 1, 3, server, section='b')
+        cards = groups.home(row, [latest, twin], False)
+        self.assertEqual([len(groups.members(card)) for card in cards], [2])
+        # with Home's grouping off, each copy keeps its own entry
+        ranking.save(server, {'ungrouped': ['home']})
+        self.assertEqual(groups.home(row, [latest, behind, other], False), [latest, behind, other])
 
     def test_home_keeps_conflicting_ids_on_later_pages_separate(self):
         from lib import version_groups as groups
