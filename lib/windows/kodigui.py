@@ -26,6 +26,32 @@ MONITOR = None
 
 # Guards a window's panel colours against its rest timer painting colours since left (BaseFunctions._setPanelCorners())
 _PANEL_LOCK = threading.Lock()
+# Immutable snapshot of the active screen's 4 panel corner colours for floating dialogs (menu_colors), without holding window refs
+_activePanelColors = ()
+
+
+def activePanelColors():
+    """Return the active screen's last panel corner colours as an immutable tuple."""
+    with _PANEL_LOCK:
+        return _activePanelColors
+
+
+def setActivePanelColors(values):
+    """Record the active screen's panel corner colours (immutable tuple of ARGB strings)."""
+    global _activePanelColors
+    snapshot = tuple(values or ())
+    with _PANEL_LOCK:
+        _activePanelColors = snapshot
+
+
+def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
+    """Clamp an anchored floating menu's top-left (x, y) inside the viewport with margin."""
+    max_x = max(margin, screen_w - width - margin)
+    max_y = max(margin, screen_h - height - margin)
+    return (
+        max(margin, min(int(x), int(max_x))),
+        max(margin, min(int(y), int(max_y))),
+    )
 
 
 def _panelRested(ref, values):
@@ -150,8 +176,21 @@ class BaseFunctions(object):
         (_panelRested())."""
         if getattr(self, 'started', False) and not self.hasPanel():
             return
+        global _activePanelColors
         values = tuple(corners.get(corner, '') for corner in self.PANEL_CORNERS)
+        update_active = not getattr(self, '_closing', False)
+        if update_active and getattr(self, 'started', False):
+            win_id = getattr(self, '_winID', None)
+            # a dialog's _winID is the dialog ID it opened with (BaseDialog._onInit()), a window's its window ID
+            if isinstance(self, xbmcgui.WindowXMLDialog):
+                current = xbmcgui.getCurrentWindowDialogId()
+            else:
+                current = xbmcgui.getCurrentWindowId()
+            if win_id and current != win_id:
+                update_active = False
         with _PANEL_LOCK:
+            if update_active:
+                _activePanelColors = values
             if values == self._panelColors:
                 return
             first = not self._panelTexture
@@ -237,6 +276,9 @@ class BaseFunctions(object):
     def onClosed(self):
         pass
 
+    def _releaseLastWinID(self):
+        pass
+
     @classmethod
     def open(cls, **kwargs):
         path = cls.path
@@ -271,6 +313,7 @@ class BaseFunctions(object):
         except SystemExit:
             pass
         self.onClosed()
+        self._releaseLastWinID()
         self.isOpen = False
 
     def activate(self):
@@ -504,9 +547,11 @@ class XMLBase(object, metaclass=_WindowType):
 
 
 class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
-    __slots__ = ("_closing", "_winID", "started", "finishedInit", "dialogProps", "isOpen", "_errored",
+    __slots__ = ("_closing", "_winID", "_parentWinID", "started", "finishedInit", "dialogProps", "isOpen", "_errored",
                  "_closeSignalled")
     supportsAutoPlay = False
+    # Home and the background window are the stack's roots: they record no parent to restore
+    isRootWindow = False
 
     # the Modern (2027) theme's hero art as last written (windowSetBackground())
     _bgURL = None
@@ -519,6 +564,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         self._errored = False
         self._closeSignalled = False
         self._winID = None
+        self._parentWinID = None
         self.started = False
         self.finishedInit = False
         self.dialogProps = kwargs.get("dialog_props", None)
@@ -534,7 +580,12 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
     def _onInit(self):
         global LAST_BG_URL
+        prevWinID = BaseFunctions.lastWinID
         self._winID = xbmcgui.getCurrentWindowId()
+        if (not self.started and getattr(self, '_parentWinID', None) is None
+                and prevWinID and prevWinID > 13000 and prevWinID != self._winID
+                and not self.isRootWindow):
+            self._parentWinID = prevWinID
         BaseFunctions.lastWinID = self._winID
         self.setProperty('use_solid_background', util.useSolidBackground and '1' or '')
         if util.useSolidBackground:
@@ -570,6 +621,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
         try:
             if self.started:
+                if any(self._panelColors):
+                    setActivePanelColors(self._panelColors)
                 if hasattr(self, "onReInit"):
                     self.onReInit()
             else:
@@ -579,7 +632,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                 if LAST_BG_URL and not self.hasPanel():
                     self.windowSetBackground(LAST_BG_URL)
 
-                if self.__class__.__name__ not in ("HomeWindow", "BackgroundWindow"):
+                if not self.isRootWindow:
                     plexapp.util.APP.on('close.windows', self.onCloseSignal)
 
                 # a menu's action opened this: see holdDialogDim()
@@ -758,17 +811,73 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         LAST_BG_URL = value
         return value
 
+    def _parentRestoreTarget(self):
+        if self.isRootWindow:
+            return None
+        from . import windowutils
+        home = windowutils.HOME
+        win_id = getattr(self, '_winID', None)
+        home_id = (
+            home._winID
+            if (home and not getattr(home, '_closing', False)
+                and getattr(home, '_winID', None) and home._winID > 13000 and home._winID != win_id)
+            else None
+        )
+        parent_id = getattr(self, '_parentWinID', None)
+        if parent_id and parent_id > 13000 and parent_id != win_id:
+            if home and getattr(home, '_winID', None) == parent_id and getattr(home, '_closing', False):
+                return None
+            parent_xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(parent_id))
+            if parent_xml.endswith('script-plex-background.xml'):
+                parent_id = None
+            elif not parent_xml and home_id and parent_id != home_id:
+                home_xml = xbmc.getInfoLabel('Window({}).Property(xmlfile)'.format(home_id))
+                if home_xml:
+                    parent_id = None
+            if parent_id:
+                return parent_id
+        return home_id
+
+    def _releaseLastWinID(self):
+        win_id = getattr(self, '_winID', None)
+        if win_id and BaseFunctions.lastWinID == win_id:
+            target = self._parentRestoreTarget()
+            if target:
+                BaseFunctions.lastWinID = target
+
+    def _restoreParentIfLost(self, was_active):
+        if not was_active or getattr(self, '_closeSignalled', False):
+            return
+        if (getattr(self, 'exitCommand', None) or '').startswith('HOME'):
+            return
+        if xbmcgui.getCurrentWindowId() != 10000:
+            return
+        target = self._parentRestoreTarget()
+        if not target:
+            return
+        from . import windowutils
+        home = windowutils.HOME
+        if home and not getattr(home, '_closing', False) and getattr(home, '_winID', None) == target:
+            home.show()
+        else:
+            xbmc.executebuiltin('ReplaceWindow({0})'.format(target))
+
     def doClose(self, **kw):
         force = kw.get('force', True)
         plexapp.util.APP.off('close.windows', self.onCloseSignal)
         util.DEBUG_LOG("{}: doClose called, force: {}", self.__class__.__name__, force)
         if not self.isOpen and not force:
             return
+        win_id = getattr(self, '_winID', None)
+        was_active = bool(win_id and xbmcgui.getCurrentWindowId() == win_id)
         self._closing = True
         if self._headerArt is not None:
             self._headerArt.close()
         self.isOpen = False
+        self._releaseLastWinID()
         self.close()
+        if not isinstance(self, ControlledBase):
+            self._restoreParentIfLost(was_active)
 
     def show(self, aggressive=False):
         self._closing = False
@@ -779,6 +888,10 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             ct += 1
 
         lastWinID = BaseFunctions.lastWinID
+        if (getattr(self, '_parentWinID', None) is None and lastWinID and lastWinID > 13000
+                and lastWinID != getattr(self, '_winID', None)
+                and not self.isRootWindow):
+            self._parentWinID = lastWinID
 
         #self.isOpen = True
         xbmcgui.WindowXML.show(self)
@@ -924,6 +1037,8 @@ class ControlledWindow(ControlledBase, BaseWindow):
     dismissOnClose = False
 
     def dismiss(self, force=False):
+        win_id = getattr(self, '_winID', None)
+        was_active = bool(win_id and xbmcgui.getCurrentWindowId() == win_id)
         self.doClose()
         if self.dismissOnClose or force:
             # genuine close on an opted-in window: the wait()-loop close only sets a
@@ -933,6 +1048,7 @@ class ControlledWindow(ControlledBase, BaseWindow):
                 xbmcgui.WindowXML.close(self)
             except Exception:
                 pass
+            self._restoreParentIfLost(was_active)
 
     def onAction(self, action):
         try:
