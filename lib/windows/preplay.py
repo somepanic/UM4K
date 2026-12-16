@@ -967,7 +967,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
             self.setProperty('unavailable', all(not v.isAccessible() for v in self.video.media()) and '1' or '')
 
-            if self.video.viewOffset.asInt():
+            if self.video.viewOffset.asInt() and self.video.duration.asInt():
                 width = self.video.viewOffset.asInt() and (1 + int((self.video.viewOffset.asInt() / self.video.duration.asFloat()) * self.width)) or 1
                 self.progressImageControl.setWidth(width)
             else:

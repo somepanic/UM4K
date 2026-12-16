@@ -31,7 +31,7 @@ def video():
     return SimpleNamespace(defaultArt=art, defaultThumb=art, type='movie', title='Movie',
                            grandparentTitle='', duration=number(600000), year=number(2020),
                            summary='', guid='imdb://test', chapters=[],
-                           current_subtitle_is_embedded=False)
+                           current_subtitle_is_embedded=False, ratingKey='1')
 
 
 class Monitor(object):
@@ -217,6 +217,30 @@ class InitializationTest(KodiTestCase):
                 thread.join(2)
                 self.assertFalse(thread.is_alive(), 'replacement did not finish')
                 self.assertEqual(failures, [])
+
+    def test_a_new_playback_drops_the_completion_held_from_the_items_earlier_one(self):
+        # playback-m10: Previous replays an episode the reused handler holds as finished; seeks keep the hold
+        for seeking, kept in ((player.SeekPlayerHandler.SEEK_PLAYLIST, None), (player.SeekPlayerHandler.NO_SEEK, None),
+                              (player.SeekPlayerHandler.SEEK_IN_PROGRESS, True)):
+            with self.subTest(seeking=seeking):
+                self.p = Playback()
+                self.p.handler._progressHld['1'] = True
+                self.p._playVideo(offset=0, seeking=seeking)
+                self.assertIs(self.p.handler.getProgressForItem('1', None), kept)
+
+    def test_a_refused_next_part_ends_the_session_instead_of_stranding_it(self):
+        # playback-M03: the end of a split title's file starts the next file; its provider can refuse that
+        self.start()
+        handler = self.p.handler
+        self.obj.hasMoreParts = lambda: True
+        self.obj.getNextPartOffset = lambda: 1800000
+        handler.sessionEnded = Mock()
+        refused = player.plexplayer.DecisionFailure('refused', 'No next file')
+        with patch.object(self.p, '_playVideo', side_effect=refused), \
+                patch.object(player.util, 'showNotification'):
+            handler.onPlayBackEnded()
+        self.assertIs(handler.seeking, handler.NO_SEEK)
+        handler.sessionEnded.assert_called_once_with()
 
     def test_failure_recovery_cannot_cancel_newer_pending_preparation(self):
         for event in ('onPlayBackFailed', 'onPlayBackError'):
