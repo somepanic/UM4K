@@ -371,9 +371,11 @@ def ready(window, restart=False):
         util.showNotification(T(34021, 'Please wait ...'), header=T(35448, 'Versions'))
         return False
     if valid(window) and window.versionMissing:
-        lookup = window.versionLookup
+        lookup, token = window.versionLookup, window.versionToken
         choose(window, restart)
-        if not (window.versionLookup is lookup and valid(window) and not window.versionMissing):
+        # a pick that couldn't be saved plays this time and leaves the retry (versionMissing) in place
+        picked = window.versionToken is not token
+        if not (window.versionLookup is lookup and valid(window) and (picked or not window.versionMissing)):
             return False
         # a generated queue would otherwise resolve (and ask about) the replacement again
         window.video.versionPrepared = versions.scope(window.video)

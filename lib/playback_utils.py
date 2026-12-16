@@ -287,7 +287,9 @@ class PlaybackManager(object):
                 obj = {"version": self.version, "data": data or self._data}
                 if self._files:
                     obj["files"] = self._files
-                f.write(json.dumps(obj))
+                # Kodi's File.write() reports a failed write by returning False, not by raising
+                if f.write(json.dumps(obj)) is False:
+                    raise IOError("write failed")
             finally:
                 f.close()
         except:
