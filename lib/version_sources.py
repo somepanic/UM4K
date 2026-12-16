@@ -30,6 +30,10 @@ def sources(item):
         edition = str(media.get('editionTitle') or item.get('editionTitle') or '')
         library = str(item.get('librarySectionTitle') or '')
         section = str(item.get('librarySectionID') or '')
+        if versions.provider(item.server) == 'jellyfin':
+            from lib import version_state
+            key = (str(item.ratingKey), str(media.id), tuple(str(p.id) for p in media.parts))
+            edition = version_state.get(item, 'label', key).get('name', edition)
         if versions.provider(item.server) == 'silo':
             section = str(media.get('libraryID') or '')
             library = str(media.get('libraryTitle') or '')

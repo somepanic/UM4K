@@ -36,12 +36,17 @@ Master branch is based off of the official plex-for-kodi master branch.
 Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before starting Kodi to prevent the addon from trying to write to its installation directory. Useful for package managers.
 
 ## Choose a version
-Use **Choose Version** on a movie or episode, or **Open from** in Modern Search.
+Open **Versions** beside Play or hold Play and select **Choose Version**.
+On a movie or episode, expand file details to compare files. On a show, choose a
+source for one season or the whole series. You can also select an episode file,
+then reopen Versions and choose **Use this preference for the season**.
 Pendulum remembers the file for your profile on that server. If the file disappears,
 choose another version before playing. Watch Together uses the room's file temporarily.
 
-Movie details also look for matching copies in your other libraries on this server.
-You can play the original while the search runs. If it fails, use **Retry version lookup**.
+Movie and episode details look for matching copies in your other libraries on this server.
+You can start a movie right away if you haven't picked a file before. For episodes
+and saved choices, press Play again once the search finishes. If the search fails,
+use **Retry version lookup**.
 Silo movies split into parts play in order. Resume uses the time across the whole movie.
 
 In **Settings → Versions**, choose which screens group copies. Change the automatic

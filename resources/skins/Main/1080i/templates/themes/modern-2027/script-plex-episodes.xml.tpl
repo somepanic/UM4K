@@ -620,7 +620,13 @@
                         {% include ol with id=3040 & visible="Control.HasFocus(304)" & name="info" &
                             string_id=35059 & label_suffix_info="" &
                             label_width=92 & pill_width=154 & group_width=110 &
-                            onleft=304 & onright=301
+                            onleft=304 & onright_cond="Control.IsVisible(326)" & onright=326 & onright_else=301
+                        %}
+                        {% include template with name="pqueue" & id=326 & overlay=True & visible="!String.IsEmpty(Container(400).ListItem.Property(media.multiple)) + String.IsEmpty(Container(400).ListItem.Property(is.boundary))" %}
+                        {% include ol with id=3260 & visible="Control.HasFocus(326)" & name="pqueue" &
+                            string_id=35448 & label_suffix_info="" &
+                            label_width=99 & pill_width=161 & group_width=117 &
+                            onleft=326 & onright=301
                         %}
                         <!-- Play/loading/Resume/Restart are mutually exclusive by state: Play once the
                              focused episode's data is loaded and it has no view offset, PlayLoading

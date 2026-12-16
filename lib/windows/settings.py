@@ -600,7 +600,7 @@ class Settings(object):
                 ),
             )
         ),
-        'versions': ('Versions', version_settings.controls()),
+        'versions': (T(35448, 'Versions'), version_settings.controls()),
         'video': (
             T(32053, 'Video'), (
                 QualitySetting('local_quality2', T(32020, 'Local Quality'), 16),
