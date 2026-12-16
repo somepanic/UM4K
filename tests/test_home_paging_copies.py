@@ -33,8 +33,9 @@ class HeroRefreshTest(KodiTestCase):
             hub.versionChanged = [card]
             return []
 
-        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), \
-                mock.patch.object(win, '_loadHubPage'):
+        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), mock.patch.object(
+            win, '_loadHubPage'
+        ):
             win._showHub(row, hubitems=[mock.Mock()], index=0)
         win.updateListItem.assert_called_once_with(tile)
         return win.setHeroInfo.call_args_list == [mock.call(card)]
@@ -58,11 +59,13 @@ class HeroRefreshTest(KodiTestCase):
             return []
 
         drawn = home.kodigui.ManagedListItem('drawn', data_source=card)
-        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), \
-                mock.patch.object(win, '_loadHubPage'), \
-                mock.patch.object(win, '_hubTile', return_value=drawn), \
-                mock.patch.object(win, '_hubTileWide', return_value=False), \
-                mock.patch.object(win, '_decorateHubTile'):
+        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), mock.patch.object(
+            win, '_loadHubPage'
+        ), mock.patch.object(win, '_hubTile', return_value=drawn), mock.patch.object(
+            win, '_hubTileWide', return_value=False
+        ), mock.patch.object(
+            win, '_decorateHubTile'
+        ):
             win._showHub(row, hubitems=[mock.Mock()], index=0)
         control.replaceItem.assert_called_once_with(0, drawn)
         return win.setHeroInfo.call_args_list == [mock.call(old)]
@@ -88,8 +91,10 @@ class WrapLeftTest(KodiTestCase):
         hub.more = mock.Mock()
         hub.more.asBool.return_value = more
         control = win.hubControls[0]
-        tiles = [home.kodigui.ManagedListItem('1', data_source=mock.Mock()),
-                 home.kodigui.ManagedListItem('2', data_source=mock.Mock())]
+        tiles = [
+            home.kodigui.ManagedListItem('1', data_source=mock.Mock()),
+            home.kodigui.ManagedListItem('2', data_source=mock.Mock()),
+        ]
         control.items[:] = tiles + [control.items[0]]
         control.size.return_value = len(control.items)
         control.getSelectedPos.return_value = 0

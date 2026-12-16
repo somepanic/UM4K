@@ -1041,7 +1041,12 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                              multiple=bool(item.getProperty('media.multiple')))
                     return
                 if controlID == self.PLAY_BUTTON_ID + 1000 and version_menu.valid(self):
-                    self.showPlayChoices(multiple=True, streams=True)
+                    item = self.episodeListControl.getSelectedItem()
+                    # no Resume and Restart buttons here: this menu is where a resume point offers them
+                    play = [(T(32316, 'Resume'), lambda: self.playButtonClicked(resume_now=True)),
+                            (T(32317, 'Play from beginning'), lambda: self.playButtonClicked(start_over=True))] \
+                        if item and item.dataSource and item.dataSource.viewOffset.asInt() else None
+                    self.showPlayChoices(multiple=True, streams=True, play=play)
                     return
                 if controlID in (self.PLAY_BUTTON_ID, self.PLAY_BUTTON_ID + 1000) and util.getSetting('assume_resume'):
                     self.playButtonClicked(force_resume_menu=True)
@@ -1533,12 +1538,13 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         else:
             episode = force_episode
 
+        # read first: a Play that stops here must not leave the answer for the next file of this item
+        confirmed = vars(episode).pop('versionConfirmed', None)
         if not episode.available():
             util.messageDialog(T(32312, 'unavailable'), T(32332, 'This item is currently unavailable.'))
             return
 
         resume = False
-        confirmed = vars(episode).pop('versionConfirmed', None)
         if confirmed is not None:
             resume_now = confirmed
         if episode.viewOffset.asInt() and not start_over:
@@ -1986,7 +1992,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             mli.setProperty('audio.channels', video.audioChannelsString(metadata.apiTranslate))
             mli.setProperty('video.rendering', video.videoCodecRendering)
             mli.setBoolProperty('unavailable', not video.available())
-            mli.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), video.media()))) > 1)
+            # a failed version lookup keeps the button, to retry it (version_menu.show_button())
+            retry = version_menu.valid(self) and self.versionRow is mli and (self.versionLookup.failed or self.versionMissing)
+            mli.setBoolProperty('media.multiple', len(list(filter(lambda x: x.isAccessible(), video.media()))) > 1 or retry)
 
         directors = u' / '.join([d.tag for d in video.directors()][:2])
         directorsLabel = len(video.directors) > 1 and T(32401, u'DIRECTORS').upper() or T(32383,

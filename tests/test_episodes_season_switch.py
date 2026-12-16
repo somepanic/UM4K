@@ -12,7 +12,6 @@ from lib.windows import episodes, pagination  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 
-
 ROWS = {1: ['s1e1', 's1e2', 's1e3'], 2: ['s2e1', 's2e2']}
 
 
@@ -23,8 +22,10 @@ def season(index):
 class SeasonSwitchTest(KodiTestCase):
     def setUp(self):
         super(SeasonSwitchTest, self).setUp()
-        for target, kw in ((episodes.version_tv, dict(season_items=lambda show, number: ROWS[number])),
-                           (pagination, dict(continuousRows=lambda from_watchlist: False))):
+        for target, kw in (
+            (episodes.version_tv, dict(season_items=lambda show, number: ROWS[number])),
+            (pagination, dict(continuousRows=lambda from_watchlist: False)),
+        ):
             for name, value in kw.items():
                 patcher = mock.patch.object(target, name, value)
                 patcher.start()

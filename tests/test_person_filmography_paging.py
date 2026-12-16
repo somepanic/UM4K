@@ -72,8 +72,9 @@ class FilmographyPagingTest(KodiTestCase):
         return [self.movie(str(start + i), guid='plex://movie/{0}'.format(start + i)) for i in range(count)]
 
     def nextStart(self, win):
-        with mock.patch.object(person, 'ExtendFilmographyTask') as task, \
-                mock.patch.object(person.backgroundthread.BGThreader, 'addTask'):
+        with mock.patch.object(person, 'ExtendFilmographyTask') as task, mock.patch.object(
+            person.backgroundthread.BGThreader, 'addTask'
+        ):
             win.extendFilmography()
         return task.return_value.setup.call_args.kwargs['start']
 
