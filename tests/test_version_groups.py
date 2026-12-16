@@ -207,6 +207,50 @@ class GroupTest(KodiTestCase):
         self.assertEqual(shown[0].viewOffset.asInt(), 40000)
         self.assertEqual(row.versionChanged, [shown[0]])
 
+    def test_a_manual_edition_choice_survives_the_order_of_copies_with_different_ids(self):
+        from lib import version_groups as groups, version_sources, version_state
+
+        a = self.movie('1', 'Original', guid='local://1', external_tmdb='5')
+        b = self.movie('2', 'Extended', guid='local://2', external_tmdb='5', external_imdb='tt1')
+        version_state.remember(version_sources.sources(b)[0], True)
+        for order in ([a, b], [b, a]):
+            self.assertEqual(groups.representative(order)[0].ratingKey, '2')
+            self.assertEqual(groups.group(order, 'home')[0].ratingKey, '2')
+
+    def test_a_page_that_repeats_a_row_does_not_duplicate_the_copy(self):
+        from lib import version_groups as groups
+
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        a, b = self.movie('1'), self.movie('2')
+        shown = groups.home(row, [a, b], False)
+        groups.home(row, [b, self.movie('3', guid='plex://movie/z')], False, extend=True)
+        self.assertEqual([copy.ratingKey for copy in shown[0].searchCopies], ['1', '2'])
+        self.assertEqual(row.versionOffset, 4)
+
+    def test_raw_offset_advances_for_pages_the_grouping_skips(self):
+        from lib import version_groups as groups
+
+        def seasons(count):
+            return [mock.Mock(TYPE='season', server=self.server) for _ in range(count)]
+
+        # a page of seasons only, after a grouped page and as the first page
+        row = mock.Mock(hubIdentifier='jellyfin.home.favorites', key='/favorites', is_watchlist=False)
+        groups.home(row, [self.movie(str(i), guid='plex://movie/%d' % i) for i in range(3)], False)
+        page = seasons(4)
+        self.assertEqual(groups.home(row, page, False, extend=True), page)
+        self.assertEqual(row.versionOffset, 7)
+        row = mock.Mock(hubIdentifier='jellyfin.home.favorites', key='/favorites', is_watchlist=False)
+        groups.home(row, seasons(4), False)
+        groups.home(row, [self.movie('1'), self.movie('2')], False, extend=True)
+        self.assertEqual(row.versionOffset, 6)
+        # grouping switched off after the row loaded
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        groups.home(row, [self.movie('1'), self.movie('2')], False)
+        ranking.save(self.server, {'ungrouped': ['home']})
+        page = [self.movie('3', guid='plex://movie/z'), self.movie('4', guid='plex://movie/y')]
+        self.assertEqual(groups.home(row, page, False, extend=True), page)
+        self.assertEqual(row.versionOffset, 4)
+
     def test_home_redraws_a_shown_card_a_later_page_changed(self):
         from lib.windows import home
         from .test_modern2027_see_more import HomePagingTest
@@ -227,6 +271,46 @@ class GroupTest(KodiTestCase):
             win._showHub(row, hubitems=[self.movie('2')], index=0, with_progress=True)
         self.assertEqual(tile.getProperty('progress'), home.util.getProgressImage(card))
         self.assertTrue(tile.getProperty('progress'))
+
+    def test_a_later_page_copy_that_becomes_the_representative_re_cards_the_shown_card(self):
+        # ranking-m24: the card shown kept the first page's edition while opening it picked the later copy
+        from lib import version_groups as groups
+
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        shown = groups.home(row, [self.movie('1', 'Original', duration='7200000')], False)
+        later = self.movie('2', 'Extended', duration='7200000', viewOffset='40000', lastViewedAt='20')
+        self.assertEqual(groups.home(row, [later], False, extend=True), [])
+        card = shown[0]
+        self.assertEqual((card.ratingKey, card.editionTitle, card.viewOffset.asInt()), ('2', 'Extended', 40000))
+        self.assertIs(groups.open_card(card), later)
+        self.assertEqual([copy.ratingKey for copy in card.searchCopies], ['2', '1'])
+        self.assertEqual(row.versionRecarded, [card])
+
+    def test_home_draws_a_re_carded_card_again(self):
+        from lib.windows import home
+        from .test_modern2027_see_more import HomePagingTest
+
+        win, row = HomePagingTest.window(self, rail=True)
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        card = self.movie('1', 'Extended', duration='7200000', viewOffset='40000')
+        tile = home.kodigui.ManagedListItem('', data_source=card)
+        control = win.hubControls[0]
+        control.items.insert(0, tile)
+
+        def grouped(hub, items, resume, extend=False):
+            hub.versionRecarded = [card]
+            return []
+
+        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), \
+                mock.patch.object(win, '_loadHubPage'), \
+                mock.patch.object(win, 'createListItem', side_effect=lambda obj, wide=False: home.kodigui.ManagedListItem(
+                    'drawn', data_source=obj)):
+            win._showHub(row, hubitems=[self.movie('2')], index=0, with_progress=True)
+        pos, drawn = control.replaceItem.call_args[0]
+        self.assertEqual(pos, 0)
+        self.assertIs(drawn.dataSource, card)
+        self.assertEqual(drawn.getProperty('progress'), home.util.getProgressImage(card))
 
     def test_distinct_same_library_entries_survive_a_provider_id_collision(self):
         from lib import version_groups as groups
