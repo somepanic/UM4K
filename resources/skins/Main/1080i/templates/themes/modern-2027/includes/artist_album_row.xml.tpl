@@ -57,33 +57,12 @@
                 <!-- Resting shadow, ungated: matches the poster rows, the home hubs and every library
                      grid, where an unfocused card still sits on its own shadow. The focusedlayout draws
                      the same box gated on Control.HasFocus, so the focused card keeps its own. -->
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>264</width>
-                    <height>{{ vscale(264) }}</height>
-                    <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                </control>
+                {% include "includes/square_card_shadow.xml.tpl" %}
                 <control type="group">
                     <posx>3</posx>
                     <posy>3</posy>
                     <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>240</width>
-                        <height>{{ vscale(240) }}</height>
-                        <texture>script.plex/masks/square-mask.png</texture>
-                        <colordiffuse>0AFFFFFF</colordiffuse>
-                    </control>
-                    <control type="image">
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        <width>240</width>
-                        <height>{{ vscale(240) }}</height>
-                        <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                        <aspectratio scalediffuse="false">scale</aspectratio>
-                    </control>
+                    {% include "includes/square_card_art.xml.tpl" %}
                     <control type="label">
                         <scroll>false</scroll>
                         <posx>0</posx>
@@ -137,22 +116,7 @@
                         <posx>3</posx>
                         <posy>3</posy>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>240</width>
-                            <height>{{ vscale(240) }}</height>
-                            <texture>script.plex/masks/square-mask.png</texture>
-                            <colordiffuse>0AFFFFFF</colordiffuse>
-                        </control>
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>240</width>
-                            <height>{{ vscale(240) }}</height>
-                            <texture background="true" diffuse="script.plex/masks/square-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                            <aspectratio scalediffuse="false">scale</aspectratio>
-                        </control>
+                        {% include "includes/square_card_art.xml.tpl" %}
                         <control type="label">
                             <scroll>Control.HasFocus({{ id }})</scroll>
                             <posx>0</posx>
