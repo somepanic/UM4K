@@ -134,6 +134,7 @@ def mediaElement(version):
     video = videoTracks[0] if videoTracks else {}
     mainAudio = next((a for a in audioTracks if a.get('default')), audioTracks[0] if audioTracks else {})
     width, height = video.get('width'), video.get('height')
+    resolution = version.get('resolution')
     duration = ms(version['duration']) if version.get('duration') else None
     media = element(
         'Media',
@@ -142,7 +143,7 @@ def mediaElement(version):
             'editionKey': version.get('edition_key'),
             'editionTitle': version.get('edition_raw'),
             'libraryID': version.get('library_id'),
-            'resolutionClass': version.get('resolution'),
+            'resolutionClass': resolution,
             'duration': duration,
             'bitrate': version.get('bitrate'),
             'width': width,
@@ -151,7 +152,7 @@ def mediaElement(version):
             'audioChannels': mainAudio.get('channels'),
             'audioCodec': version.get('codec_audio') or mainAudio.get('codec'),
             'videoCodec': version.get('codec_video') or video.get('codec'),
-            'videoResolution': RESOLUTIONS.get(str(version.get('resolution') or '').lower(), 'sd'),
+            'videoResolution': RESOLUTIONS.get(str(resolution).lower(), 'sd') if resolution else None,
             'container': version.get('container'),
         },
     )
@@ -351,7 +352,11 @@ def playableMedia(detail):
             continue
         if any(not p.get('versions') or int(p.get('part_index') or 1) != i for i, p in enumerate(parts, 1)):
             continue
-        for first in parts[0]['versions']:
+        first_files = parts[0]['versions']
+        preferred = variant.get('default_file_id') or parts[0].get('default_file_id')
+        if preferred:
+            first_files = sorted(first_files, key=lambda file: file.get('file_id') != preferred)
+        for first in first_files:
             media = mediaElement(first)
             for key, field in (('editionKey', 'edition_key'), ('editionTitle', 'edition_raw')):
                 if variant.get(field):
@@ -412,7 +417,7 @@ def detailElement(detail):
     if root.get('lastFileID') or remembered:
         presentations.sort(key=lambda media: (
             bool(remembered) and media.get('editionKey') != str(remembered),
-            bool(root.get('lastFileID')) and media.get('id') != root.get('lastFileID'),
+            bool(root.get('lastFileID')) and all(p.get('id') != root.get('lastFileID') for p in media.findall('Part')),
         ))
     root.extend(presentations)
     if presentations and presentations[0].get('duration'):

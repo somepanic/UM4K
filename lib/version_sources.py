@@ -18,14 +18,22 @@ class Source:
     library_id: str
 
     @property
+    def edition_id(self):
+        """Silo's stable key identifies a cut even when files use different display names."""
+        if versions.provider(self.item.server) == 'silo' and self.media.get('editionKey'):
+            return str(self.media.editionKey)
+        return self.edition
+
+    @property
     def key(self):
         return str(self.item.ratingKey), str(self.media.id), self.parts
 
 
-def sources(item):
+def sources(item, offline=False):
+    """Playable files; offline=True: every file, offline or not (version_ranking.current_edition())."""
     result = []
     for media in item.media or ():
-        if not media.parts or any(not p.isAccessible() or not p.isAvailable() for p in media.parts):
+        if not media.parts or (not offline and any(not p.isAccessible() or not p.isAvailable() for p in media.parts)):
             continue
         edition = str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
         library = str(item.get('librarySectionTitle') or '')

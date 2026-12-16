@@ -584,6 +584,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         if self.terminated:
             return False
 
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         hasNext = False
         if self.playlist:
             hasNext = bool(next(self.playlist))
@@ -611,29 +612,41 @@ class SeekPlayerHandler(BasePlayerHandler):
         if hasNext:
             self.seeking = self.SEEK_PLAYLIST
 
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def prev(self):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.prev():
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
-
-        return True
+        return self.playQueued(restore, seeking)
 
     def playAt(self, pos):
+        restore, seeking = getattr(self.playlist, 'pos', None), self.seeking
         if not self.playlist or not self.playlist.setCurrent(pos):
             return False
 
         self.triggerProgressEvent()
         self.seeking = self.SEEK_PLAYLIST
         self.dialog.prepareNewPlayback(queuing_specific=True, ignore_tick=True, ignore_input=True)
-        self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        if not self.playQueued(restore, seeking):
+            self.dialog.cancelNewPlayback()
+            return False
+        return True
 
+    def playQueued(self, restore, seeking):
+        """Play the playlist's new current item. Back on a TV queue's version picker (version_tv.prepare() raises
+        DecisionFailure) keeps the playing item: the playlist returns to it (restore) and the advance is declined."""
+        try:
+            self.player.playVideoPlaylist(self.playlist, handler=self, resume=False)
+        except plexplayer.DecisionFailure:
+            util.DEBUG_LOG('SeekHandler: version choice cancelled, staying on the playing item')
+            if restore is not None:
+                self.playlist.setCurrent(restore)
+            self.seeking = seeking
+            return False
         return True
 
     def onSeekAborted(self):
@@ -3250,6 +3263,12 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         if self.bgmPlaying:
             self.stopAndWait()
 
+        versioned = getattr(playlist, 'versionQueue', False) is True
+        if versioned:
+            from lib import version_progress, version_tv
+            # before the handler moves on: cancelling the choice (DecisionFailure) leaves the playing item as it was
+            video = version_tv.prepare(playlist)
+
         if handler and isinstance(handler, SeekPlayerHandler):
             util.DEBUG_LOG("PlayVideoPlaylist: Reusing old handler: {}", handler)
             self.handler = handler
@@ -3269,15 +3288,14 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         if playlist.isRemote:
             self.handler.playQueue = playlist
         kept = {}
-        if getattr(playlist, 'versionQueue', False) is True:
-            from lib import version_progress, version_tv
-            self.video = version_tv.prepare(playlist)
+        if versioned:
+            self.video = video
             # a reload brings the provider's cursor for this file; the version step may have chosen another one
             kept = version_progress.moved(self.video)
         else:
             self.video = playlist.current()
         self.video.softReload(includeChapters=1)
-        if getattr(playlist, 'versionQueue', False) is True:
+        if versioned:
             if kept:
                 version_progress.move(self.video, **kept)
             confirmed = vars(self.video).pop('versionConfirmed', None)

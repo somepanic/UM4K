@@ -51,7 +51,8 @@ Silo movies split into parts play in order. Resume uses the time across the whol
 
 In **Settings → Versions**, choose which screens group copies. Change the automatic
 order by dragging rows or using **Move up** and **Move down**. You can tie values
-or turn off any criterion without losing its order. Select **Automatic** in the
+or turn off any criterion without losing its order. Turn all four off to use
+the server's preferred available file. Select **Automatic** in the
 movie chooser to stop using a saved file. Resetting the ranking keeps manual choices.
 
 Grouping combines matching cards within each enabled row. Continue Watching has its

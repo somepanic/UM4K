@@ -30,6 +30,66 @@ class RankingTest(KodiTestCase):
         super().setUp()
         ensure_plex_interface()
 
+    def test_all_off_uses_server_selection_before_file_order(self):
+        from lib.version_ranking import CRITERIA, rank
+        from plexnet import versions
+
+        node = film('a')
+        node.append(film('b')[0])
+        node[1].set('selected', '1')
+        movie = video.Movie(node)
+        choices = sources(movie)
+        versions.select(movie, choices[0].media)
+        winner, reason = rank(choices, {'disabled': list(CRITERIA)})
+        self.assertEqual((winner.media.id, reason), ('media-b', 'Server default'))
+        node[1][0].set('accessible', '0')
+        available = sources(video.Movie(node))
+        self.assertEqual([source.media.id for source in available], ['media-a'])
+        node[1][0].set('accessible', '1')
+        node[1][0].set('exists', '0')
+        self.assertEqual([source.media.id for source in sources(video.Movie(node))], ['media-a'])
+
+    def test_renamed_library_and_disabled_library_preference(self):
+        from lib.version_ranking import rank
+
+        prefs = {'order': ['library'], 'library': [['unavailable'], ['b'], ['a']]}
+        other = source('a', '4k')
+        for name in ('Old name', 'New name'):
+            node = film('b')
+            node.set('librarySectionTitle', name)
+            node[0].set('videoResolution', '1080')
+            renamed = sources(video.Movie(node))[0]
+            self.assertEqual(rank([other, renamed], prefs), (renamed, 'Preferred library'))
+            self.assertEqual(
+                rank([other, renamed], dict(prefs, disabled=['library']), preferences=[{'library': 'b'}]),
+                (other, 'Resolution'),
+            )
+
+    def test_silo_recommended_first_file_and_missing_resolution(self):
+        from lib.version_ranking import rank
+        from silonet import detail
+
+        part = {
+            'part_index': 1,
+            'default_file_id': 'b',
+            'versions': [{'file_id': 'a', 'resolution': '1080p'}, {'file_id': 'b'}],
+        }
+        variant = {'parts': [part], 'default_file_id': 'b'}
+        data = {'type': 'movie', 'content_id': 'film', 'title': 'Movie', 'playback_variants': [variant]}
+        server = mock.Mock(sourceType='silo', uuid='server')
+
+        def choices():
+            return sources(video.Movie(detail.detailElement(data), server=server))
+
+        self.assertEqual([s.media.id for s in choices()], ['b', 'a'])
+        self.assertEqual(rank(choices(), {})[0].media.id, 'b')
+        part['versions'][1]['resolution'] = '720p'
+        self.assertEqual(rank(choices(), {})[0].media.id, 'a')
+        variant.pop('default_file_id')
+        self.assertEqual(rank(choices(), {'disabled': ['resolution']})[0].media.id, 'b')
+        data['user_data'] = {'last_file_id': 'a'}
+        self.assertEqual(choices()[0].media.id, 'a')
+
     def test_priority_setting_uses_localized_label(self):
         from lib.windows import version_settings
 

@@ -25,7 +25,7 @@ def record(item, progress):
     if isinstance(item.versionScope, tuple) and item.versionScope != versions.scope(item):
         return
     source = active(sources.sources(item), item)
-    edition = source.edition if source else str(item.get('editionTitle'))
+    edition = source.edition_id if source else str(item.get('editionTitle'))
     completed = progress is True
     data = {
         'at': time(),
@@ -127,17 +127,17 @@ def reconcile(choices):
         original = next((s for s in local_choices if last_file and last_file in s.parts), local_choices[0])
         prior = state.get(item, 'played', str(item.ratingKey))
         if prior and not last_file:
-            original = next((s for s in local_choices if s.edition == prior['edition']), original)
+            original = next((s for s in local_choices if s.edition_id == prior['edition']), original)
         data = server(item)
         data.update(file=str(original.media.id), duration=duration(original))
-        timelines.setdefault(original.edition, []).append(data)
-        for edition in {s.edition for s in local_choices}:
+        timelines.setdefault(original.edition_id, []).append(data)
+        for edition in {s.edition_id for s in local_choices}:
             saved = local(item, edition)
             if saved:
                 timelines.setdefault(edition, []).append(saved)
     for source in choices:
         item = source.item
-        history = timelines.get(source.edition, [])
+        history = timelines.get(source.edition_id, [])
         newest = max(history, key=lambda d: d['at'], default=None)
         if newest and not newest['at']:
             # Without activity dates a unique live cursor is stronger than server order.
@@ -152,7 +152,7 @@ def reconcile(choices):
 
 def timeline(source):
     previous = vars(source.item).get('versionTimelines', {}).get(source.key)
-    latest = local(source.item, source.edition)
+    latest = local(source.item, source.edition_id)
     if latest and (not previous or latest['at'] > previous['at']):
         return latest
     return previous
@@ -176,7 +176,7 @@ def confirm(source, choices, dialog):
     if not data or same_file(source, data) or transferable(duration(source), data):
         activate(source)
         return source
-    original = next((s for s in choices if s.edition == source.edition and same_file(s, data)), None)
+    original = next((s for s in choices if s.edition_id == source.edition_id and same_file(s, data)), None)
     rows = [('original', T(35549, 'Use the original file'))] if original else []
     if not duration(source) or data['offset'] < duration(source):
         rows.append(('resume', T(35534, 'Resume at {}').format(util.timeDisplay(data['offset']))))

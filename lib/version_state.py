@@ -65,8 +65,8 @@ def remember(source, manual):
     value = {}
     if manual:
         value = dict(versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item))
-    put(item, 'choice', (title(item), source.edition), value)
-    put(item, 'edition', title(item), {'edition': source.edition, 'manual': manual, 'item': str(item.ratingKey)})
+    put(item, 'choice', (title(item), source.edition_id), value)
+    put(item, 'edition', title(item), {'edition': source.edition_id, 'manual': manual, 'item': str(item.ratingKey)})
 
 
 def match(choices, record):
