@@ -24,7 +24,6 @@ import lib.cache  # noqa: F401 (Plex Uno's methods as they are)
 from lib import util
 from lib.kodijsonrpc import builtin
 from lib.util import T
-from . import busy
 from . import kodigui
 from . import playersettings
 from . import previews
@@ -1744,114 +1743,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.setPlayed(current_w)
             self.setBarPercent(self.seekbarControl, w)
 
-    def waitForBuffer(self):
-        # current filesize in bytes
-        size = float(self.handler.player.video.mediaChoice.part.size)
-
-        # current buffer fill percentage
-        currentBufferPerc = int(xbmc.getInfoLabel("Player.ProgressCache")) - int(xbmc.getInfoLabel("Player.Progress"))
-
-        # configured buffer size
-        bufferBytes = lib.cache.kcm.memorySize * 1024 * 1024
-
-        # wait for the full buffer or for 10% of the file at max
-        # a full buffer is typically 30% of the configured cache value
-        sensibleBufferPerc = min(bufferBytes / size * 100.0 / 2.8, 10)
-
-        # can wait for buffer?
-        # we're relying on integer based percentages coming from kodi's internal ProgressCache.
-        # with a typical device buffer of 20-160 MB, this might be less than 1% of available buffer based on the playing
-        # media item. If we're below that value, wait for a defined amount of time instead of being smart.
-        if sensibleBufferPerc >= 1.0:
-            if currentBufferPerc < sensibleBufferPerc:
-                # pause
-                wasPlaying = False
-                if self.player.playState == self.player.STATE_PLAYING:
-                    util.DEBUG_LOG("SeekDialog.buffer: Waiting for buffer to reach {} (is: {}), pausing"
-                                   .format(sensibleBufferPerc, currentBufferPerc))
-                    self.player.pause()
-                    wasPlaying = True
-
-                waitedFor = 0
-                waitMax = util.addonSettings.bufferWaitMax
-                waitExceeded = False
-                self.waitingForBuffer = True
-                self.showOSD(focusButton=False)
-                with busy.BusyClosableMsgContext() as bc:
-                    # check for the buffer fill-state every 200ms
-                    # this may be canceled by the usual actions;
-                    # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
-                    # or by the busy window via the context manager
-                    try:
-                        while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
-                                (int(xbmc.getInfoLabel("Player.ProgressCache")) -
-                                 int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
-                            curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
-                                     int(xbmc.getInfoLabel("Player.Progress"))
-
-                            bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
-
-                            xbmc.sleep(200)
-                            waitedFor += 0.2
-
-                            # report buffer state every 10 seconds
-                            if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
-                                util.DEBUG_LOG("SeekDialog.buffer: "
-                                               "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
-                    except Exception:
-                        # Caught here, not let out: what follows resumes playback, which a failed
-                        # wait (an empty progress label, say) would otherwise leave paused.
-                        util.ERROR('SeekDialog.buffer: waiting for the buffer failed')
-
-                    # buffer wait canceled via busy window
-                    if bc.shouldClose:
-                        self._abortBufferWait = True
-
-                    # buffer timed out
-                    if waitedFor >= waitMax:
-                        waitExceeded = True
-
-                self.waitingForBuffer = False
-
-                if waitExceeded or self._abortBufferWait:
-                    if not self._abortBufferWait:
-                        util.showNotification(util.T(32917, "Couldn't fill buffer in time ({}s)").format(waitMax),
-                                              header="Buffer")
-                    self.stop()
-                    return True
-
-                if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
-                    # resume
-                    util.DEBUG_LOG("SeekDialog.buffer: Buffer filled, resuming")
-                    self.player.pause()
-                    return True
-            else:
-                util.DEBUG_LOG("SeekDialog.buffer: Buffer already filled, not waiting for buffer")
-
-        else:
-            wait = util.addonSettings.bufferInsufficientWait
-            util.DEBUG_LOG("SeekDialog.buffer: Buffer is too small for us to see, waiting {} seconds", wait)
-            self.waitingForBuffer = True
-
-            wasPlaying = False
-            if self.player.playState == self.player.STATE_PLAYING:
-                self.player.pause()
-                wasPlaying = True
-
-            with busy.BusyClosableMsgContext() as bc:
-                try:
-                    bc.setMessage("Buffering")
-                    util.MONITOR.waitForAbort(wait)
-                except Exception:
-                    # Caught, as above: this runs from the player's tick.
-                    util.ERROR('SeekDialog.buffer: waiting failed')
-                finally:
-                    # Resume however the wait ended, or playback stays paused.
-                    self.waitingForBuffer = False
-                    if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
-                        self.player.pause()
-                return True
-
     def onPlayBackResumed(self):
         util.DEBUG_LOG("SeekDialog: OnPlaybackResumed")
         if self._ignoreInput:
@@ -1933,6 +1824,21 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def onPlayBackFailed(self):
         self._endScan()
         super(Modern2027SeekDialog, self).onPlayBackFailed()
+
+    # Caught, not let out: what follows a wait resumes playback, which a failed wait (an empty progress label, say)
+    # would otherwise leave paused. Both run from the player's tick.
+    def _bufferWaitLoop(self, bc, waitMax, sensibleBufferPerc):
+        try:
+            return super(Modern2027SeekDialog, self)._bufferWaitLoop(bc, waitMax, sensibleBufferPerc)
+        except Exception:
+            util.ERROR('SeekDialog.buffer: waiting for the buffer failed')
+            return 0
+
+    def _bufferWaitInsufficient(self, bc, wait):
+        try:
+            super(Modern2027SeekDialog, self)._bufferWaitInsufficient(bc, wait)
+        except Exception:
+            util.ERROR('SeekDialog.buffer: waiting failed')
 
     def _subtitlesSet(self):
         # What's on screen now is the baseline videoSettingsHaveChanged() compares with: set from anywhere but a

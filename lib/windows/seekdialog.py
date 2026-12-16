@@ -2238,6 +2238,35 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 self.seekbarControl.setWidth(w)
                 self.positionControl.setWidth(w)
 
+    def _bufferWaitLoop(self, bc, waitMax, sensibleBufferPerc):
+        """Waits for the buffer to fill; returns how long it waited, in seconds."""
+        waitedFor = 0
+        # check for the buffer fill-state every 200ms
+        # this may be canceled by the usual actions;
+        # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
+        # or by the busy window via the context manager
+        while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
+                (int(xbmc.getInfoLabel("Player.ProgressCache")) -
+                 int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
+            curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
+                     int(xbmc.getInfoLabel("Player.Progress"))
+
+            bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
+
+            xbmc.sleep(200)
+            waitedFor += 0.2
+
+            # report buffer state every 10 seconds
+            if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
+                util.DEBUG_LOG("SeekDialog.buffer: "
+                               "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+        return waitedFor
+
+    def _bufferWaitInsufficient(self, bc, wait):
+        """Waits a set time, for a buffer too small to see in Kodi's whole percentages."""
+        bc.setMessage("Buffering")
+        util.MONITOR.waitForAbort(wait)
+
     def waitForBuffer(self):
         # current filesize in bytes
         size = float(self.handler.player.video.mediaChoice.part.size)
@@ -2266,31 +2295,12 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.player.pause()
                     wasPlaying = True
 
-                waitedFor = 0
                 waitMax = util.addonSettings.bufferWaitMax
                 waitExceeded = False
                 self.waitingForBuffer = True
                 self.showOSD(focusButton=False)
                 with busy.BusyClosableMsgContext() as bc:
-                    # check for the buffer fill-state every 200ms
-                    # this may be canceled by the usual actions;
-                    # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
-                    # or by the busy window via the context manager
-                    while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
-                            (int(xbmc.getInfoLabel("Player.ProgressCache")) -
-                             int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
-                        curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
-                                 int(xbmc.getInfoLabel("Player.Progress"))
-
-                        bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
-
-                        xbmc.sleep(200)
-                        waitedFor += 0.2
-
-                        # report buffer state every 10 seconds
-                        if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
-                            util.DEBUG_LOG("SeekDialog.buffer: "
-                                           "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+                    waitedFor = self._bufferWaitLoop(bc, waitMax, sensibleBufferPerc)
 
                     # buffer wait canceled via busy window
                     if bc.shouldClose:
@@ -2328,8 +2338,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 wasPlaying = True
 
             with busy.BusyClosableMsgContext() as bc:
-                bc.setMessage("Buffering")
-                util.MONITOR.waitForAbort(wait)
+                self._bufferWaitInsufficient(bc, wait)
                 self.waitingForBuffer = False
                 if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
                     self.player.pause()
