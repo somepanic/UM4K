@@ -97,7 +97,13 @@ def versionEntries(copies):
 
 def chooseVersion(copy, media):
     """Remember the chosen version before opening a fresh detail page."""
-    versions.remember(copy, media)
+    if versions.remember(copy, media):
+        from lib import version_sources, version_state
+        if versions.manager_for(copy):
+            for source in version_sources.sources(copy):
+                if source.media is media:
+                    version_state.remember(source, True)
+                    break
 
 
 def copyLabel(copy, multiServer, media=None):
