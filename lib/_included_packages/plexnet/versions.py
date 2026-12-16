@@ -136,3 +136,12 @@ def resolve(item, choice, required=False):
     if required:
         raise DecisionFailure('version', T(35570, 'Saved version unavailable. Please choose another version.'))
     return None
+
+
+def cache_put(cache, key, value, limit=64):
+    """Keep value as key's newest entry in a small lookup cache, dropping the oldest entries past limit."""
+    cache.pop(key, None)
+    cache[key] = value
+    while len(cache) > limit:
+        cache.pop(next(iter(cache)))
+    return cache

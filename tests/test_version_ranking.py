@@ -284,3 +284,15 @@ class RankingTest(KodiTestCase):
             self.assertEqual(
                 rank([hd, other], {'disabled': ['hdr', 'audio', 'resolution', 'library']}), (hd, 'Server order')
             )
+
+    def test_rank_preferences_honor_inferred_audio_and_coverage_handles_unknown_quality(self):
+        from lib import version_tv
+        from lib.version_ranking import rank
+
+        plain = source('a', audio='eac3')
+        inferred = source('b', audio='eac3')
+        stream = inferred.media.parts[0].getSelectedStreamOfType(2)
+        stream.translateAudioCodec = mock.Mock(return_value='EAC3 Atmos')
+        winner, reason = rank([plain, inferred], {'inferred': True}, preferences=[{'audio': 'eac3atmos'}])
+        self.assertEqual((winner, reason), (inferred, 'Audio format'))
+        self.assertEqual(version_tv.coverage([plain.item], '8k'), '8k available for 0 of 1 episodes')

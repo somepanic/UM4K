@@ -194,8 +194,9 @@ def _nextUpElements(client, items):
         }
         result = library.fetchRow(client, '/Items', params, 'nextup series') or {}
         for row in result.get('Items') or []:
-            if row.get('Type') == 'Series' and row.get('Id') in batch and row.get('DisplayOrder'):
-                layout = row.get('EditionTitle') or '', row['DisplayOrder']
+            # an empty display order is Jellyfin's default order, which matches() binds as well
+            if row.get('Type') == 'Series' and row.get('Id') in batch:
+                layout = row.get('EditionTitle') or '', row.get('DisplayOrder') or ''
                 shows[row['Id']] = ids(row), None, layout
     for element in elements:
         sid = element.get('grandparentRatingKey')
@@ -203,6 +204,8 @@ def _nextUpElements(client, items):
         if len(keys) > 1:
             edition, order = shows[sid][2]
             element.set('versionSeries', keys[0])
+            # earlier lookups keyed choices by a library's own series (version_state.legacy_keys())
+            element.set('versionSeriesAliases', ','.join(keys[1:]))
             element.set('versionShowEdition', edition)
             element.set('versionShowOrder', order)
     return elements

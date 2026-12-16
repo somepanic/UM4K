@@ -26,47 +26,66 @@ def libraries(server, kind):
     }
 
 
-def index(item, kind, sections, cancelled):
-    server = item.server
-    key = versions.scope(item)[:3], kind, tuple(sections.items())
-    cached = getattr(server, '_versionIndex', {}).get(kind)
-    if cached and cached[0] == key and monotonic() < cached[1]:
-        return cached[2]
+def _read_parent(server, kind, parent, section, cancelled):
+    """Page through one permitted library or matching show using identity fields only."""
     rows = {}
-    for section in sections:
-        offset = 0
-        while not cancelled():
-            response = (
-                server.client.get(
-                    '/Items',
-                    params={
-                        'parentId': section,
-                        'recursive': 'true',
-                        'includeItemTypes': kind,
-                        'collapseBoxSetItems': 'false',
-                        'fields': 'ProviderIds',
-                        'enableImages': 'false',
-                        'enableUserData': 'false',
-                        'startIndex': offset,
-                        'limit': 500,
-                    },
-                )
-                or {}
+    offset = 0
+    while not cancelled():
+        response = (
+            server.client.get(
+                '/Items',
+                params={
+                    'parentId': parent,
+                    'recursive': 'true',
+                    'includeItemTypes': kind,
+                    'collapseBoxSetItems': 'false',
+                    'fields': 'ProviderIds',
+                    'enableImages': 'false',
+                    'enableUserData': 'false',
+                    'startIndex': offset,
+                    'limit': 500,
+                },
             )
-            page = response.get('Items') or []
-            if not page:
-                break
-            for row in page:
-                identifiers = ids(row)
-                if row.get('Type') == kind and row.get('Id') and identifiers:
-                    rows[str(row['Id'])] = (identifiers, section, row.get('SeriesId'))
-            offset += len(page)
-            if offset >= int(response.get('TotalRecordCount') or offset):
-                break
-        if cancelled():
-            return {}
-    if not cancelled():
-        server._versionIndex = {**getattr(server, '_versionIndex', {}), kind: (key, monotonic() + 300, rows)}
+            or {}
+        )
+        page = response.get('Items') or []
+        if not page:
+            break
+        for row in page:
+            identifiers = ids(row)
+            if row.get('Type') != kind or not row.get('Id') or not identifiers:
+                continue
+            if kind == 'Episode' and row.get('SeriesId') and row['SeriesId'] != parent:
+                continue
+            layout = (row.get('EditionTitle') or '', row.get('DisplayOrder') or '')
+            rows[str(row['Id'])] = (identifiers, section, layout if kind == 'Series' else parent)
+        offset += len(page)
+        if offset >= int(response.get('TotalRecordCount') or offset):
+            break
+    else:
+        return None  # cancelled part-way: never a complete listing, even if the lookup is live again
+    return rows
+
+
+def index(item, kind, sections, cancelled, series_id=None):
+    server = item.server
+    rows = {}
+    # Serialize fills on this server so two open windows do not repeat the same cold scan.
+    for section in sections:
+        parent = series_id or section
+        key = versions.scope(item)[:3], kind, parent, section
+        with server._versionIndexLock:
+            if cancelled():
+                return {}
+            cache = server._versionIndex
+            cached = cache.pop(key, None)
+            if not cached or monotonic() >= cached[0]:
+                page = _read_parent(server, kind, parent, section, cancelled)
+                if page is None or cancelled():
+                    return {}
+                cached = monotonic() + 300, page
+            versions.cache_put(cache, key, cached)
+            rows.update(cached[1])
     return rows
 
 
@@ -84,11 +103,77 @@ def series_keys(shows, sid, compatible):
     return tuple(keys)
 
 
+def bind_episode(item, keys, layout):
+    item.versionSeries = keys[0]
+    item.versionSeriesAliases = keys[1:]
+    item.versionShowEdition, item.versionShowOrder = layout
+
+
+def bind_series(show, copies, cancelled, compatible):
+    """A show and its copies take the series key their episodes do (bind_episode()): the lowest copy's ID."""
+    shows = index(show, 'Series', libraries(show.server, 'Series'), cancelled)
+    keys = series_keys(shows, str(show.ratingKey), compatible)
+    if len(keys) < 2 or cancelled():
+        return
+    for item in [show] + [copy for copy in copies if str(copy.ratingKey) in keys]:
+        item.versionSeries = keys[0]
+        item.versionSeriesAliases = keys[1:]
+
+
+def bind_cached(items, compatible):
+    """Read only published index pages. Never wait for a network fill on the GUI thread."""
+    if not items:
+        return
+    scope = versions.scope(items[0])[:3]
+    cache = vars(items[0].server).get('_versionIndex', {})
+    shows: dict = {}
+    # every library's series, not only these items': the key is the lowest ID among all copies, as matches() finds
+    for (owner, kind, _, _), (expires, page) in cache.copy().items():
+        if owner == scope and kind == 'Series' and expires > monotonic():
+            shows.update(page)
+    # compatible() needs an equal ID: only series sharing one can be copies, so the GUI thread compares just those
+    by_id: dict = {}
+    for sid, (values, _, _) in shows.items():
+        for pair in values.items():
+            by_id.setdefault(pair, set()).add(sid)
+    found: dict = {}
+    for item in items:
+        sid = str(item.get('grandparentRatingKey'))
+        if sid not in found:
+            near = {other for pair in shows[sid][0].items() for other in by_id[pair]} if sid in shows else ()
+            found[sid] = series_keys({key: shows[key] for key in near}, sid, compatible)
+        keys = found[sid]
+        # an empty display order is Jellyfin's default order, a layout like any other (matches() binds it too)
+        if len(keys) > 1 and not item.get('versionSeries'):
+            bind_episode(item, keys, shows[sid][2])
+
+
 def matches(item, wanted, cancelled, compatible):
     kind = KINDS[item.TYPE]
     server = item.server
     sections = libraries(server, kind)
-    rows = index(item, kind, sections, cancelled)
+    if kind == 'Episode':
+        shows = index(item, 'Series', sections, cancelled)
+        original = shows.get(str(item.get('grandparentRatingKey')))
+        if not original or cancelled():
+            return []
+        edition, order = original[2]
+        if (item.get('versionShowOrder') and item.versionShowOrder != order) or (
+            item.get('versionShowEdition') and item.versionShowEdition != edition
+        ):
+            return []
+        series = series_keys(shows, str(item.get('grandparentRatingKey')), compatible)
+        if not series:
+            return []
+        bind_episode(item, series, original[2])
+        rows = {}
+        for sid in series:
+            section = shows[sid][1]
+            if cancelled():
+                return []
+            rows.update(index(item, 'Episode', [section], cancelled, series_id=sid))
+    else:
+        rows = index(item, kind, sections, cancelled)
     if not wanted and item.ratingKey in rows:
         wanted = rows[item.ratingKey][0]
     if not wanted or cancelled():
@@ -98,14 +183,6 @@ def matches(item, wanted, cancelled, compatible):
         for key, (values, section, parent) in rows.items()
         if key != item.ratingKey and compatible(wanted, values)
     }
-    if kind == 'Episode':
-        shows = index(item, 'Series', sections, cancelled)
-        original = shows.get(item.get('grandparentRatingKey'))
-        candidates = {
-            key: section
-            for key, section in candidates.items()
-            if original and rows[key][2] in shows and compatible(original[0], shows[rows[key][2]][0])
-        }
     result = []
     keys = list(candidates)
     for start in range(0, len(keys), 32):
@@ -142,10 +219,6 @@ def matches(item, wanted, cancelled, compatible):
                 if kind == 'Episode':
                     if dto.get('SeriesId') != rows[key][2]:
                         continue
-                    # The series provider IDs were verified above. Only this batch shares that proof.
-                    item.versionSeries = candidate.versionSeries = str(
-                        item.get('versionSeries') or item.get('grandparentRatingKey')
-                    )
-                    candidate.versionShowEdition = item.get('versionShowEdition')
+                    bind_episode(candidate, series, original[2])
                 result.append(candidate)
     return result

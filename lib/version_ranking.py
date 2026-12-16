@@ -195,7 +195,7 @@ def rank(choices, prefs, origin='', preferences=()):
             wanted = preference.get(key)
             if not wanted:
                 continue
-            subset = [s for s in remaining if wanted in values(s, key, origin)]
+            subset = [s for s in remaining if wanted in values(s, key, origin, prefs.get('inferred', False))]
             if subset:
                 remaining = subset
             if len(remaining) == 1:

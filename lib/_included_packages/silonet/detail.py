@@ -143,6 +143,7 @@ def mediaElement(version):
             'editionKey': version.get('edition_key'),
             'editionTitle': version.get('edition_raw'),
             'libraryID': version.get('library_id'),
+            'libraryTitle': version.get('library_title') or version.get('library_name'),
             'resolutionClass': resolution,
             'duration': duration,
             'bitrate': version.get('bitrate'),
@@ -188,6 +189,8 @@ def mediaElement(version):
                 if v.get('dolby_vision')
                 else None,
                 'DOVIRPUPresent': layer(v.get('dv_rpu_present')) if v.get('dolby_vision') else None,
+                'HDR10PlusPresent': flag(v.get('hdr10_plus') or v.get('hdr10plus')),
+                'videoRangeType': v.get('video_range_type') or v.get('hdr_format'),
                 'chromaSubsampling': chroma(v.get('pixel_format')),
                 'bitrate': videoBitrate(version) if n == 0 else None,
                 'colorTrc': v.get('color_transfer'),
@@ -347,7 +350,7 @@ def playableMedia(detail):
                 yield mediaElement(file)
         return
     for variant in variants:
-        parts = sorted(variant.get('parts') or [], key=lambda part: part.get('part_index', 1))
+        parts = sorted(variant.get('parts') or [], key=lambda part: int(part.get('part_index') or 1))
         if not parts or len(parts) != int(variant.get('part_count') or len(parts)):
             continue
         if any(not p.get('versions') or int(p.get('part_index') or 1) != i for i, p in enumerate(parts, 1)):

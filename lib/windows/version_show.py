@@ -30,6 +30,11 @@ def load(window):
             shows = [show]
             if ranking.enabled(show.server, 'show'):
                 shows += version_sources.copies(show, stale)
+                if versions.provider(show.server) == 'jellyfin' and len(shows) > 1:
+                    from jellynet.discovery_index import bind_series
+
+                    # choices saved here must use the key its episodes read (version_tv.preference_key())
+                    bind_series(show, shows[1:], stale, version_sources.compatible)
             # a choice needs another library's copy: without one, skip paging through every episode on each open
             for candidate in shows if len(shows) > 1 else ():
                 if stale():
@@ -81,6 +86,8 @@ def options(entries, number):
 
 
 def choose(window):
+    if not getattr(window, 'showVersions', None):
+        return
     scope, entries, failed = window.showVersions
     show = window.mediaItem
     if scope != versions.scope(show):
@@ -92,12 +99,14 @@ def choose(window):
     targets = []
     rows = []
     for number, label in sections:
-        identity = (version_tv.series(show), number)
+        identity = version_tv.preference_key(show, number)
         saved = version_state.get(show, 'tv', identity)
         rows.append((('auto', number), label + ' - ' + T(35531, 'Automatic'), not saved))
         previous = None
         for candidate, description, wanted in options(entries, number):
             edition = str(candidate.get('editionTitle') or T(35533, 'Unlabelled'))
+            if candidate.get('episodeOrdering'):
+                edition += ' - ' + str(candidate.episodeOrdering)
             if edition != previous:
                 rows.append(optionGroup(label + ' - ' + edition))
                 previous = edition
@@ -115,7 +124,8 @@ def choose(window):
         candidate, number, wanted = show, picked[1], {}
     else:
         candidate, number, wanted = targets[picked]
-    for owner in {version_tv.series(show), version_tv.series(candidate)}:
-        version_state.put(show, 'tv', (owner, number), wanted)
-    if candidate.get('editionTitle') != show.get('editionTitle'):
+    version_state.put(candidate, 'tv', version_tv.preference_key(candidate, number), wanted)
+    if candidate is not show and not version_sources.same_series(show, candidate):
         window.openItem(item=candidate)
+    elif version_tv.series(show) != version_tv.series(candidate):
+        version_state.put(show, 'tv', version_tv.preference_key(show, number), wanted)

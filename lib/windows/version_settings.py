@@ -63,6 +63,8 @@ class Editor:
 
     def edit(self):
         server = active_server()
+        if not server:
+            return
         prefs = ranking.read(server)
         if self.name == 'reset':
             for name in (*ranking.CRITERIA, 'disabled', 'inferred', 'order'):
@@ -132,11 +134,12 @@ class RankDialog(dialog.SelectDialog):
             self.drag = None
             offset = round((self.mouseYTrans(action.getAmount2()) - start) / self.ROW_HEIGHT)
             # rows, not ranks: tied values share a rank, so the row it's dropped on says where it goes
-            target = max(0, min(len(self.options) - 1, position + offset))
-            moved = self.drop(self.options[position][0], self.options[target][0]) if target != position else None
-            if moved:
-                self.options, self.selectedIdx = moved
-                self.showOptions()
+            if 0 <= position < len(self.options):
+                target = max(0, min(len(self.options) - 1, position + offset))
+                moved = self.drop(self.options[position][0], self.options[target][0]) if target != position else None
+                if moved:
+                    self.options, self.selectedIdx = moved
+                    self.showOptions()
             return
         super().onAction(action)
 

@@ -268,3 +268,75 @@ class GroupTest(KodiTestCase):
         ):
             episodes.EpisodesWindow.mediaButtonClicked(window)
         self.assertEqual(version_state.saved(episode, '').get('item'), '1')
+
+    def test_search_dedupe_keeps_people_when_search_version_grouping_disabled(self):
+        from xml.etree import ElementTree as ET
+        from plexnet import plexobjects
+
+        ranking.save(self.server, {'ungrouped': ['search']})
+        p1 = plexobjects.PlexObject(
+            ET.Element('Directory', type='tag', id='1', tag='Actor', tagKey='k1'), server=self.server
+        )
+        p2 = plexobjects.PlexObject(
+            ET.Element('Directory', type='tag', id='2', tag='Actor', tagKey='k1'), server=self.server
+        )
+        movies = [self.movie('1'), self.movie('2')]
+        rows = search.dedupeResults([hub('actor', [p1, p2]), hub('movie', movies)])
+        self.assertEqual(len(rows[0].items), 1)
+        self.assertEqual(rows[1].items, movies)
+
+    def test_duplicate_only_pages_keep_a_usable_load_more_tile(self):
+        from lib import version_groups
+        from lib.windows import home
+        from .home_fixture import RowsTestCase, Hub, HOME, Value, film, rows
+
+        for rail, count in ((False, 1), (True, 5)):
+            with self.subTest(rail=rail):
+                case = RowsTestCase()
+                case.setUp()
+                self.addCleanup(case.doCleanups)
+                win = case.win
+                win.hasRail = rail
+                win.markActiveSection = mock.Mock()
+                row = Hub('home.movies.recent', 'Recent', [film(1)], more=True)
+                win.sectionHubs[None] = rows(row)
+                win.showHubs(HOME)
+                control = win.hubControls[0]
+                version_groups.home(row, [self.movie('1')], False)
+                row.offset = Value('0')
+                row.extend = lambda start, size: [self.movie(str(start + 1))]
+                win._loadHubPage(control, control.items[-1])
+                with mock.patch.object(home.panel_colors, 'warm'), mock.patch.object(home.panel_colors, 'warmLater'):
+                    for i in range(count):
+                        requests = [task for task in case.queued if isinstance(task, home.ExtendHubTask)]
+                        requests[i].run()
+                self.assertTrue(control.items[-1].getProperty('is.end'))
+                win._loadHubPage(control, control.items[-1])
+                self.assertEqual(len(case.extends()), count + 1)
+
+    def test_silo_next_up_and_cloned_slots_and_empty_page_cap(self):
+        from lib import version_groups as groups
+        from lib.windows.home import HomeWindow
+
+        silo_hub = mock.Mock(hubIdentifier='silo.1.next_up', key='/silo/next_up', is_watchlist=False)
+        self.assertEqual(groups.area_for(silo_hub, False), 'home')
+
+        a, b = self.movie('1'), self.movie('2')
+        a.guids = [mock.Mock(id='imdb://tt1234567')]
+        grouped = groups.card([a, b])
+        self.assertEqual(grouped.guids, a.guids)
+
+        win = HomeWindow.__new__(HomeWindow)
+        win.hasRail = False
+        win.isResumeRow = mock.Mock(return_value=False)
+        win._loadHubPage = mock.Mock()
+        row = mock.Mock(hubIdentifier='home.movies.recentlyadded', key='/hubs', is_watchlist=False)
+        row.more.asBool.return_value = True
+        groups.home(row, [a], False)
+        control = mock.Mock()
+        control.items = [mock.Mock(), mock.Mock()]
+        control.size.return_value = 2
+        win.hubControls = [control]
+        for _ in range(7):
+            win._showHub(row, hubitems=[b], index=0)
+        self.assertEqual(win._loadHubPage.call_count, 4)

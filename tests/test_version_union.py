@@ -47,6 +47,64 @@ class UnionTest(KodiTestCase):
             node.set('indexEnd', str(end))
         return video.Episode(node, server=self.server)
 
+    def test_season_preference_stays_with_its_show_edition_and_order(self):
+        from lib import version_sources
+
+        manager = mock.Mock(_currentUserID='viewer', _currentServerUUID='tv')
+        self.show.set('editionTitle', 'Broadcast')
+        self.show.set('episodeOrdering', 'aired')
+        first = self.episode(self.show, 1)
+        version_tv.attach(self.show, [(self.show, [first])])
+        with mock.patch.object(ensure_plex_interface(), 'playbackManager', manager):
+            version_tv.prefer(version_sources.sources(first)[0])
+            for edition, order, expected in (
+                ('Broadcast', 'aired', True),
+                ('Extended', 'aired', False),
+                ('Broadcast', 'dvd', False),
+            ):
+                with self.subTest(edition=edition, order=order):
+                    self.other.set('editionTitle', edition)
+                    self.other.set('episodeOrdering', order)
+                    next_episode = self.episode(self.other, 2)
+                    version_tv.attach(self.other, [(self.other, [next_episode])])
+                    self.assertEqual(bool(version_tv.preferences(next_episode)), expected)
+
+    def test_picking_another_series_edition_does_not_overwrite_the_original_preference(self):
+        from plexnet import versions
+
+        manager = mock.Mock(_currentUserID='viewer', _currentServerUUID='tv')
+        self.other.set('editionTitle', 'Extended')
+        first, second = self.episode(self.show, 1), self.episode(self.other, 1)
+        entries = [(self.show, [first]), (self.other, [second])]
+        version_tv.attach(self.show, entries)
+        version_tv.attach(self.other, [entries[1]])
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_show, 'showOptionsDialog', side_effect=[0, 1]),
+        ):
+            window = mock.Mock(mediaItem=self.show, showVersions=(versions.scope(self.show), entries, False))
+            window.subItemListControl.getSelectedItem.return_value = None
+            version_show.choose(window)
+            version_show.choose(window)
+            window.openItem.assert_called_once_with(item=self.other)
+            self.assertEqual(version_tv.preferences(first)[0]['library'], 'a')
+            self.assertEqual(version_tv.preferences(second)[0]['library'], 'b')
+
+    def test_picker_identifies_an_alternate_order_before_opening_it(self):
+        from plexnet import versions
+
+        self.show.set('episodeOrdering', 'aired')
+        self.other.set('episodeOrdering', 'dvd')
+        entries = [(show, [self.episode(show, 1)]) for show in (self.show, self.other)]
+        window = mock.Mock(mediaItem=self.show, showVersions=(versions.scope(self.show), entries, False))
+        window.subItemListControl.getSelectedItem.return_value = None
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=1) as dialog:
+            version_show.choose(window)
+            labels = str(dialog.call_args.args[1])
+            self.assertIn('aired', labels)
+            self.assertIn('dvd', labels)
+            window.openItem.assert_called_once_with(item=self.other)
+
     def test_continue_watching_keeps_conflicting_episode_ranges_separate(self):
         from lib import version_groups
 
@@ -59,6 +117,23 @@ class UnionTest(KodiTestCase):
         self.assertEqual(len(version_groups.group([first, row(self.other)], 'continue')), 1)
         for conflict in (row(self.other, 2), row(self.other, end=2)):
             self.assertEqual(version_groups.group([first, conflict], 'continue'), [first, conflict])
+
+    def test_same_episode_number_in_another_order_keeps_its_own_file_and_progress(self):
+        from lib import version_progress, version_sources, version_state
+
+        manager = mock.Mock(_currentUserID='viewer', _currentServerUUID='tv')
+        self.show.set('episodeOrdering', 'aired')
+        self.other.set('episodeOrdering', 'dvd')
+        first, other = self.episode(self.show, 1), self.episode(self.other, 1)
+        version_tv.attach(self.show, [(self.show, [first])])
+        version_tv.attach(self.other, [(self.other, [other])])
+        with mock.patch.object(ensure_plex_interface(), 'playbackManager', manager):
+            version_state.remember(version_sources.sources(first)[0], True)
+            version_progress.record(first, 90000)
+            self.assertTrue(version_state.saved(first, ''))
+            self.assertEqual(version_progress.local(first, '')['offset'], 90000)
+            self.assertFalse(version_state.saved(other, ''))
+            self.assertFalse(version_progress.local(other, ''))
 
     def test_shared_episode_id_cannot_transfer_resume_to_double_episode(self):
         from lib import version_progress
@@ -191,6 +266,18 @@ class UnionTest(KodiTestCase):
             queue = version_tv.queue(self.show, [self.episode(self.show, 4)], unwatched=True)
         self.assertEqual([e.ratingKey for e in queue], ['b2', 'a4'])
 
+    def test_a_single_library_show_queue_uses_the_shows_saved_preference(self):
+        from lib import version_state
+
+        self.show.set('episodeOrdering', 'tvdbDvd')
+        wanted = {'resolution': '4k'}
+        manager = mock.Mock(_currentServerUUID='tv', _currentUserID='viewer')
+        with mock.patch.object(ensure_plex_interface(), 'playbackManager', manager):
+            # saved on the show screen: keyed by the show's edition and episode order
+            version_state.put(self.show, 'tv', version_tv.preference_key(self.show, '*'), wanted)
+            queue = version_tv.queue(self.show, [self.episode(self.show, 1)])
+            self.assertEqual(version_tv.preferences(queue[0]), [wanted])
+
     def test_missing_episode_from_verified_matching_order_in_both_list_and_queue(self):
         opening = [self.episode(self.show, n) for n in (1, 3)]
         second = [self.episode(self.other, n) for n in (1, 2)]
@@ -240,11 +327,22 @@ class UnionTest(KodiTestCase):
                 (self.other, [self.episode(self.other, 1), self.episode(self.other, 2)]),
             ],
         )
-        pager = EpisodesPaginator.__new__(EpisodesPaginator)
         season = mock.Mock(index='1')
-        pager.parentWindow = mock.Mock(show_=self.show, season=season)
+        pager = EpisodesPaginator(mock.Mock(), parent_window=mock.Mock(show_=self.show, season=season), leaf_count=2)
+        self.assertEqual(pager.leafCount, 3)
         self.assertEqual([row.ratingKey for row in pager.getData(1, 2)], ['b2', 'a3'])
         season.episodes.assert_not_called()
+
+    def test_paging_keeps_the_season_it_was_counted_from(self):
+        from lib.windows.episodes import EpisodesPaginator
+
+        season = mock.Mock(index='1')
+        own = [self.episode(self.show, 1), self.episode(self.show, 3)]
+        season.episodes.side_effect = lambda offset, limit: own[offset : offset + limit]
+        # the screen opened before discovery found the other library's copy: the server's own season, counted
+        pager = EpisodesPaginator(mock.Mock(), parent_window=mock.Mock(show_=self.show, season=season), leaf_count=2)
+        version_tv.attach(self.show, [(self.show, own), (self.other, [self.episode(self.other, n) for n in (1, 2)])])
+        self.assertEqual(pager.getData(0, pager.leafCount), own)
 
     def test_plex_detail_checks_parent_editions_before_accepting_episode_guids(self):
         from lib import version_sources

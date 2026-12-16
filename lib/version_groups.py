@@ -69,6 +69,14 @@ def add_to_group(index, item):
 
 
 def split(items):
+    from jellynet.discovery_index import bind_cached
+
+    episodes: dict = {}
+    for item in items:
+        if getattr(item, 'TYPE', None) == 'episode' and versions.provider(item.server) == 'jellyfin':
+            episodes.setdefault(id(item.server), []).append(item)
+    for rows in episodes.values():
+        bind_cached(rows, sources.compatible)
     slots = []
     index = {}
     for item in items:
@@ -104,13 +112,27 @@ def representative(items):
     return items[0], len({str(i.get('editionTitle')) for i in items}) > 1
 
 
+def _clone(item):
+    result = type(item)(item.data, initpath=item.initpath, server=item.server, container=item.container)
+    result.__dict__.update(vars(item))
+    for cls in type(item).__mro__:
+        for slot in getattr(cls, '__slots__', ()):
+            if slot not in ('data', 'initpath', 'server', 'container'):
+                try:
+                    value = object.__getattribute__(item, slot)
+                except AttributeError:
+                    continue
+                if value is not None:
+                    setattr(result, slot, value)
+    return result
+
+
 def card(items):
     version_progress.cards(items)
     if len(items) == 1:
         return items[0]
     best, _ = representative(items)
-    result = type(best)(best.data, initpath=best.initpath, server=best.server, container=best.container)
-    result.__dict__.update(vars(best))
+    result = _clone(best)
     result.searchCopies = [best] + [i for i in items if i is not best]
     result.versionScopeCard = versions.scope(best)
     return result
@@ -183,6 +205,7 @@ def area_for(hub, resume):
             'toprated',
             'ondeck',
             'nextup',
+            'next_up',
             'favorites',
         )
     ):
@@ -205,9 +228,7 @@ def home(hub, items, resume, extend=False):
         if id(slot[0]) in earlier:
             if len(slot) > 1:
                 first = slot[0]
-                originals = vars(first).get('searchCopies') or [
-                    type(first)(first.data, initpath=first.initpath, server=first.server, container=first.container)
-                ]
+                originals = vars(first).get('searchCopies') or [_clone(first)]
                 first.searchCopies = originals + slot[1:]
                 first.versionScopeCard = versions.scope(first)
                 # the card already on screen takes its copies' newest progress, as card() gives a new one

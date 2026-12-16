@@ -98,17 +98,24 @@ class EpisodesReloadTask(backgroundthread.Task):
 class EpisodesPaginator(pagination.MCLPaginator):
     thumbFallback = 'script.plex/thumb_fallbacks/show.png'
     _currentEpisode = None
+    versionRows = None
+
+    def __init__(self, control, parent_window, **kwargs):
+        # a season merged with other libraries' copies (version_tv.season_items()): its count and its pages come from
+        # one snapshot, so a season that discovery publishes later can't page rows the count doesn't cover
+        season = getattr(parent_window, 'season', None)
+        self.versionRows = version_tv.season_items(parent_window.show_, season.index) if season else None
+        super(EpisodesPaginator, self).__init__(control, parent_window, **kwargs)
+        if self.versionRows is not None:
+            self.leafCount = len(self.versionRows)
 
     def reset(self):
         super(EpisodesPaginator, self).reset()
         self._currentEpisode = None
 
     def getData(self, offset, amount):
-        season = self.parentWindow.season
-        if season:
-            rows = version_tv.season_items(self.parentWindow.show_, season.index)
-            if rows is not None:
-                return rows[offset:offset + amount]
+        if self.versionRows is not None:
+            return self.versionRows[offset:offset + amount]
         return (self.parentWindow.season or self.parentWindow.show_).episodes(offset=offset, limit=amount)
 
     def createListItem(self, data):
@@ -758,11 +765,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
         if not self.episodesPaginator:
             cls = ContinuousEpisodesPaginator if pagination.continuousRows(self.fromWatchlist) else EpisodesPaginator
-            merged = version_tv.season_items(self.show_, self.season.index) if self.season else None
             size = int(self.season.leafCount) if self.season else 0
-            self.episodesPaginator = cls(self.episodeListControl,
-                                         leaf_count=len(merged) if merged is not None else size,
-                                         parent_window=self)
+            # a merged season counts its own rows (EpisodesPaginator.versionRows)
+            self.episodesPaginator = cls(self.episodeListControl, leaf_count=size, parent_window=self)
 
         if not self.relatedPaginator:
             cls = RelatedRowPaginator if pagination.continuousRows(self.fromWatchlist) else RelatedPaginator
@@ -1693,7 +1698,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                     if self.episodesPaginator:
                         if self.episodesPaginator._currentEpisode == mli.dataSource:
                             self.episodesPaginator.setEpisode(None)
-                        self.episodesPaginator.leafCount = int(self.season.leafCount) if self.season else 0
+                        rows = self.episodesPaginator.versionRows
+                        self.episodesPaginator.leafCount = (
+                            len(rows) if rows is not None else int(self.season.leafCount) if self.season else 0)
                     self.fillEpisodes()
         elif choice['key'] == 'playback_settings':
             self.playbackSettings(self.show_, pos, anchor=anchor if pos is None else None)
