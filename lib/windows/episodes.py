@@ -99,12 +99,14 @@ class EpisodesPaginator(pagination.MCLPaginator):
     thumbFallback = 'script.plex/thumb_fallbacks/show.png'
     _currentEpisode = None
     versionRows = None
+    seasonKey = None
 
     def __init__(self, control, parent_window, **kwargs):
         # a season merged with other libraries' copies (version_tv.season_items()): its count and its pages come from
         # one snapshot, so a season that discovery publishes later can't page rows the count doesn't cover
         season = getattr(parent_window, 'season', None)
         self.versionRows = version_tv.season_items(parent_window.show_, season.index) if season else None
+        self.seasonKey = getattr(season, 'ratingKey', None)
         super(EpisodesPaginator, self).__init__(control, parent_window, **kwargs)
         if self.versionRows is not None:
             self.leafCount = len(self.versionRows)
@@ -762,6 +764,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def _setup(self, from_redirect=False):
         (self.season or self.show_).reload(checkFiles=1, **VIDEO_RELOAD_KW)
+
+        # Next/Previous Season: a paginator keeps its season's rows and count, so the new season needs its own
+        if self.episodesPaginator and self.episodesPaginator.seasonKey != getattr(self.season, 'ratingKey', None):
+            self.episodesPaginator = None
 
         if not self.episodesPaginator:
             cls = ContinuousEpisodesPaginator if pagination.continuousRows(self.fromWatchlist) else EpisodesPaginator

@@ -4599,7 +4599,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             total = capacity
         return max(1, min(total, capacity) - loaded)
 
-    def _loadHubPage(self, control, mli):
+    def _loadHubPage(self, control, mli, reselect_pos=None):
         if (
             not control.items
             or control.items[-1] is not mli
@@ -4638,7 +4638,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 clearCurrentPageRequest()
 
         task = ExtendHubTask().setup(
-            hub, applyCurrentPage, canceledCallback=cancelPage
+            hub, applyCurrentPage, canceledCallback=cancelPage, reselect_pos=reselect_pos
         )
         task.start = start
         self.tasks.append(task)
@@ -5195,7 +5195,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if hub is None:
                 continue
             pos = control.getSelectedPos() or 0
-            limit = min(self._loadedHubSize(control), pos + 7)
+            loaded = self._loadedHubSize(control)
+            limit = min(loaded, pos + 7)
+            # grouped copies make fewer cards than the server's rows, which the refresh fetches (versionOffset)
+            rows = hub.__dict__.get('versionOffset')
+            if rows and loaded:
+                limit = -(-limit * rows // loaded)
             if limit > HUB_PAGE_SIZE:
                 depths[str(hub.hubIdentifier), str(hub.key)] = limit
         return depths
@@ -5743,13 +5748,21 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.updateListItem(mli)
                     if with_progress:
                         mli.setProperty('progress', util.getProgressImage(changed))
+                    # the focused card's hero shows its time left too
+                    if self.hasHero and self.lastFocusID == index + 400 and control.getSelectedItem() is mli:
+                        self.setHeroInfo(changed)
             # or make that copy the card's: its title, edition and art change, so the tile is drawn again
             for recarded in vars(hub).pop('versionRecarded', ()):
                 pos = next((p for p, i in enumerate(control.items) if i.dataSource is recarded), None)
                 tile = self._hubTile(hub, recarded, self._hubTileWide(hub, recarded, with_art)) if pos is not None else None
                 if tile:
                     self._decorateHubTile(hub, tile, with_progress, with_art, ar16x9)
+                    # the focused card's hero shows the new copy too
+                    focused = self.hasHero and self.lastFocusID == index + 400 and (
+                        control.getSelectedItem() is control.items[pos])
                     control.replaceItem(pos, tile)
+                    if focused:
+                        self.setHeroInfo(recarded)
             if hubitems and not source_items:
                 chain = getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) + 1
                 hub._emptyPageChain = chain
@@ -5757,8 +5770,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     end = self._loadedHubSize(control) if self.hasRail else control.size() - 1
                     for idx in range(control.size() - 1, end - 1, -1):
                         control.removeItem(idx, reselect=False)
+                    if reselect_pos is not None and reselect_pos[1] == -1 and end:
+                        # Left wrapped to the last card: the page that ends the row still has to select it
+                        control.selectItem(end - 1)
+                        self._lastSelectedItem = (index + 400, end - 1)
+                        if self.updateBackgroundFrom(control.items[end - 1].dataSource):
+                            self.backgroundSet = True
                 elif control.items and chain < 5:
-                    self._loadHubPage(control, control.items[-1])
+                    self._loadHubPage(control, control.items[-1], reselect_pos=reselect_pos)
                 return
             hub._emptyPageChain = 0
         if not source_items:
