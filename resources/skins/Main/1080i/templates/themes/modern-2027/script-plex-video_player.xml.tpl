@@ -84,20 +84,7 @@
                             <control type="group">
                                 <posx>224</posx>
                                 <posy>{{ vscale(112) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>64</width>
-                                    <height>{{ vscale(64) }}</height>
-                                    <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                                </control>
-                                <control type="image">
-                                    <posx>12.625</posx>
-                                    <posy>{{ vscale(12.625) }}</posy>
-                                    <width>38.75</width>
-                                    <height>{{ vscale(38.75) }}</height>
-                                    <texture>script.plex/indicators/tile-restart.png</texture>
-                                </control>
+                                {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-restart.png" %}
                             </control>
                         </control>
                         {# captions as the Related posters': 11px under the art, zooming with it, and
@@ -212,20 +199,7 @@
                                 <control type="group">
                                     <posx>224</posx>
                                     <posy>{{ vscale(112) }}</posy>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>64</width>
-                                        <height>{{ vscale(64) }}</height>
-                                        <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                                    </control>
-                                    <control type="image">
-                                        <posx>12.625</posx>
-                                        <posy>{{ vscale(12.625) }}</posy>
-                                        <width>38.75</width>
-                                        <height>{{ vscale(38.75) }}</height>
-                                        <texture>script.plex/indicators/tile-play.png</texture>
-                                    </control>
+                                    {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" %}
                                 </control>
                             </control>
                             {# same caption treatment as Just watched's #}
