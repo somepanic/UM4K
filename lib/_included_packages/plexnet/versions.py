@@ -104,6 +104,17 @@ def clear(item):
     return saved
 
 
+def saved_choice(item, rating_key=None):
+    """The media ID this profile saved as the file of the item (or another item of its server), '' for none; None when
+    its choices can't be read here."""
+    manager = manager_for(item)
+    if not manager:
+        return None
+    value = manager.mediaVersion(str(rating_key or item.ratingKey))
+    # only a stored ID can be compared later, and written to version_state.json
+    return value if isinstance(value, str) else None
+
+
 def requested(item):
     if getattr(item, 'TYPE', None) not in ('movie', 'episode'):
         return None
@@ -116,10 +127,15 @@ def requested(item):
         manager = manager_for(item)
         settings = manager(item) if manager else None
         choice = getattr(settings, 'media_version', None)
+        if isinstance(choice, (str, int)) and choice:
+            # its parts and provider are kept beside the plain ID older releases read, while they still name that file
+            identity = manager.fileIdentity(item)
+            if isinstance(identity, dict):
+                choice = identity
     if isinstance(choice, dict) and choice.get('media') and choice.get('provider') == provider(item.server):
         item.versionScope = scope(item)
         return choice
-    # Earlier versions stored a single media ID per server, user and rating key.
+    # A plain media ID per server, user and rating key: older releases' format, and a file whose parts aren't known.
     if isinstance(choice, (str, int)) and choice:
         item.versionScope = scope(item)
         return {'media': str(choice)}

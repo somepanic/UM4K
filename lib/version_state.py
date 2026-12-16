@@ -244,8 +244,23 @@ def title(item):
     return item.TYPE, identifier, parent
 
 
+def stale(record, item):
+    """True when an item this record was written beside has another saved file now. Only a release that doesn't know
+    these records changes that file without them, so the item's own choice is the newer one."""
+    seen = record.get('seen')
+    if not isinstance(seen, dict):
+        return False
+    for rating_key, media in seen.items():
+        now = versions.saved_choice(item, rating_key)
+        if now is not None and now != media:
+            return True
+    return False
+
+
 def saved(item, edition):
     record = get(item, 'choice', (title(item), edition))
+    if stale(record, item):
+        return {}
     known = record.get('ids', {})
     ids = version_sources.external_ids(item)
     if ids.keys() & known.keys() and not version_sources.compatible(ids, known):
@@ -253,11 +268,17 @@ def saved(item, edition):
     return record
 
 
-def remember(source, manual):
+def remember(source, manual, origin=None):
+    """origin: the item the choice was made from, when it isn't the chosen file's."""
     item = source.item
+    # the items' own saved files as these records are written (stale())
+    seen = {str(i.ratingKey): versions.saved_choice(i) for i in (item, origin) if i is not None}
+    seen = {k: v for k, v in seen.items() if v is not None}
     value = {}
     if manual:
-        value = dict(versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item))
+        value = dict(
+            versions.identity(source.media), item=str(item.ratingKey), ids=version_sources.external_ids(item), seen=seen
+        )
     return put_all(
         item,
         [
@@ -270,6 +291,7 @@ def remember(source, manual):
                     'manual': manual,
                     'item': str(item.ratingKey),
                     'ids': version_sources.external_ids(item),
+                    'seen': seen,
                 },
             ),
         ],

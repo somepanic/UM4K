@@ -28,7 +28,7 @@ def preferred_edition(item, across):
     if not across:
         return None
     record = version_state.get(item, 'edition', version_state.title(item))
-    if record.get('manual') and record.get('edition') is not None:
+    if record.get('manual') and record.get('edition') is not None and not version_state.stale(record, item):
         return str(record['edition'])
     return None
 
@@ -172,7 +172,7 @@ def direct(item, restart=False):
         if choice is eligible[index]:
             saved = versions.remember(choice.item, choice.media)
             if saved and across:
-                saved = version_state.remember(choice, True)
+                saved = version_state.remember(choice, True, origin=item)
             kept(saved)
         return prepared(choice)
     if not choice:
@@ -517,7 +517,7 @@ def choose(window, restart=False):
             else:
                 saved = versions.remember(choice.item, choice.media)
             if saved and ranking.enabled(window.video.server, window.video.TYPE):
-                saved = version_state.remember(choice, picked != 'auto')
+                saved = version_state.remember(choice, picked != 'auto', origin=window.versionOrigin)
         window.versionToken = object()
         window.versionReconciled = True
         window.versionPending = False
