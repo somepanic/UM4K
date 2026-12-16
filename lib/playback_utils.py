@@ -41,6 +41,8 @@ class PlaybackManager(object):
     """
     version = 1
     _data = None
+    # each saved file's media and part IDs and provider, beside "data": "v" keeps the plain media ID older releases read
+    _files = None
     _currentServerUUID = None
     _currentUserID = None
     # whether the last change (__call__()) reached the file; its in-memory data holds for the session either way
@@ -89,12 +91,13 @@ class PlaybackManager(object):
 
         csid = self._currentServerUUID
         cuid = self._currentUserID
+        identity = None
         if key == 'media_version' and value:
             if not cuid or obj.server.uuid != csid:
                 return self.glob
             choice = obj.mediaChoice
             if choice and choice.media and choice.media.id == value:
-                value = dict(versions.identity(choice.media), provider=versions.provider(obj.server))
+                identity = dict(versions.identity(choice.media), provider=versions.provider(obj.server))
 
         # set
         if (key is not None and value is not None) or kv_dict is not None:
@@ -123,6 +126,10 @@ class PlaybackManager(object):
             if not self._data[csid][cuid][obj.ratingKey]:
                 del self._data[csid][cuid][obj.ratingKey]
 
+            if 'media_version' in ukv:
+                kept = ukv['media_version'] != self.glob.media_version
+                self._setFileIdentity(csid, cuid, obj.ratingKey, identity if kept else None)
+
             self.lastSaveOk = self.save()
             return self.glob._replace(**ukv)
 
@@ -134,6 +141,52 @@ class PlaybackManager(object):
         if data:
             return self.glob._replace(**dict((ATTR_MAP[k], v) for k, v in data.items()))
         return self.glob
+
+    def _setFileIdentity(self, csid, cuid, ratingKey, identity):
+        if self._files is None:
+            self._files = {}
+        if identity:
+            self._files.setdefault(csid, {}).setdefault(cuid, {})[ratingKey] = identity
+            return
+        items = self._files.get(csid, {}).get(cuid, {})
+        if items.pop(ratingKey, None) is not None and not items:
+            del self._files[csid][cuid]
+            if not self._files[csid]:
+                del self._files[csid]
+
+    def mediaVersion(self, ratingKey):
+        """The media ID saved as this profile's file for the item, '' for none."""
+        saved = (self._data or {}).get(self._currentServerUUID, {}).get(self._currentUserID, {}).get(ratingKey, {})
+        value = saved.get('v')
+        if isinstance(value, dict):
+            value = value.get('media')
+        return str(value) if value else ''
+
+    def fileIdentity(self, obj):
+        """The saved file's media and part IDs and provider, while they still describe the saved media ID: a release
+        that doesn't know them writes a plain ID and drops them, and its choice wins."""
+        ratingKey = obj.ratingKey
+        identity = (self._files or {}).get(self._currentServerUUID, {}).get(self._currentUserID, {}).get(ratingKey)
+        if identity and identity.get('media') and identity.get('media') == self.mediaVersion(ratingKey):
+            return dict(identity)
+        return None
+
+    def _splitIdentities(self, data):
+        """A file saved as an object in "v" (development builds) becomes the plain ID plus its identity beside "data"."""
+        moved = False
+        for csid, users in data.items():
+            for cuid, items in users.items():
+                for ratingKey, entry in items.items():
+                    value = entry.get('v')
+                    if not isinstance(value, dict):
+                        continue
+                    moved = True
+                    if value.get('media'):
+                        entry['v'] = str(value['media'])
+                        self._setFileIdentity(csid, cuid, ratingKey, dict(value, media=str(value['media'])))
+                    else:
+                        del entry['v']
+        return moved
 
     def reset(self):
         self._data = self.load()
@@ -163,6 +216,7 @@ class PlaybackManager(object):
 
     def load(self):
         # new load method, v1
+        self._files = {}
         if os.path.isfile(self.dataPath):
             try:
                 f = xbmcvfs.File(self.dataPath)
@@ -173,9 +227,12 @@ class PlaybackManager(object):
 
                 version = obj["version"]
                 data = obj["data"]
+                # older releases read only "version" and "data", and write back only those
+                files = obj.get("files")
             except:
                 util.ERROR("Couldn't load playback_settings.json")
                 return {}
+            self._files = files if isinstance(files, dict) else {}
 
             if version < self.version:
                 migratedAny = False
@@ -188,6 +245,9 @@ class PlaybackManager(object):
                             migratedAny = True
                 if migratedAny:
                     self.save(data=data)
+
+            if self._splitIdentities(data):
+                self.save(data=data)
 
             return data
 
@@ -224,8 +284,11 @@ class PlaybackManager(object):
         try:
             f = xbmcvfs.File(self.dataPath, "w")
             try:
+                obj = {"version": self.version, "data": data or self._data}
+                if self._files:
+                    obj["files"] = self._files
                 # Kodi's File.write() reports a failed write by returning False, not by raising
-                if f.write(json.dumps({"version": self.version, "data": data or self._data})) is False:
+                if f.write(json.dumps(obj)) is False:
                     raise IOError("write failed")
             finally:
                 f.close()
