@@ -830,12 +830,19 @@ def play(video=None, play_queue=None, resume=False, bgm=False, **kwargs):
         if w.playbackFailed:
             util.DEBUG_LOG("VideoPlayer: Playback failed, checking and waiting for open dialogs to close")
             ct = 0
-            if xbmcgui.getCurrentWindowDialogId() > 9999:
+            dialog = xbmcgui.getCurrentWindowDialogId()
+            if dialog > 9999:
                 util.LOG("VideoPlayer: Unexpected dialog open, waiting for it to close until closing window: {}",
-                         xbmcgui.getCurrentWindowDialogId())
-                while xbmcgui.getCurrentWindowDialogId() > 9999 and ct < util.MONITOR.waitAmount(10):
-                    util.MONITOR.waitFor()
+                         dialog)
+                # Kodi's own dialogs (below the add-on window IDs, like its "Playback failed" box) wait for the viewer
+                # however long that takes: closing this window under one makes Kodi refuse to show the window Play
+                # was pressed on again ("Activate of window ... refused because there are active modal dialogs")
+                # and leaves its Home on top. Others get 10 seconds.
+                while dialog > 9999 and (dialog < 13000 or ct < util.MONITOR.waitAmount(10)):
+                    if util.MONITOR.waitFor():
+                        break
                     ct += 1
+                    dialog = xbmcgui.getCurrentWindowDialogId()
         player.PLAYER.off('session.ended', w.sessionEnded)
         player.PLAYER.off('videowindow.closed', w.videoWindowClosed)
         player.PLAYER.off('post.play', w.postPlay)
