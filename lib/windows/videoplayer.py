@@ -763,8 +763,9 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 video = self.next
                 if prev:
                     video = self.prev
-                    # when playing the previous video, move the playlist back as well
-                    cursor = self.playlist.pos
+                    # when playing the previous video, move the playlist back as well. A server play queue
+                    # tracks its item by ID and has no position, so only a local queue's is restored
+                    cursor = getattr(self.playlist, 'pos', None)
                     self.playlist.prev()
 
                 if not video:

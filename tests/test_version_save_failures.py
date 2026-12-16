@@ -88,3 +88,43 @@ class SaveFailureTest(KodiTestCase):
             version_menu.choose(window)
         notice.assert_called_once()
         self.assertTrue(window.versionMissing)
+
+    def test_a_replacement_that_could_not_be_saved_still_plays_this_time(self):
+        # CodeRabbit on #109: ready() refused to play it while the saved file stayed missing
+        from lib import version_sources, version_state
+
+        item = movie(self.server)
+        for picked, plays in ((1, True), (None, False)):
+            with self.subTest(picked=picked):
+                window = mock.Mock(
+                    video=item,
+                    versionOrigin=item,
+                    versionChoices=version_sources.sources(item),
+                    versionLookup=version_sources.Lookup(item),
+                    versionPreferences=(),
+                    versionMissing=True,
+                    versionPending=False,
+                    versionRow=None,
+                    _writeGuard=kodigui.WriteGuard(),
+                    tasks=[],
+                )
+                with (
+                    mock.patch.object(version_menu, 'showOptionsDialog', return_value=picked),
+                    mock.patch.object(version_menu.ranking, 'enabled', return_value=True),
+                    mock.patch.object(version_state.os, 'replace', side_effect=OSError('read-only')),
+                    mock.patch.object(version_menu.util, 'showNotification'),
+                ):
+                    self.assertIs(version_menu.ready(window), plays)
+                # the saved file is still missing, so the next Play asks again
+                self.assertTrue(window.versionMissing)
+
+    def test_a_write_kodi_rejects_is_not_reported_as_saved(self):
+        # CodeRabbit on #109: Kodi's File.write() returns False instead of raising
+        from lib import playback_utils
+
+        item = movie(self.server)
+        handle = mock.Mock()
+        handle.write.return_value = False
+        with mock.patch.object(playback_utils.xbmcvfs, 'File', return_value=handle):
+            self.assertFalse(versions.remember(item, item.media[1]))
+        handle.close.assert_called_once_with()

@@ -616,6 +616,24 @@ class PickerTest(KodiTestCase):
                 self.assertEqual(win.playlist.pos, 2)
                 win.play.assert_not_called()
 
+    def test_previous_on_a_server_play_queue_moves_back_and_plays(self):
+        # a Plex play queue tracks its item by ID and has no cursor position
+        from plexnet import playqueue
+        from lib.windows import videoplayer
+
+        queue = mock.create_autospec(playqueue.PlayQueue, instance=True)
+        episodes = [mock.Mock(TYPE='episode') for _ in range(3)]
+        win = videoplayer.VideoPlayerWindow.__new__(videoplayer.VideoPlayerWindow)
+        win.cancelTimer, win.play = mock.Mock(), mock.Mock()
+        win.handler = mock.Mock()
+        win.playlist = queue
+        win.next, win.prev = episodes[2], episodes[0]
+        with mock.patch.object(videoplayer.util, 'ERROR') as error:
+            win.playVideo(prev=True)
+        error.assert_not_called()
+        queue.prev.assert_called_once_with()
+        win.play.assert_called_once()
+
     def test_start_over_skips_the_runtime_prompt(self):
         from lib import version_state
 

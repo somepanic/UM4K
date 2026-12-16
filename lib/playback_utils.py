@@ -224,7 +224,9 @@ class PlaybackManager(object):
         try:
             f = xbmcvfs.File(self.dataPath, "w")
             try:
-                f.write(json.dumps({"version": self.version, "data": data or self._data}))
+                # Kodi's File.write() reports a failed write by returning False, not by raising
+                if f.write(json.dumps({"version": self.version, "data": data or self._data})) is False:
+                    raise IOError("write failed")
             finally:
                 f.close()
         except:
