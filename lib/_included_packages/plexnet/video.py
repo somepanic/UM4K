@@ -389,15 +389,18 @@ class Video(media.MediaItem, AudioCodecMixin):
 
     def markWatched(self, **kwargs):
         path = '/:/scrobble?key=%s&identifier=com.plexapp.plugins.library' % self.ratingKey
-        self.server.query(path)
+        # raw: an empty 200 answer is b'', and None means the request never completed (timeout, 503)
+        accepted = self.server.query(path, raw=True) is not None
         self.clearCache()
         self.reload(**kwargs)
+        return accepted
 
     def markUnwatched(self, **kwargs):
         path = '/:/unscrobble?key=%s&identifier=com.plexapp.plugins.library' % self.ratingKey
-        self.server.query(path)
+        accepted = self.server.query(path, raw=True) is not None
         self.clearCache()
         self.reload(**kwargs)
+        return accepted
 
     def removeFromContinueWatching(self, **kwargs):
         if hasattr(self.server, 'removeFromContinueWatching'):
