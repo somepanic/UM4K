@@ -5745,6 +5745,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.updateListItem(mli)
                     if with_progress:
                         mli.setProperty('progress', util.getProgressImage(changed))
+            # or make that copy the card's: its title, edition and art change, so the tile is drawn again
+            for recarded in vars(hub).pop('versionRecarded', ()):
+                pos = next((p for p, i in enumerate(control.items) if i.dataSource is recarded), None)
+                tile = self._hubTile(hub, recarded, self._hubTileWide(hub, recarded, with_art)) if pos is not None else None
+                if tile:
+                    self._decorateHubTile(hub, tile, with_progress, with_art, ar16x9)
+                    control.replaceItem(pos, tile)
             if hubitems and not source_items:
                 chain = getattr(hub, '__dict__', {}).get('_emptyPageChain', 0) + 1
                 hub._emptyPageChain = chain
@@ -5793,21 +5800,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         cks = []
         urls = []
 
-        hub_is_watchlist = hub.is_watchlist
 
         for obj in source_items:
             if not self.backgroundSet and not use_reselect_pos and live_selection is None and redraw_selection is None:
                 if self.updateBackgroundFrom(obj):
                     self.backgroundSet = True
 
-            wide = with_art
-            no_spoilers = False
-            if obj.type == 'episode' and self.isResumeRow(hub.hubIdentifier) and self.spoilerSetting != "off":
-                obj._noSpoilers = no_spoilers = self.hideSpoilers(obj, use_cache=False)
-
-            if obj.type == 'episode' and util.addonSettings.continueUseThumb and wide:
-                # with_art sets the wide parameter which includes the episode title
-                wide = no_spoilers in ("funwatched", "unwatched") and not self.noTitles
+            wide = self._hubTileWide(hub, obj, with_art)
 
             # determine whether we need to clear caches based on item parameters
             if obj.cachable and obj.type in hub_item_states:
@@ -5819,13 +5818,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     urls += _urls
                     hub_item_states[obj.type] = last_update
 
-            if hub_is_watchlist:
-                obj.is_watchlist = True
-
-            mli = self.createListItem(obj, wide=wide)
+            mli = self._hubTile(hub, obj, wide)
             if mli:
-                if obj.type == 'movie' and self.isResumeRow(getattr(hub, 'hubIdentifier', '')) and obj.get('editionTitle'):
-                    mli.setLabel2(obj.get('editionTitle'))
                 items.append(mli)
 
         if util.getSetting('cache_requests'):
@@ -5836,18 +5830,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
             util.HUB_ITEM_STATES[hub_item_state_key] = hub_item_states
 
-        if any([with_progress, with_art, ar16x9]):
-            for mli in items:
-                if with_progress:
-                    mli.setProperty('progress', util.getProgressImage(mli.dataSource))
-                if with_art:
-                    # as the row's See more grid draws it (SpoilersMixin.wideArt()): an in-progress episode's own
-                    # thumbnail with "use episode thumbnail" on, a hidden episode's show art, else art, else the poster
-                    thumb, extra_opts = self.wideArt(mli.dataSource, hub.hubIdentifier)
-                    mli.setThumbnailImage(thumb.asTranscodedImageURL(*self.THUMB_AR16X9_DIM, **extra_opts))
-                    mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
-                if ar16x9:
-                    mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
+        for mli in items:
+            self._decorateHubTile(hub, mli, with_progress, with_art, ar16x9)
 
         more, page_request = redraw_paging if redraw_paging is not None else (hub.more.asBool(), '')
         end = self._loadedHubSize(control) if hubitems and self.hasRail else 0
@@ -5991,6 +5975,41 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     control.selectItem(last_pos)
                     if last_pos < control.size() and self.updateBackgroundFrom(control[last_pos].dataSource):
                         self.backgroundSet = True
+
+    def _hubTileWide(self, hub, obj, with_art):
+        """Whether obj's tile in hub's row is wide (_showHub())."""
+        wide = with_art
+        no_spoilers = False
+        if obj.type == 'episode' and self.isResumeRow(hub.hubIdentifier) and self.spoilerSetting != "off":
+            obj._noSpoilers = no_spoilers = self.hideSpoilers(obj, use_cache=False)
+
+        if obj.type == 'episode' and util.addonSettings.continueUseThumb and wide:
+            # with_art sets the wide parameter which includes the episode title
+            wide = no_spoilers in ("funwatched", "unwatched") and not self.noTitles
+        return wide
+
+    def _hubTile(self, hub, obj, wide):
+        """obj's tile in hub's row (_showHub()), before _decorateHubTile()."""
+        if getattr(hub, 'is_watchlist', False):
+            obj.is_watchlist = True
+
+        mli = self.createListItem(obj, wide=wide)
+        if mli:
+            if obj.type == 'movie' and self.isResumeRow(getattr(hub, 'hubIdentifier', '')) and obj.get('editionTitle'):
+                mli.setLabel2(obj.get('editionTitle'))
+        return mli
+
+    def _decorateHubTile(self, hub, mli, with_progress, with_art, ar16x9):
+        if with_progress:
+            mli.setProperty('progress', util.getProgressImage(mli.dataSource))
+        if with_art:
+            # as the row's See more grid draws it (SpoilersMixin.wideArt()): an in-progress episode's own
+            # thumbnail with "use episode thumbnail" on, a hidden episode's show art, else art, else the poster
+            thumb, extra_opts = self.wideArt(mli.dataSource, hub.hubIdentifier)
+            mli.setThumbnailImage(thumb.asTranscodedImageURL(*self.THUMB_AR16X9_DIM, **extra_opts))
+            mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
+        if ar16x9:
+            mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
 
     def updateListItem(self, mli):
         if not mli or not mli.dataSource:  # May have become invalid
