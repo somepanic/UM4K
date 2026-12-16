@@ -1,11 +1,13 @@
 # coding=utf-8
 """The skip marker's countdown: what Back and an applied seek cancel is the countdown they saw."""
+
 from __future__ import absolute_import
 
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from kodienv import ENV
+
 ENV.abort_requested = True
 from lib import player  # noqa: F401 - initialize player before the seek dialog
 from lib.windows import seekdialog, seekdialog_modern2027
@@ -24,8 +26,10 @@ class MarkerCountdownTest(KodiTestCase):
     def intro_and_credits_dialog(self):
         d = markers.SeekDialogMarkerTest._intro_dialog(self)
         credits = seekdialog.MARKERS['credits'].copy()
-        credits.update(marker_type='credits', marker=seekdialog.Marker({
-            'startTimeOffset': 95000, 'endTimeOffset': 120000, 'final': False}))
+        credits.update(
+            marker_type='credits',
+            marker=seekdialog.Marker({'startTimeOffset': 95000, 'endTimeOffset': 120000, 'final': False}),
+        )
         d._markers.append(credits)
         d.handler.playlist = SimpleNamespace(hasNext=lambda: True)
         return d
