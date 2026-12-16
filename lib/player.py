@@ -1141,6 +1141,8 @@ class SeekPlayerHandler(BasePlayerHandler):
             ref=self._progressHld[rk] if self._progressHld[rk] > self.trueTime * 1000 else None)
         if vw:
             self._progressHld[rk] = True
+        from lib import version_progress
+        version_progress.record(self.player.video, vw or self._progressHld[rk])
         self.player.trigger('video.progress', data=(gprk, prk, rk, vw or self._progressHld[rk]))
 
     def getProgressForItem(self, rk, default=0):
@@ -3261,8 +3263,16 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         self.handler.playlist = playlist
         if playlist.isRemote:
             self.handler.playQueue = playlist
-        self.video = playlist.current()
+        if getattr(playlist, 'versionQueue', False) is True:
+            from lib import version_tv
+            self.video = version_tv.prepare(playlist)
+        else:
+            self.video = playlist.current()
         self.video.softReload(includeChapters=1)
+        if getattr(playlist, 'versionQueue', False) is True:
+            confirmed = vars(self.video).pop('versionConfirmed', None)
+            if confirmed is not None:
+                resume = confirmed
         self.resume = resume
         self.open()
         self._playVideo(resume and self.video.viewOffset.asInt() or 0, seeking=handler and handler.SEEK_PLAYLIST or 0,

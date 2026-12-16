@@ -53,45 +53,39 @@ def replace(items, selected, original=None):
 
 
 def resolve(item):
-    if item.TYPE != 'episode' or versions.requested(item) or not ranking.enabled(item.server, 'episode'):
-        return item
-    if versions.provider(item.server) == 'silo' and item.server.pinnedFiles.get(str(item.ratingKey)):
-        return item
-    prefs = preferences(item)
-    lookup = sources.Lookup(item)
-    choices = lookup.run()
-    eligible = ranking.current_edition(choices, item)
-    if not eligible:
-        return item
-    saved = state.saved(item, eligible[0].edition)
-    if saved:
-        source = state.match(eligible, saved)
-        if source:
-            versions.select(source.item, source.media)
-            return source.item
-        from plexnet.serverdecision import DecisionFailure
+    from lib.windows import version_menu
 
-        raise DecisionFailure('version', T(35574, 'Saved version unavailable. Choose a version on the episode screen.'))
-    choice = ranking.apply_automatic(choices, prefs)
-    if not choice:
-        return item
+    selected = version_menu.direct(item)
+    prefs = preferences(item)
     if (
-        prefs
-        and 'library' not in ranking.read(item.server).get('disabled', [])
+        selected
+        and prefs
         and prefs[0].get('library')
-        and prefs[0]['library'] != choice.library_id
+        and 'library' not in ranking.read(item.server).get('disabled', [])
     ):
-        util.showNotification(
-            T(35568, 'Preferred library unavailable. Playing {}').format(choice.library or T(35569, 'another copy'))
-        )
-    return choice.item
+        library = selected.get('librarySectionID')
+        if library and prefs[0]['library'] != library:
+            util.showNotification(
+                T(35568, 'Preferred library unavailable. Playing {}').format(
+                    selected.get('librarySectionTitle') or T(35569, 'another copy')
+                )
+            )
+    return selected
 
 
 def prepare(queue):
     item = queue.current()
     if item.TYPE != 'episode' or getattr(queue, 'versionQueue', False) is not True:
         return item
+    if vars(item).pop('versionPrepared', None) == versions.scope(item):
+        return item
+    item.softReload(checkFiles=1, includeChapters=1, includeMarkers=1)
     selected = resolve(item)
+    if selected is None:
+        from plexnet.serverdecision import DecisionFailure
+
+        raise DecisionFailure('cancelled', T(35552, 'Playback cancelled'))
+    selected.versionPrepared = None
     if selected is not item:
         index = queue._shuffle[queue.pos] if queue._shuffle else queue.pos
         queue._items[index] = selected

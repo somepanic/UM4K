@@ -58,6 +58,10 @@ Grouping combines matching cards within each enabled row. Continue Watching has 
 own switch. Library grids, collections and playlists keep their original entries.
 When two named cuts are equally likely, Pendulum asks which to open.
 
+Copies of the same cut share the latest progress on this Kodi profile. Each cut has
+its own history. If runtimes differ by a minute or more, check the resume time or
+start over. Only the item you play sends progress to the server.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

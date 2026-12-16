@@ -436,14 +436,6 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
         try:
             if self.playQueue:
-                if getattr(self.playQueue, 'versionQueue', False) is True:
-                    from lib import version_tv
-                    try:
-                        version_tv.prepare(self.playQueue)
-                    except DecisionFailure as failure:
-                        # before playback: the player reports only the refusals it meets itself
-                        util.showNotification(failure.reason)
-                        raise
                 player.PLAYER.playVideoPlaylist(self.playQueue, resume=resume or self.resume, session_id=self.sessionID,
                                                 handler=handler)
             elif self.video:
@@ -780,10 +772,14 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
                 if getattr(self.playlist, 'versionQueue', False) is True and video.TYPE == 'episode':
                     from lib import version_tv
+                    from . import version_menu
                     video = (version_tv.prepare(self.playlist) if self.playlist.current() is video
-                             else version_tv.resolve(video))
+                             else version_menu.direct(video))
+                    if video is None:
+                        return
+                    resume = bool(vars(video).pop('versionConfirmed', False))
                 if not prev:
-                    if video.viewOffset.asInt():
+                    if video.viewOffset.asInt() and not resume:
                         choice = dropdown.showDropdown(
                             options=[
                                 {'key': 'resume', 'display': T(32429, 'Resume from {0}').format(

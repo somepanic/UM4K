@@ -6,6 +6,7 @@ from jellynet.home import NEXT_UP_ID as JELLYFIN_NEXT_UP
 from jellynet.lists import FAVORITES_HUB_ID as JELLYFIN_FAVORITES
 from plexnet import versions, plexapp
 from lib.i18n import T
+from lib import version_progress
 from lib import version_sources as sources, version_ranking as ranking, version_state as state
 
 KINDS = ('movie', 'show', 'episode')
@@ -103,6 +104,7 @@ def representative(items):
 
 
 def card(items):
+    version_progress.cards(items)
     if len(items) == 1:
         return items[0]
     best, _ = representative(items)
@@ -196,6 +198,7 @@ def home(hub, items, resume, extend=False):
     hub.versionProfile = scope
     hub.versionOffset = (vars(hub).get('versionOffset', 0) if extend else 0) + len(items)
     added = []
+    changed = []
     earlier = {id(i) for i in previous}
     for slot in split(previous + list(items)):
         if id(slot[0]) in earlier:
@@ -206,9 +209,16 @@ def home(hub, items, resume, extend=False):
                 ]
                 first.searchCopies = originals + slot[1:]
                 first.versionScopeCard = versions.scope(first)
+                # the card already on screen takes its copies' newest progress, as card() gives a new one
+                shown = first.viewOffset.asInt(), first.viewCount.asInt()
+                version_progress.cards([first] + first.searchCopies)
+                if (first.viewOffset.asInt(), first.viewCount.asInt()) != shown:
+                    changed.append(first)
         else:
             added.append(card(slot))
     hub.versionCards = previous + added
+    # Home redraws these tiles (HomeWindow._showHub())
+    hub.versionChanged = changed
     return added
 
 

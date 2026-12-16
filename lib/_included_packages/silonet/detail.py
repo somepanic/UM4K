@@ -408,6 +408,12 @@ def detailElement(detail):
     root.extend(personElements(detail))
     root.extend(ratingElements(detail))
     presentations = list(playableMedia(detail))
+    # Stable order keeps Silo's recommendation for ties in the remembered edition.
+    if root.get('lastFileID') or remembered:
+        presentations.sort(key=lambda media: (
+            bool(remembered) and media.get('editionKey') != str(remembered),
+            bool(root.get('lastFileID')) and media.get('id') != root.get('lastFileID'),
+        ))
     root.extend(presentations)
     if presentations and presentations[0].get('duration'):
         root.set('duration', presentations[0].get('duration'))

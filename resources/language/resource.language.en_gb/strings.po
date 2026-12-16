@@ -5070,6 +5070,22 @@ msgctxt "#35548"
 msgid "Choose edition"
 msgstr ""
 
+msgctxt "#35549"
+msgid "Use the original file"
+msgstr ""
+
+msgctxt "#35550"
+msgid "Start from the beginning"
+msgstr ""
+
+msgctxt "#35551"
+msgid "Runtime differs. Choose where to start"
+msgstr ""
+
+msgctxt "#35552"
+msgid "Playback cancelled"
+msgstr ""
+
 msgctxt "#35568"
 msgid "Preferred library unavailable. Playing {}"
 msgstr ""
@@ -5120,8 +5136,4 @@ msgstr ""
 
 msgctxt "#35573"
 msgid "Selected track unavailable. Please choose another track."
-msgstr ""
-
-msgctxt "#35574"
-msgid "Saved version unavailable. Choose a version on the episode screen."
 msgstr ""
