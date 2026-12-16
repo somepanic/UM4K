@@ -19,7 +19,7 @@ def current():
 
 
 def automatic(window, prefs):
-    eligible = ranking.current_edition(window.versionChoices, window.video)
+    eligible = ranking.honored(ranking.current_edition(window.versionChoices, window.video), window.video)
     return ranking.rank(eligible, prefs, str(window.versionOrigin.get('librarySectionID')), window.versionPreferences)
 
 
@@ -181,7 +181,8 @@ def direct(item, restart=False):
             from lib import version_tv
 
             preferences = version_tv.preferences(item)
-        choice, _ = ranking.rank(eligible, ranking.read(item.server), eligible[0].library_id, preferences)
+        ranked = ranking.honored(eligible, item)
+        choice, _ = ranking.rank(ranked, ranking.read(item.server), ranking.opened_library(item), preferences)
     proposed = choice
     choice = confirm_choice(proposed, choices, lambda: not lookup.stale(), restart)
     if not choice:
@@ -327,14 +328,16 @@ def load(window, row=None, retry=False):
             progress.reconcile(results)
             eligible, edition = editions(results, video, across)
             if eligible and not window.playBtnClicked and not getattr(window, 'fromPlayback', False):
-                record = version_state.saved(video, edition) if across else {}
+                # a one-time choice (Open from, a resume on another file) outranks the saved one for this visit
+                once = vars(video).get('resumeVersion')
+                record = version_state.saved(video, edition) if across and not once else {}
                 choice = version_state.match(eligible, record) if record else None
                 if record:
                     window.versionMissing = choice is None
                     if choice:
                         align(choice.item, choice.media)
                 elif not request and not video.viewOffset.asInt() and len(eligible) > 1:
-                    choice = ranking.apply_automatic(results, window.versionPreferences)
+                    choice = ranking.apply_automatic(results, window.versionPreferences, item=video)
                 if choice:
                     progress.activate(choice)
                     refresh(window, choice)

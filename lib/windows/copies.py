@@ -136,7 +136,8 @@ def copyLabel(copy, multiServer, media=None):
 
 def chooseFrom(entries, multiServer):
     """The Open from list for entries (versionEntries()): the (copy, version) picked, its version
-    chosen on it (chooseVersion()); None if dismissed."""
+    the one the copy opens with this time (versions.open_once()): the viewer's saved choices stay; None if
+    dismissed."""
     # in the option picker; its rows keyed by their place in entries (0 is a choice: tested against None)
     choice = showOptionsDialog(T(35151, 'Open from'),
                                [(i, copyLabel(copy, multiServer, media)) for i, (copy, media) in enumerate(entries)],
@@ -145,5 +146,5 @@ def chooseFrom(entries, multiServer):
         return None
     copy, media = entries[choice]
     if media is not None:
-        chooseVersion(copy, media)
+        versions.open_once(copy, media)
     return copy, media

@@ -178,7 +178,7 @@ def _nextUpElements(client, items):
     elements = itemElements(items)
     parents: dict = {}
     for row in items:
-        if row.get('SeriesId'):
+        if isinstance(row, dict) and row.get('SeriesId'):
             for key in ids(row).items():
                 parents.setdefault(key, set()).add(row['SeriesId'])
     wanted = sorted({sid for group in parents.values() if len(group) > 1 for sid in group})
