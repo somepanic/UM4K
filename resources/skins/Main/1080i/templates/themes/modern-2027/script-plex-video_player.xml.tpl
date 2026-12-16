@@ -84,20 +84,7 @@
                             <control type="group">
                                 <posx>224</posx>
                                 <posy>{{ vscale(112) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>64</width>
-                                    <height>{{ vscale(64) }}</height>
-                                    <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                                </control>
-                                <control type="image">
-                                    <posx>12.625</posx>
-                                    <posy>{{ vscale(12.625) }}</posy>
-                                    <width>38.75</width>
-                                    <height>{{ vscale(38.75) }}</height>
-                                    <texture>script.plex/indicators/tile-restart.png</texture>
-                                </control>
+                                {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-restart.png" %}
                             </control>
                         </control>
                         {# captions as the Related posters': 11px under the art, zooming with it, and
@@ -212,20 +199,7 @@
                                 <control type="group">
                                     <posx>224</posx>
                                     <posy>{{ vscale(112) }}</posy>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>64</width>
-                                        <height>{{ vscale(64) }}</height>
-                                        <texture colordiffuse="99000000">script.plex/indicators/circle-152.png</texture>
-                                    </control>
-                                    <control type="image">
-                                        <posx>12.625</posx>
-                                        <posy>{{ vscale(12.625) }}</posy>
-                                        <width>38.75</width>
-                                        <height>{{ vscale(38.75) }}</height>
-                                        <texture>script.plex/indicators/tile-play.png</texture>
-                                    </control>
+                                    {% include "includes/tile_play_badge.xml.tpl" with tile_icon="tile-play.png" %}
                                 </control>
                             </control>
                             {# same caption treatment as Just watched's #}
@@ -393,41 +367,7 @@
                                 {% include "includes/ar16x9_card_art.xml.tpl" %}
                                 {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
                                 {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=35 & wbg_w=40 %}
-                                <control type="group">
-                                    <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>512</width>
-                                        <height>{{ vscale(288) }}</height>
-                                        <texture>script.plex/masks/ar16x9-mask.png</texture>
-                                        <colordiffuse>FF404040</colordiffuse>
-                                    </control>
-                                    <control type="image">
-                                        <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(right.boundary))</visible>
-                                        <posx>225.5</posx>
-                                        <posy>{{ vscale(94) }}</posy>
-                                        <width>61</width>
-                                        <height>{{ vscale(100) }}</height>
-                                        <texture colordiffuse="40000000">script.plex/indicators/chevron-white.png</texture>
-                                    </control>
-                                    <control type="image">
-                                        <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(left.boundary))</visible>
-                                        <posx>225.5</posx>
-                                        <posy>{{ vscale(94) }}</posy>
-                                        <width>61</width>
-                                        <height>{{ vscale(100) }}</height>
-                                        <texture colordiffuse="40000000">script.plex/indicators/chevron-white-l.png</texture>
-                                    </control>
-                                    <control type="image">
-                                        <visible>!String.IsEmpty(ListItem.Property(is.updating))</visible>
-                                        <posx>192</posx>
-                                        <posy>{{ vscale(80) }}</posy>
-                                        <width>128</width>
-                                        <height>{{ vscale(128) }}</height>
-                                        <texture>script.plex/home/busy.gif</texture>
-                                    </control>
-                                </control>
+                                {% include "includes/ar16x9_boundary.xml.tpl" %}
                                 <control type="label">
                                     <scroll>false</scroll>
                                     <posx>0</posx>
@@ -470,41 +410,7 @@
                                     {% include "includes/ar16x9_card_art.xml.tpl" %}
                                     {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
                                     {% include "includes/watched_indicator.xml.tpl" with xoff=512 & uw_size=35 & wbg_w=40 %}
-                                    <control type="group">
-                                        <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
-                                        <control type="image">
-                                            <posx>0</posx>
-                                            <posy>0</posy>
-                                            <width>512</width>
-                                            <height>{{ vscale(288) }}</height>
-                                            <texture>script.plex/masks/ar16x9-mask.png</texture>
-                                            <colordiffuse>FF404040</colordiffuse>
-                                        </control>
-                                        <control type="image">
-                                            <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(right.boundary))</visible>
-                                            <posx>225.5</posx>
-                                            <posy>{{ vscale(94) }}</posy>
-                                            <width>61</width>
-                                            <height>{{ vscale(100) }}</height>
-                                            <texture colordiffuse="40000000">script.plex/indicators/chevron-white.png</texture>
-                                        </control>
-                                        <control type="image">
-                                            <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(left.boundary))</visible>
-                                            <posx>225.5</posx>
-                                            <posy>{{ vscale(94) }}</posy>
-                                            <width>61</width>
-                                            <height>{{ vscale(100) }}</height>
-                                            <texture colordiffuse="40000000">script.plex/indicators/chevron-white-l.png</texture>
-                                        </control>
-                                        <control type="image">
-                                            <visible>!String.IsEmpty(ListItem.Property(is.updating))</visible>
-                                            <posx>192</posx>
-                                            <posy>{{ vscale(80) }}</posy>
-                                            <width>128</width>
-                                            <height>{{ vscale(128) }}</height>
-                                            <texture>script.plex/home/busy.gif</texture>
-                                        </control>
-                                    </control>
+                                    {% include "includes/ar16x9_boundary.xml.tpl" %}
                                     <control type="label">
                                         <scroll>true</scroll>
                                         <posx>0</posx>
@@ -589,15 +495,7 @@
                                 <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
                                 <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                                 {% include "includes/poster_card.xml.tpl" with captions="includes/video_card_captions.xml.tpl" & scroll="true" & scroll_sub="true" %}
-                                <control type="image">
-                                    <visible>Control.HasFocus(401)</visible>
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>246</width>
-                                    <height>{{ vscale(366) }}</height>
-                                    <texture>script.plex/masks/ring-mask-poster.png</texture>
-                                    <colordiffuse>FFE9A20D</colordiffuse>
-                                </control>
+                                {% include "includes/poster_focus_ring.xml.tpl" with ring_focus_id=401 %}
                             </control>
                         </control>
                     </focusedlayout>

@@ -50,23 +50,7 @@
         <width>1780</width>
         <!-- Down to the button row's bottom edge (345 + 70). -->
         <height>{{ vscale(415) }}</height>
-        <control type="label">
-            <visible>String.IsEmpty(Window.Property(clear.logo))</visible>
-            <posx>61</posx>
-            <posy>0</posy>
-            <width>722</width>
-            <height>{{ vscale(162) }}</height>
-            <font>font45_title</font>
-            <align>left</align>
-            <aligny>center</aligny>
-            <!-- The clearlogo box exactly (722x162 at the same origin), title text centred in it and
-                 wrapped rather than scrolled - up to two lines of 45px fit (on request, 2026-09-20).
-                 center is the only vertical alignment a Kodi label honours; "bottom" is silently top,
-                 which is why the old 616x109/aligny=bottom box drew its text at the top edge. -->
-            <wrapmultiline>true</wrapmultiline>
-            <textcolor>FFFFFFFF</textcolor>
-            <label>$INFO[Window.Property(collection.title)]</label>
-        </control>
+        {% include "includes/detail_title_label.xml.tpl" with title_property="collection.title" %}
         <control type="image">
             <visible>!String.IsEmpty(Window.Property(clear.logo))</visible>
             <posx>61</posx>
@@ -253,28 +237,7 @@
                 </control>
             </itemlayout>
 
-            <focusedlayout width="272" height="{{ vscale(460) }}">
-                <control type="group">
-                    <posx>55</posx>
-                    <posy>{{ vscale(125) }}</posy>
-                    <control type="group">
-                        <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                        <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        {% include "includes/poster_card.xml.tpl" with captions="includes/poster_card_captions.xml.tpl" & scroll="true" & scroll_sub="true" %}
-                        <control type="image">
-                            <visible>Control.HasFocus(101)</visible>
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>246</width>
-                            <height>{{ vscale(366) }}</height>
-                            <texture>script.plex/masks/ring-mask-poster.png</texture>
-                            <colordiffuse>FFE9A20D</colordiffuse>
-                        </control>
-                    </control>
-                </control>
-            </focusedlayout>
+            {% include "includes/poster_grid_focusedlayout.xml.tpl" with focus_posy=125 %}
         </control>
     </control>
 </control>
