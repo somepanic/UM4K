@@ -2,8 +2,10 @@ from __future__ import absolute_import
 from . import mediachoice
 from . import serverdecision
 from . import util
+from . import versions
 import six
 from six.moves import range
+from lib.i18n import T
 
 
 class MediaDecisionEngine(object):
@@ -22,6 +24,14 @@ class MediaDecisionEngine(object):
     # both.
 
     def chooseMedia(self, item, forceUpdate=False):
+        if isinstance(getattr(item, 'versionScope', None), tuple) and item.versionScope != versions.scope(item):
+            raise serverdecision.DecisionFailure('profile', T(35571, 'Please reopen this title for the current profile.'))
+        requested = versions.requested(item)
+        if requested:
+            media = versions.resolve(item, requested, required=True)
+            item.mediaChoice = self.evaluateMediaVideo(item, media)
+            return item.mediaChoice
+
         # If we've already evaluated this item, use our previous choice.
         if not forceUpdate and item.mediaChoice is not None and item.mediaChoice.media is not None and \
                 not item.mediaChoice.media.isIndirect():

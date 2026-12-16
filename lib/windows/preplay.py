@@ -13,6 +13,7 @@ from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
+from . import copies
 from . import dropdown
 from . import grid_labels
 from . import info
@@ -576,11 +577,11 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
 
     def mediaButtonClicked(self):
         options = []
-        for media in self.video.media:
+        for version in self.video.media:
             ind = ''
-            if self.video.mediaChoice and media.id == self.video.mediaChoice.media.id:
+            if self.video.mediaChoice and version.id == self.video.mediaChoice.media.id:
                 ind = 'script.plex/home/device/check.png'
-            options.append({'key': media, 'display': media.versionString(), 'indicator': ind})
+            options.append({'key': version, 'display': version.versionString(), 'indicator': ind})
         heading = T(32450, 'Choose Version')
         if self.hasResumeButtons:
             choice = dropdown.showDetailMenu(options, heading=heading, anchor=(315, util.vscalei(660), 'top-left'))
@@ -589,12 +590,7 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
         if not choice:
             return False
 
-        for media in self.video.media:
-            media.set('selected', '')
-
-        self.video.setMediaChoice(choice['key'])
-        choice['key'].set('selected', 1)
-        pnUtil.INTERFACE.playbackManager(self.video, key="media_version", value=choice['key'].id)
+        copies.chooseVersion(self.video, choice['key'])
         self.setInfo()
 
     def delete(self):

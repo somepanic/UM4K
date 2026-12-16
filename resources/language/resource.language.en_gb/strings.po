@@ -4905,3 +4905,19 @@ msgstr ""
 msgctxt "#35452"
 msgid "Stream Info"
 msgstr ""
+
+msgctxt "#35570"
+msgid "Saved version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35571"
+msgid "Please reopen this title for the current profile."
+msgstr ""
+
+msgctxt "#35572"
+msgid "Selected version unavailable. Please choose another version."
+msgstr ""
+
+msgctxt "#35573"
+msgid "Selected track unavailable. Please choose another track."
+msgstr ""

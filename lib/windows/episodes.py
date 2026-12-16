@@ -8,6 +8,7 @@ from kodi_six import xbmcgui
 from collections import OrderedDict
 
 from plexnet import plexapp, playlist, plexplayer, plexlibrary, util as pnUtil, plexobjects
+from plexnet import versions
 
 from lib import backgroundthread
 from lib import metadata
@@ -17,6 +18,7 @@ from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
 from . import busy
+from . import copies
 from . import dropdown
 from . import info
 from . import kodigui
@@ -105,6 +107,16 @@ class EpisodesPaginator(pagination.MCLPaginator):
         return (self.parentWindow.season or self.parentWindow.show_).episodes(offset=offset, limit=amount)
 
     def createListItem(self, data):
+        original = self.parentWindow.episode
+        if original is not None and data is not original and data == original and data.server is original.server:
+            requested = versions.requested(original)
+            if requested:
+                data.versionScope = versions.scope(data)
+                if not versions.manager_for(data):
+                    data.manualVersion = requested
+                selected = versions.resolve(data, requested)
+                if selected:
+                    versions.select(data, selected)
         mli = super(EpisodesPaginator, self).createListItem(data)
         self.parentWindow.setItemInfo(data, mli)
         return mli
@@ -1692,12 +1704,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         if not choice:
             return False
 
-        for media in ds.media:
-            media.set('selected', '')
-
-        ds.setMediaChoice(choice['key'])
-        choice['key'].set('selected', 1)
-        pnUtil.INTERFACE.playbackManager(mli.dataSource, key="media_version", value=choice['key'].id)
+        copies.chooseVersion(ds, choice['key'])
         self.setPostReloadItemInfo(ds, mli)
 
     def delete(self, item):
