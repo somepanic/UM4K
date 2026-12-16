@@ -1158,7 +1158,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         return
 
                 hadHosts = pdm.hadHosts
-                pdm.write()
+                if not pdm.write():
+                    # nothing changed: the hosts stay pending, so the next check offers them again
+                    return
 
                 if not hadHosts and handlePD == "ask":
                     optionsdialog.show(
