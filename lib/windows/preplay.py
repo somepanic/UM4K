@@ -737,8 +737,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
     def playVideo(self, from_auto_play=False, force_resume_menu=False, resume=None):
         if self.playBtnClicked:
             return
-        # Play holds the film and its resume decision while it prepares them: a lookup finishing meanwhile leaves
-        # both alone (version_menu.load()), and looks again when Play is cancelled
+        # Play holds the film and its resume decision while it prepares and plays them: a lookup finishing meanwhile
+        # leaves both alone (version_menu.load()), and looks again once Play lets go, cancelled or played
         self.playBtnClicked = self.versionHeld = True
         started = False
         try:
@@ -748,8 +748,8 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             self.versionHeld = False
             if not started or from_auto_play:
                 self.playBtnClicked = False
-            if not started and vars(self).pop('versionDeferred', False):
-                version_menu.load(self)
+            if vars(self).pop('versionDeferred', False):
+                version_menu.load(self, same_visit=True)
 
     def _playVideo(self, from_auto_play, force_resume_menu, resume):
         if not version_menu.ready(self, restart=resume is False or self.startOver):

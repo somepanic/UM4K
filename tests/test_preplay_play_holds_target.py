@@ -68,4 +68,27 @@ class PlayHoldsTargetTest(KodiTestCase):
         self.assertEqual(held, [True])
         self.assertFalse(win.versionHeld)
         self.assertFalse(win.playBtnClicked)
-        load.assert_called_once_with(win)
+        load.assert_called_once_with(win, same_visit=True)
+
+    def test_a_lookup_held_during_playback_runs_again_once_it_ends(self):
+        # CodeRabbit on #109 (preplay.py:747): it was dropped, leaving the page with its first file only
+        win = self.window()
+        win.useBGM = False
+
+        def played(*args):
+            win.versionDeferred = True  # discovery finished while the film played
+            return True  # resumed
+
+        with (
+            mock.patch.object(version_menu, 'ready', return_value=True),
+            mock.patch.object(win, 'resumeChoice', side_effect=played, create=True),
+            mock.patch.object(win, 'invalidatePlaybackReturn', create=True),
+            mock.patch.object(win, '_setupProgressHook', create=True),
+            mock.patch.object(preplay.util, 'getUserSetting', return_value=0),
+            mock.patch('lib.playback_sync.accountScope', return_value=('viewer',)),
+            mock.patch('lib.playback_sync.readRevision', return_value=0),
+            mock.patch.object(preplay.videoplayer, 'play'),
+            mock.patch.object(version_menu, 'load') as load,
+        ):
+            self.assertTrue(win.playVideo())
+        load.assert_called_once_with(win, same_visit=True)

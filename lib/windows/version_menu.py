@@ -246,7 +246,9 @@ def show_button(window):
     )
 
 
-def load(window, row=None, retry=False):
+def load(window, row=None, retry=False, same_visit=False):
+    """same_visit: a lookup restarted on the page the viewer is on (a pick, Retry, a renamed edition, Play letting go)
+    keeps that visit's one-time file and the runtime answer given for it."""
     global _active
     video = row.dataSource if row is not None else window.video
     if getattr(window, 'tasks', None) is None or getattr(video, 'TYPE', None) not in ('movie', 'episode'):
@@ -276,7 +278,11 @@ def load(window, row=None, retry=False):
             or active is not getattr(plexapp.SERVERMANAGER, 'selectedServer', None)
         )
 
-    versions.begin_selection(video)
+    if not same_visit:
+        if vars(video).get('resumeVersion'):
+            # the runtime question was answered for that one-time file (version_progress.confirm())
+            vars(video).pop('versionConfirmed', None)
+        versions.begin_selection(video)
     lookup = window.versionLookup = version_sources.Lookup(video, stale)
     opened = vars(video).get('versionOpenedFrom')
     window.versionOrigin = opened if opened is not None and version_sources.same_title(opened, video) else video
@@ -445,7 +451,7 @@ def choose(window, restart=False):
     ):
         return True
     if picked == 'retry':
-        load(window, window.versionRow, retry=True)
+        load(window, window.versionRow, retry=True, same_visit=True)
         return True
     if picked == 'season' and checked:
         from lib import version_tv
@@ -469,7 +475,7 @@ def choose(window, restart=False):
             if cleaned:
                 if kept(version_state.put(checked.item, 'label', checked.key, {'name': cleaned}), choice=False):
                     version_state.move_edition(checked, cleaned)
-                load(window, window.versionRow)
+                load(window, window.versionRow, same_visit=True)
         return True
     if picked == 'reset_label' and checked:
         cleared = kept(version_state.put(checked.item, 'label', checked.key, {}), choice=False)
@@ -477,7 +483,7 @@ def choose(window, restart=False):
         provided = next((s for s in version_sources.sources(checked.item, offline=True) if s.key == checked.key), None)
         if cleared and provided is not None:
             version_state.move_edition(checked, provided.edition_id)
-        load(window, window.versionRow)
+        load(window, window.versionRow, same_visit=True)
         return True
     if picked == 'auto' and versions.provider(window.video.server) == 'silo' and (
         window.video.server.pinnedFiles.get(str(window.video.ratingKey))
@@ -529,10 +535,13 @@ def choose(window, restart=False):
         # a choice that wasn't saved plays this time: the saved one is still missing, and the retry stays
         if saved:
             window.versionMissing = False
+        else:
+            # this visit's one-time file: a restarted lookup doesn't bring the saved choice back over it
+            versions.select_for_resume(choice.item, choice.media)
         refresh(window, choice)
         show_button(window)
     kept(saved)
     if early:
         # the pick cancelled the unfinished lookup: look again, so other libraries' copies still arrive
-        load(window, window.versionRow)
+        load(window, window.versionRow, same_visit=True)
     return True
