@@ -63,6 +63,24 @@ class ButtonTest(MarkerTestCase):
         self.assertEqual((before, self.shown()), ('', ('1', '', 'Skip intro')))
         self.dialog.setFocusId.assert_called_with(self.dialog.SKIP_MARKER_BUTTON_ID)
 
+    def test_part_two_uses_its_own_credits_marker(self):
+        from types import SimpleNamespace
+
+        self.player.video.type = 'movie'
+        self.player.video.title = 'Example'
+        self.dialog.setTitleLines = mock.Mock()
+        self.at(100000)
+        self.dialog.onPlayBackEnded()
+        self.player.video.markers = [marker('credits', 3100000, 3200000, final=True, ident=5)]
+        self.player.playerObject.startOffset = 1600
+        self.dialog.setup(3200000, SimpleNamespace(isTranscoded=False), offset=1600000, keepMarkerDef=True)
+        self.at(1500000)
+        after_transition = self.shown()[0]
+        self.dialog.resetMarkerStates()
+        self.at(1500000)
+        self.assertEqual(self.shown()[0], '1')
+        self.assertEqual(after_transition, '1')
+
     def test_into_the_osd_after_its_timeout(self):
         clock = self.clock()
         self.dialog.skipIntroButtonTimeout = 10

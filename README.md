@@ -40,6 +40,10 @@ Use **Choose Version** on a movie or episode, or **Open from** in Modern Search.
 Pendulum remembers the file for your profile on that server. If the file disappears,
 choose another version before playing. Watch Together uses the room's file temporarily.
 
+Movie details also look for matching copies in your other libraries on this server.
+You can play the original while the search runs. If it fails, use **Retry version lookup**.
+Silo movies split into parts play in order. Resume uses the time across the whole movie.
+
 ## Translation
 You can help! Join the translation effort at [POEditor](https://poeditor.com/join/project/ASOl50YAXg) (thanks for the free open source license, guys).
 

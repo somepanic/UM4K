@@ -332,9 +332,11 @@ class SiloServer(ProviderServer):
         returns it (silonet.playback.Attempt); PlaybackRefused when Silo decides it can't play."""
         key = str(item.ratingKey)
         pinned = self.pinnedFiles.get(key)
+        media = getattr(getattr(item, 'mediaChoice', None), 'media', None)
+        multipart = media and len(media.parts) > 1
         return self.playback.start(
             key, pinned or part.id, seconds, audioIndex, subtitleIndex, quality, bandwidthCap, hdr,
-            pinned=bool(pinned or versions.requested(item))
+            pinned=bool(pinned or versions.requested(item) or multipart)
         )
 
     def fileId(self, video):

@@ -674,7 +674,8 @@ class SeekPlayerHandler(BasePlayerHandler):
             util.DEBUG_LOG('New absolute player offset: {0}', self.offset)
 
             if self.player.playerObject.offsetIsValid(offset / 1000) and not self.player.isExternal:
-                if self.seekAbsolute(offset, skip_alt_seek_fix=skip_alt_seek_fix):
+                local_offset = offset - getattr(self.player.playerObject, 'startOffset', 0) * 1000
+                if self.seekAbsolute(local_offset, skip_alt_seek_fix=skip_alt_seek_fix):
                     return
 
         self.seeking = self.SEEK_IN_PROGRESS
