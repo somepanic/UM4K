@@ -4,10 +4,12 @@ import plexnet
 from kodi_six import xbmc
 from kodi_six import xbmcgui
 
+from lib import menu_colors
 from lib import metadata
 from lib import util
 from lib.util import T
 from lib.language_util import getNativeLanguages
+from . import dialog
 from . import kodigui
 from .dialog import showOptionsDialog
 from .mixins.subtitledl import PlexSubtitleDownloadMixin
@@ -22,16 +24,22 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     height = 1080
 
     SETTINGS_LIST_ID = 100
-    # the Modern (2027) theme's frame, the option pickers' (dialog.SelectDialog's): 876 high from 103, 13 rows of 61, then it
-    # scrolls - so each of its pickers opens exactly over it
+    # the Modern (2027) theme's slim floating frame (dialog.fitFloatingFrame), 12 rows of 52, then it scrolls
     FRAME_GROUP_ID = 200
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
-    ROW_HEIGHT = util.vscalei(61)
-    FRAME_X = 1290
+    FRAME_BORDER_ID = 203
+    ROW_HEIGHT = util.vscalei(52)
+    LIST_HEIGHT = 624
+    LIST_WIDTH = 400
+    PAD_X = 12
+    PAD_Y = 10
+    HEADER_HEIGHT = 46
+    PANEL_WIDTH = 424
+    FRAME_X = 1484
     FRAME_TOP = 103
-    FRAME_HEIGHT = 876
-    LIST_HEIGHT = 793
+    hasFrame = None
+    anchor = None
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
@@ -39,6 +47,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.video = kwargs.get('video')
         self.viaOSD = kwargs.get('via_osd')
         self.nonPlayback = kwargs.get('non_playback')
+        self.anchor = kwargs.get('anchor')
         self.parent = kwargs.get('parent')
         self.sessionID = None
         if self.parent and self.parent.player:
@@ -58,6 +67,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
     def onFirstInit(self):
         self.settingsList = kodigui.ManagedControlList(self, self.SETTINGS_LIST_ID, 6)
+        menu_colors.apply_palette(self, neutral=not self.nonPlayback)
         self.setProperty('heading', T(32343, 'Settings'))
         if self.viaOSD:
             self.setProperty('via.OSD', '1')
@@ -193,18 +203,12 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.setFocusId(self.SETTINGS_LIST_ID)
 
     def fitList(self, rows):
-        """The Modern (2027) theme's frame: the list as many rows high as there are, up to 13 (then it scrolls). PM4K's own
-        themes: away from the player there aren't enough rows for a scrollbar, so the list takes its room."""
+        """Size and position the Modern (2027) floating frame to fit rows; PM4K widens the list away from the player."""
         if not kodigui.themeShipsTemplates():
             if self.nonPlayback:
                 self.settingsList.setWidth(1000)
             return
-        header = util.vscalei(66)
-        height = util.vscalei(self.FRAME_HEIGHT)
-        self.settingsList.setHeight(min(rows * self.ROW_HEIGHT, util.vscalei(self.LIST_HEIGHT)))
-        self.getControl(self.FRAME_BACKDROP_ID).setHeight(height)
-        self.getControl(self.FRAME_SHADOW_ID).setHeight(height + util.vscalei(80))
-        self.getControl(self.FRAME_GROUP_ID).setPosition(self.FRAME_X, util.vscalei(self.FRAME_TOP) + header)
+        dialog.fitFloatingFrame(self, rows, self.settingsList, has_heading=True)
 
     @staticmethod
     def kodiSettingsOptions():

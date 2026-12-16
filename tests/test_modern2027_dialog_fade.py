@@ -11,13 +11,15 @@ import xml.etree.ElementTree as ET
 
 from .base import KodiTestCase, make_engine
 
-FADING = ('options_dialog', 'settings_select_dialog', 'user_menu', 'artist_info_dialog', 'media_details_dialog',
-          'video_settings_dialog', 'settings_picker', 'card_list')
+FADING = ('options_dialog', 'settings_select_dialog', 'wide_select_dialog', 'user_menu', 'artist_info_dialog',
+          'media_details_dialog', 'video_settings_dialog', 'settings_picker', 'card_list')
 
 
-def render(theme):
+def render(theme, overrides=None):
     """Every window the theme writes, its own templates too: {name: xml text}."""
     engine = make_engine(tempfile.mkdtemp(prefix='um4k-fade-'))
+    if overrides:
+        engine.context.setdefault('core', {}).update(overrides)
     engine.apply(theme, lambda at, steps, message: None)
     rendered = {}
     for name in os.listdir(engine.target_dir):
@@ -39,6 +41,12 @@ class DialogFadeTest(KodiTestCase):
             fades = closeFades(rendered[name])
             self.assertEqual(len(fades), 1, name)
             self.assertEqual(fades[0].get('effect'), 'fade', name)
+
+    def test_no_crossfade_keeps_dialog_fade(self):
+        # The fade is the AM6B redraw workaround, not decoration: "no crossfade" only drops the panel's crossfade.
+        rendered = render('modern-2027', overrides={'panel_crossfade': False})
+        for name in FADING:
+            self.assertEqual(len(closeFades(rendered[name])), 1, name)
 
     def test_pm4ks_themes_keep_none(self):
         rendered = render('modern')
