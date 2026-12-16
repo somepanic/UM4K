@@ -682,6 +682,43 @@ class PickerTest(KodiTestCase):
             version_menu.choose(window)
         self.assertEqual(window.video.mediaChoice.media.id, '2')
 
+    def test_a_pick_that_could_not_be_saved_survives_the_restarted_lookup(self):
+        # CodeRabbit on #109 (version_menu.py:534): the reload brought back the saved choice the pick replaced
+        from lib import version_sources, version_state
+
+        window, item = self.silo_window(finish=False, length=7200)
+        version_state.remember(version_sources.sources(item)[0], True)
+        other = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+        with (
+            mock.patch.object(version_menu, 'showOptionsDialog', return_value=other),
+            mock.patch.object(version_state.os, 'replace', side_effect=OSError('read-only')),
+            mock.patch.object(version_menu.util, 'showNotification'),
+        ):
+            version_menu.choose(window)
+        window.postpone_simple.call_args.args[0]()  # the restarted lookup finishes
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+
+    def test_a_restarted_lookup_keeps_the_original_file_and_the_answer_given_for_it(self):
+        # CodeRabbit on #109: the reload restored the saved cut but kept the answer given for the original file
+        from lib import version_sources, version_state
+
+        window, item = self.silo_window(finish=False)
+        version_state.remember(next(s for s in version_sources.sources(item) if s.media.id == '2'), True)
+        cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
+
+        def answers(title, options, **kwargs):
+            return 'original' if 'Runtime' in title else cut
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=answers):
+            version_menu.choose(window)
+        window.postpone_simple.call_args.args[0]()  # the restarted lookup finishes
+        self.assertEqual((window.video.mediaChoice.media.id, vars(item).get('versionConfirmed')), ('1', True))
+        # a later visit starts from the saved cut: the answer for the original file doesn't come with it
+        version_menu.load(window)
+        window.postpone_simple.call_args.args[0]()
+        self.assertEqual(window.video.mediaChoice.media.id, '2')
+        self.assertNotIn('versionConfirmed', vars(item))
+
     def test_an_early_pick_does_not_cancel_the_search_for_other_libraries(self):
         window, item = self.silo_window(finish=False, length=7200)
         cut = next(i for i, s in enumerate(window.versionChoices) if s.media.id == '2')
