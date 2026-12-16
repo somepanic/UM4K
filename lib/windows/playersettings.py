@@ -14,6 +14,8 @@ from . import kodigui
 from .dialog import showOptionsDialog
 from .mixins.subtitledl import PlexSubtitleDownloadMixin
 
+OSD_MENU_ANCHOR = (1880, 910, 'bottom-right')
+
 
 class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDownloadMixin):
     xmlFile = 'script-plex-video_settings_dialog.xml'
@@ -48,6 +50,8 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.viaOSD = kwargs.get('via_osd')
         self.nonPlayback = kwargs.get('non_playback')
         self.anchor = kwargs.get('anchor')
+        if self.viaOSD and not self.anchor:
+            self.anchor = OSD_MENU_ANCHOR
         self.parent = kwargs.get('parent')
         self.sessionID = None
         if self.parent and self.parent.player:
@@ -81,6 +85,16 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
                 return
         except:
             util.ERROR()
+
+        if self.getFocusId() == self.SETTINGS_LIST_ID:
+            if action == xbmcgui.ACTION_MOVE_LEFT:
+                self.doClose()
+                return
+            if action == xbmcgui.ACTION_MOVE_RIGHT:
+                mli = self.settingsList.getSelectedItem()
+                if mli and mli.getProperty('more'):
+                    self.editSetting()
+                    return
 
         if self.roundRobin and action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
                 self.getFocusId() == self.SETTINGS_LIST_ID:
@@ -137,6 +151,9 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
 
         audio, subtitle = self.getAudioAndSubtitleInfo()
 
+        modern2027 = self.modern2027Osd or kodigui.themeShipsTemplates()
+        more_props = {'more': '1'} if modern2027 else {}
+
         options = []
         if self.modern2027Osd and util.CE_VS10:
             # until the mode reads back as the one asked for, the row shows that one
@@ -146,26 +163,26 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             else:
                 self.vs10Asked = None
             labels = dict((m, label) for m, label, _ in VS10_MODES())
-            options.append(('vs10', T(34090, 'VS10 Mode'), labels.get(mode, '')))
+            options.append(('vs10', T(34090, 'VS10 Mode'), labels.get(mode, ''), {'more': '1'}))
 
         options += [
-            ('audio', T(32395, 'Audio'), audio),
-            ('subs', T(32396, 'Subtitles'), subtitle),
-            ('quality', T(32397, 'Quality'), u'{0}'.format(current)),
+            ('audio', T(32395, 'Audio'), audio, more_props),
+            ('subs', T(32396, 'Subtitles'), subtitle, more_props),
+            ('quality', T(32397, 'Quality'), u'{0}'.format(current), more_props),
         ]
         if not self.modern2027Osd:
-            options.append(('download_subs', T(33703, "Download subtitles"), ''))
+            options.append(('download_subs', T(33703, "Download subtitles"), '', {'divider': '1'} if modern2027 else {}))
         else:
-            options.append(('repeat', T(32934, 'Repeat'), self.REPEAT_LABELS()[self.parent.repeatMode()]))
+            options.append(('repeat', T(32934, 'Repeat'), self.REPEAT_LABELS()[self.parent.repeatMode()], {'more': '1'}))
             if self.parent.canShuffle():
                 shuffled = self.parent.isShuffled()
                 if self.shuffleAsked is not None and self.shuffleAsked != shuffled:
                     shuffled = self.shuffleAsked
                 else:
                     self.shuffleAsked = None
-                options.append(('shuffle', T(32935, 'Shuffle'), shuffled and T(35181, 'On') or T(32481, 'Off')))
+                options.append(('shuffle', T(32935, 'Shuffle'), '', {'toggle': '1', 'checked': '1' if shuffled else ''}))
             # Kodi's own settings windows, one row: its picker lists them (kodiSettingsOptions())
-            options.append(('kodi', T(35182, 'Kodi settings'), ''))
+            options.append(('kodi', T(35182, 'Kodi settings'), '', {'more': '1'}))
 
         if not self.nonPlayback and not self.modern2027Osd:
             options += [
@@ -180,7 +197,19 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
                 options.append(('kodi_colours', T(32967, 'Kodi Colour Settings'), ''))
 
         if self.viaOSD:
-            if self.parent.getProperty("show.PPI") or self.parent._playerDebugActive or self.parent._playerNativePPIActive:
+            showing_ppi = bool(
+                self.parent.getProperty("show.PPI")
+                or self.parent._playerDebugActive
+                or self.parent._playerNativePPIActive
+            )
+            if self.modern2027Osd:
+                options.append((
+                    'stream_info',
+                    T(35452, 'Stream Info'),
+                    '',
+                    {'toggle': '1', 'checked': '1' if showing_ppi else '', 'divider': '1'},
+                ))
+            elif showing_ppi:
                 options += [
                     ('stream_info', T(32483, 'Hide Stream Info'), ''),
                 ]
@@ -192,6 +221,9 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         items = []
         for o in options:
             item = kodigui.ManagedListItem(o[1], o[2], data_source=o[0])
+            if len(o) > 3 and o[3]:
+                for key, value in o[3].items():
+                    item.setProperty(key, value)
             items.append(item)
         if init:
             self.settingsList.reset()
@@ -267,20 +299,25 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         result = mli.dataSource
 
         if result == 'audio':
-            showAudioDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID)
+            showAudioDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID, anchor=self.anchor)
         elif result == 'subs' and self.modern2027Osd:
             # the player's own download (its Subtitles button's), and Subtitle Delay and auto-sync
             choice = showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID,
-                                         download=self.parent.downloadSubtitles, player=self.parent)
+                                         download=self.parent.downloadSubtitles, player=self.parent,
+                                         anchor=self.anchor)
             if choice is SUBTITLE_DELAY:
                 # Kodi's slider, over this (which hides while it's up)
                 xbmc.executebuiltin('Action(SubtitleDelay)')
             elif choice is SUBTITLE_AUTO_SYNC:
+                if not getattr(self.parent, 'isDirectPlay', True):
+                    # a transcode restarts the stream for it: not under this menu
+                    self.doClose()
                 self.parent.toggleSubtitleAutoSync(hide_osd=False)
         elif result == 'subs':
-            showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID)
+            showSubtitlesDialog(self.video, non_playback=self.nonPlayback, session_id=self.sessionID,
+                                anchor=self.anchor)
         elif result == 'vs10':
-            choice = showVS10Dialog()
+            choice = showVS10Dialog(anchor=self.anchor)
             if choice is VS10_PLAYER_INFO:
                 # as the VS10 button's, this out of its way
                 self.doClose()
@@ -292,16 +329,19 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             labels = self.REPEAT_LABELS()
             modes = ('off', 'all', 'one')
             choice = showOptionsDialog(T(32934, 'Repeat'), [(m, labels[m]) for m in modes],
-                                       selected_idx=modes.index(self.parent.repeatMode()))
+                                       selected_idx=modes.index(self.parent.repeatMode()),
+                                       radio=True, anchor=self.anchor)
             if choice is not None:
                 self.parent.setRepeatMode(choice)
                 if not self.parent.handler.playlist:
                     # Kodi's own repeat: let the builtin land before the row reads it back
                     xbmc.sleep(100)
         elif result == 'shuffle':
-            self.shuffleAsked = self.parent.toggleShuffle()
+            # from the state the slider shows: a server play queue only takes the last one asked on its answer
+            shown = self.shuffleAsked if self.shuffleAsked is not None else self.parent.isShuffled()
+            self.shuffleAsked = self.parent.toggleShuffle(not shown)
         elif result == 'kodi':
-            choice = showOptionsDialog(T(35182, 'Kodi settings'), self.kodiSettingsOptions())
+            choice = showOptionsDialog(T(35182, 'Kodi settings'), self.kodiSettingsOptions(), anchor=self.anchor)
             if choice is not None:
                 xbmc.executebuiltin(choice)
         elif result == 'download_subs':
@@ -314,7 +354,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             override = self.qualityOverride
             if override is not None and override < 16:
                 idx = 16 - override
-            showQualityDialog(self.video, non_playback=self.nonPlayback, selected_idx=idx)
+            showQualityDialog(self.video, non_playback=self.nonPlayback, selected_idx=idx, anchor=self.anchor)
         elif result == 'kodi_video':
             xbmc.executebuiltin('ActivateWindow(OSDVideoSettings)')
         elif result == 'kodi_audio':
@@ -345,7 +385,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.showSettings()
 
 
-def showAudioDialog(video, non_playback=False, session_id=None):
+def showAudioDialog(video, non_playback=False, session_id=None, anchor=None):
     options = []
     idx = None
     for i, s in enumerate(video.audioStreams):
@@ -353,7 +393,7 @@ def showAudioDialog(video, non_playback=False, session_id=None):
             idx = i
         options.append((s, (s.getTitle(metadata.apiTranslate), s.title)))
     choice = showOptionsDialog(T(32395, 'Audio'), options, non_playback=non_playback, selected_idx=idx,
-                               trim=False)
+                               trim=False, wide=True, radio=True, anchor=anchor)
     if choice is None:
         return
 
@@ -388,27 +428,33 @@ def subtitleOptions(video, with_download=False, player=None):
         options.append((s, s.getTitle(metadata.apiTranslate)))
 
     if with_download:
-        options.append((DOWNLOAD_SUBTITLES, T(33703, "Download subtitles")))
+        options.append((DOWNLOAD_SUBTITLES, T(33703, "Download subtitles"), False, {'divider': '1'}))
 
     if player is not None and video.hasSubtitles and video.hasSubtitle:
-        options.append((SUBTITLE_DELAY, T(32406, 'Subtitle Delay')))
+        delay_props = {'more': '1'} if with_download else {'more': '1', 'divider': '1'}
+        options.append((SUBTITLE_DELAY, T(32406, 'Subtitle Delay'), False, delay_props))
         playing = video.selectedSubtitleStream()
         if xbmc.getCondVisibility('VideoPlayer.SubtitlesEnabled') and playing and playing.canAutoSync.asBool():
             if playing.force_auto_sync is None:
                 playing.should_auto_sync = video.playbackSettings.auto_sync
-            options.append((SUBTITLE_AUTO_SYNC, playing.should_auto_sync and T(33658, 'Disable Auto-Sync') or
-                            T(33657, 'Enable Auto-Sync')))
+            auto_sync_on = bool(playing.should_auto_sync)
+            options.append((
+                SUBTITLE_AUTO_SYNC,
+                T(35449, 'Auto-Sync'),
+                False,
+                {'toggle': '1', 'checked': '1' if auto_sync_on else ''},
+            ))
 
     return options, idx
 
 
 def showSubtitlesDialog(video, non_playback=False, session_id=None, with_download=False, download=None,
-                        player=None):
+                        player=None, anchor=None):
     """
     The subtitle streams to choose from (subtitleOptions()); choosing one selects it. The Modern (2027) theme's OSD: Download
     subtitles runs download (a callable) with the picker left open beneath what it opens, and comes back to the
     picker; with_download alone returns DOWNLOAD_SUBTITLES for the caller to run. player (the OSD) adds Subtitle Delay
-    and auto-sync where they apply, returning SUBTITLE_DELAY or SUBTITLE_AUTO_SYNC when chosen.
+    and auto-sync where they apply, toggling auto-sync in place and returning SUBTITLE_DELAY when chosen.
     """
     withDownload = with_download or download is not None
 
@@ -416,11 +462,20 @@ def showSubtitlesDialog(video, non_playback=False, session_id=None, with_downloa
         if choice is DOWNLOAD_SUBTITLES and download is not None:
             download()
             return subtitleOptions(video, withDownload, player)
+        if choice is SUBTITLE_AUTO_SYNC and player is not None:
+            if not getattr(player, 'isDirectPlay', True):
+                # a transcode restarts the stream for it: close the picker, the caller toggles it
+                return None
+            player.toggleSubtitleAutoSync(hide_osd=False)
+            rows, idx = subtitleOptions(video, withDownload, player)
+            # keep the focus on Auto-Sync: a second OK toggles it again instead of choosing a subtitle
+            return rows, next((i for i, row in enumerate(rows) if row[0] is SUBTITLE_AUTO_SYNC), idx)
         return None
 
     options, idx = subtitleOptions(video, withDownload, player)
     choice = showOptionsDialog(T(32396, 'Subtitle'), options, non_playback=non_playback, selected_idx=idx,
-                               on_choice=onChoice if withDownload else None)
+                               on_choice=onChoice if (withDownload or player is not None) else None,
+                               wide=True, radio=True, anchor=anchor)
     if choice is None:
         return
     if any(choice is action for action in SUBTITLE_ACTIONS):
@@ -431,7 +486,7 @@ def showSubtitlesDialog(video, non_playback=False, session_id=None, with_downloa
     video.manually_selected_sub_stream = choice.id
 
 
-def showQualityDialog(video, non_playback=False, selected_idx=None):
+def showQualityDialog(video, non_playback=False, selected_idx=None, anchor=None):
     options = []
     video_bitrate = video.mediaChoice.media.bitrate.asInt()
 
@@ -457,7 +512,8 @@ def showQualityDialog(video, non_playback=False, selected_idx=None):
                 T(32001, 'Original')
             )))
 
-    choice = showOptionsDialog('Quality', options, non_playback=non_playback, selected_idx=selected_idx)
+    choice = showOptionsDialog('Quality', options, non_playback=non_playback, selected_idx=selected_idx,
+                               radio=True, anchor=anchor)
     if choice is None:
         return
 
@@ -486,14 +542,14 @@ def currentVS10Mode():
     return None
 
 
-def showVS10Dialog():
+def showVS10Dialog(anchor=None):
     """The Modern (2027) OSD's VS10 picker: the modes, the current one ticked, and Kodi's Player Info; choosing a mode switches to
     it. Returns the mode chosen, VS10_PLAYER_INFO for the caller to open, or None."""
     current = currentVS10Mode()
     options = [(mode, label) for mode, label, _ in VS10_MODES()]
     idx = next((i for i, (mode, _) in enumerate(options) if mode == current), None)
-    options.append((VS10_PLAYER_INFO, 'Player Info'))
-    choice = showOptionsDialog(T(34090, 'VS10 Mode'), options, selected_idx=idx)
+    options.append((VS10_PLAYER_INFO, 'Player Info', False, {'divider': '1'}))
+    choice = showOptionsDialog(T(34090, 'VS10 Mode'), options, selected_idx=idx, radio=True, anchor=anchor)
     if choice is None or choice is VS10_PLAYER_INFO:
         return choice
 
@@ -501,7 +557,7 @@ def showVS10Dialog():
     return choice
 
 
-def showDialog(video, non_playback=False, via_osd=False, parent=None):
-    w = VideoSettingsDialog.open(video=video, non_playback=non_playback, via_osd=via_osd, parent=parent)
+def showDialog(video, non_playback=False, via_osd=False, parent=None, anchor=None):
+    w = VideoSettingsDialog.open(video=video, non_playback=non_playback, via_osd=via_osd, parent=parent, anchor=anchor)
     del w
     util.garbageCollect()
