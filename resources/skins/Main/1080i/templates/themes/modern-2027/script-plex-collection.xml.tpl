@@ -237,28 +237,7 @@
                 </control>
             </itemlayout>
 
-            <focusedlayout width="272" height="{{ vscale(460) }}">
-                <control type="group">
-                    <posx>55</posx>
-                    <posy>{{ vscale(125) }}</posy>
-                    <control type="group">
-                        <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
-                        <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
-                        <posx>0</posx>
-                        <posy>0</posy>
-                        {% include "includes/poster_card.xml.tpl" with captions="includes/poster_card_captions.xml.tpl" & scroll="true" & scroll_sub="true" %}
-                        <control type="image">
-                            <visible>Control.HasFocus(101)</visible>
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>246</width>
-                            <height>{{ vscale(366) }}</height>
-                            <texture>script.plex/masks/ring-mask-poster.png</texture>
-                            <colordiffuse>FFE9A20D</colordiffuse>
-                        </control>
-                    </control>
-                </control>
-            </focusedlayout>
+            {% include "includes/poster_grid_focusedlayout.xml.tpl" with focus_posy=125 %}
         </control>
     </control>
 </control>

@@ -18,15 +18,7 @@
                  the focused tile had a shadow (72f5cc1a) took it off the first tile of the row below
                  and of every row while the sidebar had focus. The ring (below) stays gated. -->
             {% include "includes/poster_card.xml.tpl" with art_note=True & progress_note="hub_focused" %}
-            <control type="image">
-                <visible>Control.HasFocus({{ hub_id }})</visible>
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>246</width>
-                <height>{{ vscale(366) }}</height>
-                <texture>script.plex/masks/ring-mask-poster.png</texture>
-                <colordiffuse>FFE9A20D</colordiffuse>
-            </control>
+            {% include "includes/poster_focus_ring.xml.tpl" with ring_focus_id=hub_id %}
         </control>
     </control>
 </focusedlayout>

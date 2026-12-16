@@ -521,15 +521,7 @@
                                 <animation effect="zoom" start="100" end="104" time="100" center="123,{{ vscale(183) }}" reversible="false">Focus</animation>
                                 <animation effect="zoom" start="104" end="100" time="100" center="123,{{ vscale(183) }}" reversible="false">UnFocus</animation>
                                 {% include "includes/poster_card.xml.tpl" with captions="includes/video_card_captions.xml.tpl" & scroll="true" & scroll_sub="true" %}
-                                <control type="image">
-                                    <visible>Control.HasFocus(401)</visible>
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>246</width>
-                                    <height>{{ vscale(366) }}</height>
-                                    <texture>script.plex/masks/ring-mask-poster.png</texture>
-                                    <colordiffuse>FFE9A20D</colordiffuse>
-                                </control>
+                                {% include "includes/poster_focus_ring.xml.tpl" with ring_focus_id=401 %}
                             </control>
                         </control>
                     </focusedlayout>
