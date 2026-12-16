@@ -96,14 +96,19 @@ def versionEntries(copies):
 
 
 def chooseVersion(copy, media):
-    """Remember the chosen version before opening a fresh detail page."""
-    if versions.remember(copy, media):
+    """Remember the chosen version before opening a fresh detail page. One that couldn't be saved plays this time,
+    the viewer told (version_menu.kept()), and no title-level record claims it."""
+    saved = versions.remember(copy, media)
+    if saved:
         from lib import version_sources, version_state
         if versions.manager_for(copy):
             for source in version_sources.sources(copy):
                 if source.media is media:
-                    version_state.remember(source, True)
+                    saved = version_state.remember(source, True)
                     break
+    if saved is False and versions.manager_for(copy):
+        from . import version_menu
+        version_menu.kept(False)
 
 
 def copyLabel(copy, multiServer, media=None):

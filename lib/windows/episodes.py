@@ -575,7 +575,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         # First reload the video to get all the other info
         self.initialEpisode.reload(checkFiles=1, **VIDEO_RELOAD_KW)
         self.autoplayOrigin = self.initialEpisode
-        selected = version_menu.direct(self.initialEpisode)
+        selected = version_menu.direct(self.initialEpisode, restart=bool(self.startOver))
         if selected is None:
             return False
         self.initialEpisode = selected

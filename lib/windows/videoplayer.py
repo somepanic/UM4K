@@ -751,6 +751,7 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
     def playVideo(self, prev=False):
         self.cancelTimer()
         resume = False
+        cursor = None
         try:
             if not self.next and self.playlist:
                 if prev:
@@ -762,7 +763,9 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                 video = self.next
                 if prev:
                     video = self.prev
-                    # when playing the previous video, move the playlist back as well
+                    # when playing the previous video, move the playlist back as well. A server play queue
+                    # tracks its item by ID and has no position, so only a local queue's is restored
+                    cursor = getattr(self.playlist, 'pos', None)
                     self.playlist.prev()
 
                 if not video:
@@ -776,8 +779,12 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
                     video = (version_tv.prepare(self.playlist) if self.playlist.current() is video
                              else version_menu.direct(video))
                     if video is None:
+                        # cancelled: a retried Prev must start from the same queue position
+                        if cursor is not None:
+                            self.playlist.setCurrent(cursor)
                         return
                     resume = bool(vars(video).pop('versionConfirmed', False))
+                cursor = None
                 if not prev:
                     if video.viewOffset.asInt() and not resume:
                         choice = dropdown.showDropdown(
@@ -803,6 +810,8 @@ class VideoPlayerWindow(kodigui.ControlledWindow, windowutils.UtilMixin, RolesMi
 
             self.play(handler=self.handler, resume=resume)
         except DecisionFailure as failure:
+            if cursor is not None:
+                self.playlist.setCurrent(cursor)
             util.showNotification(failure.reason)
         except:
             util.ERROR()

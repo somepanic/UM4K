@@ -40,7 +40,7 @@ def prefer(source):
     item = source.item
     inferred = ranking.read(item.server).get('inferred', False)
     wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k, inferred=inferred)] if v}
-    state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
+    return state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
 
 
 def coverage(episodes, quality, total=None):
@@ -97,7 +97,7 @@ def fill_gaps(original, other):
     return result
 
 
-def attach(show, entries):
+def attach(show, entries, scope=None):
     """One profile-bound snapshot of the lightweight listings for a show."""
     vars(show).pop('versionSeasons', None)
     if not entries or entries[0][0] is not show:
@@ -119,7 +119,7 @@ def attach(show, entries):
                 if number in merged and number not in ('0', ''):
                     merged[number] = fill_gaps(merged[number], rows)
     if len(entries) > 1:
-        show.versionSeasons = (versions.scope(show), merged)
+        show.versionSeasons = (versions.scope(show) if scope is None else scope, merged)
 
 
 def forget(show, episode):
