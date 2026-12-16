@@ -1125,7 +1125,7 @@ class SeekPlayerHandler(BasePlayerHandler):
         elif playedAtBH == 1 and self.creditMarkerHit == "final":
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to final credits marker")
             return True
-        elif playedAtBH == 2 and self.creditMarkerHit == "first":
+        elif playedAtBH == 2 and self.creditMarkerHit in ("first", "final"):
             util.DEBUG_LOG("SeekPlayerHandler: Watched item due to first credits marker")
             return True
         elif playedAtBH == 3 and (watchedByPerc or self.creditMarkerHit):
