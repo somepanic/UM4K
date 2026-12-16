@@ -2199,20 +2199,18 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         self.pausedAt = time.time()
 
+    # a scan ends with the playback it ran in; the rest is the PM4K OSD's
     def onPlayBackStopped(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackStopped")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackStopped()
 
     def onPlayBackEnded(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackEnded")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackEnded()
 
     def onPlayBackFailed(self):
-        util.DEBUG_LOG("SeekDialog: OnPlayBackFailed")
         self._endScan()
-        self.killTimeKeeper()
+        super(Modern2027SeekDialog, self).onPlayBackFailed()
 
     def onTimeKeeperCallback(self, tick=True):
         """
