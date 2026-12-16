@@ -19,7 +19,7 @@ from lib import panel_texture
 from lib import player
 from lib import providers
 from lib import row_style
-from lib import util, version_groups
+from lib import util, version_groups, version_progress
 from lib.path_mapping import pmm
 from lib.plex_hosts import pdm
 from lib.util import T
@@ -4384,7 +4384,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if button != 0:
                     return
 
+            had_position = ds.TYPE in ('movie', 'episode') and ds.viewOffset.asInt()
             ds.removeFromContinueWatching()
+            if had_position and not ds.viewOffset.asInt():
+                # the provider cleared the position: the Kodi record of it would put it back (version_progress.cards())
+                version_progress.record(ds, 0)
             self._updateOnDeckHubs()
 
         elif choice["key"] in ("to_season", "to_show"):
