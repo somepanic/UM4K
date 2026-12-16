@@ -1,6 +1,7 @@
 # coding=utf-8
 import json
 import os
+from copy import deepcopy
 from collections import namedtuple, OrderedDict
 
 from kodi_six import xbmcvfs
@@ -109,6 +110,7 @@ class PlaybackManager(object):
                 self._data[csid][cuid] = {}
 
             ukv = {key: value} if not kv_dict else kv_dict
+            before = self.itemState(obj) if 'media_version' in ukv else None
 
             if obj.ratingKey not in self._data[csid][cuid]:
                 self._data[csid][cuid][obj.ratingKey] = {}
@@ -131,6 +133,9 @@ class PlaybackManager(object):
                 self._setFileIdentity(csid, cuid, obj.ratingKey, identity if kept else None)
 
             self.lastSaveOk = self.save()
+            if before and not self.lastSaveOk:
+                # a version choice that wasn't written isn't kept either: the next write of the file would save it
+                self.restoreItem(before, save=False)
             return self.glob._replace(**ukv)
 
         if not obj.ratingKey:
@@ -141,6 +146,26 @@ class PlaybackManager(object):
         if data:
             return self.glob._replace(**dict((ATTR_MAP[k], v) for k, v in data.items()))
         return self.glob
+
+    def itemState(self, obj):
+        """What this profile keeps for obj, for restoreItem() to put back when a write that goes with a change fails."""
+        csid, cuid, ratingKey = self._currentServerUUID, self._currentUserID, obj.ratingKey
+        return (csid, cuid, ratingKey,
+                deepcopy(self._data.get(csid, {}).get(cuid, {}).get(ratingKey)),
+                deepcopy((self._files or {}).get(csid, {}).get(cuid, {}).get(ratingKey)))
+
+    def restoreItem(self, state, save=True):
+        """Put back what itemState() read; False when that couldn't be written."""
+        csid, cuid, ratingKey, data, identity = state
+        items = self._data.setdefault(csid, {}).setdefault(cuid, {})
+        if data:
+            items[ratingKey] = data
+        else:
+            items.pop(ratingKey, None)
+        self._setFileIdentity(csid, cuid, ratingKey, identity)
+        if save:
+            self.lastSaveOk = self.save()
+        return self.lastSaveOk is not False
 
     def _setFileIdentity(self, csid, cuid, ratingKey, identity):
         if self._files is None:

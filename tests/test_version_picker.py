@@ -883,6 +883,41 @@ class PickerTest(KodiTestCase):
                 version_menu.choose(window)
             self.assertEqual([p.get('resolution') for p in version_tv.preferences(later)], ['4k'])
 
+    def test_a_season_preference_is_saved_for_both_series_or_for_neither(self):
+        # CodeRabbit on #109: the copy's series kept the new preference when the opened series' write failed
+        from lib import version_sources, version_state, version_tv
+
+        manager = mock.Mock(_currentServerUUID='server', _currentUserID='viewer')
+        opened, copy = self.episode('11', 'a', '1080'), self.episode('21', 'b', '4k')
+        opened.set('grandparentGuid', 'plex://show/a')
+        copy.set('grandparentGuid', 'plex://show/b')
+        save, writes = version_state._save, []
+
+        def first_write_only(store):
+            writes.append(store)
+            return save(store) if len(writes) == 1 else False
+
+        with (
+            mock.patch.object(ensure_plex_interface(), 'playbackManager', manager),
+            mock.patch.object(version_state, '_save', side_effect=first_write_only),
+        ):
+            window = mock.Mock(
+                video=copy,
+                versionOrigin=opened,
+                versionChoices=version_sources.sources(opened) + version_sources.sources(copy),
+                versionLookup=version_sources.Lookup(copy),
+                versionPreferences=(),
+                versionMissing=False,
+                versionRow=mock.Mock(),
+                _writeGuard=kodigui.WriteGuard(),
+            )
+            window.episodeListControl.getSelectedItem.return_value = window.versionRow
+            window.versionRow.dataSource = copy
+            with mock.patch.object(version_menu, 'showOptionsDialog', return_value='season'):
+                version_menu.choose(window)
+            preferred = [[p.get('resolution') for p in version_tv.preferences(e)] for e in (copy, opened)]
+        self.assertEqual(preferred[0], preferred[1])
+
     def test_a_listing_fetched_for_one_viewer_is_not_stamped_for_the_next(self):
         import threading
         from lib import version_tv

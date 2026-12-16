@@ -112,6 +112,25 @@ def kept(saved, choice=True):
     return saved is not False
 
 
+def save(choice, manual, title, origin=None, cleared=()):
+    """choice saved as its item's file (manual), or Automatic for the cleared items, then as the title's choice (title).
+    Both are saved or neither: when a write fails, the items' saved files are put back and the choice holds for this
+    playback only, as kept() says, after a restart too. False then."""
+    items = [choice.item] if manual else list(cleared)
+    states = versions.saved_states(items)
+    if manual:
+        saved = versions.remember(choice.item, choice.media)
+    else:
+        saved = all([versions.clear(item) for item in items])
+    if saved and title:
+        saved = version_state.remember(choice, manual, origin=origin)
+    if not saved:
+        if not versions.restore(states):
+            util.LOG('Versions: the saved files could not be put back after a failed version choice')
+        versions.hold(choice.item, choice.media)
+    return saved
+
+
 def selected(choices, item):
     return progress.active(choices, item)
 
@@ -170,10 +189,7 @@ def direct(item, restart=False):
         if not choice:
             return None
         if choice is eligible[index]:
-            saved = versions.remember(choice.item, choice.media)
-            if saved and across:
-                saved = version_state.remember(choice, True, origin=item)
-            kept(saved)
+            kept(save(choice, True, across, origin=item))
         return prepared(choice)
     if not choice:
         preferences = ()
@@ -456,13 +472,8 @@ def choose(window, restart=False):
     if picked == 'season' and checked:
         from lib import version_tv
 
-        saved = version_tv.prefer(checked)
-        origin = window.versionOrigin
-        if saved and version_tv.series(origin) != version_tv.series(checked.item):
-            # the rest of the queue still belongs to the opened title's series
-            wanted = checked.item
-            record = version_state.get(wanted, 'tv', version_tv.preference_key(wanted, str(wanted.parentIndex)))
-            saved = version_state.put(origin, 'tv', version_tv.preference_key(origin, str(origin.parentIndex)), record)
+        # the rest of the queue still belongs to the opened title's series
+        saved = version_tv.prefer(checked, origin=window.versionOrigin)
         kept(saved, choice=False)
         window.versionPreferences = version_tv.preferences(window.video)
         return True
@@ -519,13 +530,15 @@ def choose(window, restart=False):
             return True
         saved = True
         if choice is proposed:
+            saved = save(
+                choice,
+                picked != 'auto',
+                ranking.enabled(window.video.server, window.video.TYPE),
+                origin=window.versionOrigin,
+                cleared=[source.item for source in ranking.current_edition(choices, window.video)],
+            )
             if picked == 'auto':
-                saved = all([versions.clear(source.item) for source in ranking.current_edition(choices, window.video)])
                 ranking.apply_automatic([choice])
-            else:
-                saved = versions.remember(choice.item, choice.media)
-            if saved and ranking.enabled(window.video.server, window.video.TYPE):
-                saved = version_state.remember(choice, picked != 'auto', origin=window.versionOrigin)
         window.versionToken = object()
         window.versionReconciled = True
         window.versionPending = False

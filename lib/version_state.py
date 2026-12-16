@@ -215,7 +215,8 @@ def put(item, kind, identity, value):
 
 
 def put_all(item, records):
-    """Several records in one write: none of them is saved without the others. False when the write failed."""
+    """Several records in one write: none of them is saved without the others. A record of another item names it
+    first: (item, kind, identity, value). False when the write failed."""
     return _write(item, lambda store: records)
 
 
@@ -227,7 +228,7 @@ def _write(item, build):
         store = _load().copy()
         if _UNREADABLE:
             return
-        changed = [_put(store, item, kind, identity, value) for kind, identity, value in build(store)]
+        changed = [_put(store, *(record if len(record) == 4 else (item,) + tuple(record))) for record in build(store)]
         if any(changed):
             return _save(store)
         return True
