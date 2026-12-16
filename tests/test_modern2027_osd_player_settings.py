@@ -276,6 +276,19 @@ class ApplyChangesTest(SettingsTestCase):
         self.assertTrue(self.dialog.videoPausedForAudioStreamChange)
 
 
+    def test_the_seek_back_after_an_audio_switch_counts_from_the_start_of_the_title(self):
+        # the player's own time is the file's: in part two (it starts at 1800 s) the seek takes whole-title time
+        self.player.playerObject.startOffset = 1800
+        self.dialog.useAlternateSeek = True
+        self.player.position = 100.0
+        ENV.cond_visibility['Player.Paused'] = False
+        self.video.audio = 'ger-ac3'
+
+        self.assertTrue(self.dialog.applyVideoSettingsChanges())
+
+        self.assertEqual(self.seeks(), [(1_898_500, False)])
+
+
 class ButtonsTest(SettingsTestCase):
     def test_vs10s_player_info(self):
         for choice, opened in ((playersettings.VS10_PLAYER_INFO, True), (None, False)):

@@ -466,9 +466,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         if marker.startTimeOffset > self.duration:
                             continue
 
-                        # skip intro markers that are too late
+                        # skip intro markers that are too late (counted from the start of the playing part)
+                        partStart = getattr(self.handler.player.playerObject, "startOffset", 0) * 1000
                         if (marker.type == "intro"
-                                and marker.startTimeOffset > util.addonSettings.introMarkerMaxOffset * 1000):
+                                and marker.startTimeOffset - partStart > util.addonSettings.introMarkerMaxOffset * 1000):
                             util.DEBUG_LOG("Throwing away intro marker {}, as its start time offset is bigger than the"
                                            " configured maximum", marker)
                             continue
@@ -1792,7 +1793,9 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                         if not xbmc.getCondVisibility('Player.Paused'):
                             self.videoPausedForAudioStreamChange = True
                             self.handler.player.control('pause')
-                        self.doSeek(offset=max(self.handler.player.getTime() * 1000 - 1500, 1500))
+                        # doSeek() takes whole-title time: this file starts at startOffset in it
+                        self.doSeek(offset=self.player.playerObject.startOffset * 1000
+                                    + max(self.handler.player.getTime() * 1000 - 1500, 1500))
                     return True
 
             util.LOG("Media settings have changed and are not directly applicable, restarting video: {}", changed)

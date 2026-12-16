@@ -1448,7 +1448,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if not xbmc.getCondVisibility('Player.Paused'):
                             self.videoPausedForAudioStreamChange = True
                             self.handler.player.control('pause')
-                        self.doSeek(offset=max(self.handler.player.getTime() * 1000 - 1500, 1500))
+                        # doSeek() takes whole-title time: this file starts at startOffset in it
+                        self.doSeek(offset=self.player.playerObject.startOffset * 1000
+                                    + max(self.handler.player.getTime() * 1000 - 1500, 1500))
                     return True
 
             util.LOG("Media settings have changed and are not directly applicable, restarting video: {}", changed)

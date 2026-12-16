@@ -260,6 +260,7 @@ class PlexPlayer(BasePlayer):
             self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(self.item, self.media, index)
             self.item.mediaChoice = self.choice
             self.item.resetStreams()
+            self.item._current_subtitle_idx = None  # an index into the other file's tracks
         position = self.seekValue - start
         if position > 0:
             position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
@@ -282,6 +283,7 @@ class PlexPlayer(BasePlayer):
                                            hdr=not self.item.settings.getPreference("disable_hdr", False))
             # The player reads the played file's markers and chapters from the item (decision D16).
             self.item.markers, chapters = server.watchInfo(self.item, part.id, watch.result())
+            attempt.partStart = start / 1000.0
         except PlaybackRefused as e:
             raise DecisionFailure(e.reason, e.message)
         except SiloError as e:
@@ -308,7 +310,8 @@ class PlexPlayer(BasePlayer):
         obj.live = False
         obj.partIndex = index
         obj.startOffset = start / 1000.0
-        obj.partDuration = part.duration.asInt() or obj.duration
+        # a last file without a length gets what is left of the runtime, the item's when the presentation has none
+        obj.partDuration = part.duration.asInt() or max(0, (obj.duration or self.item.duration.asInt()) - start)
         if not pinned and index + 1 < len(parts) and part.duration.asInt():
             # The end callback builds the next attempt lazily, after this one finishes. The links only place the
             # later files on the timeline (the OSD adds up their lengths), as far as their lengths are known.
@@ -459,6 +462,9 @@ class PlexPlayer(BasePlayer):
         return self.metadata and self.metadata.startOffset or 0
 
     def offsetIsValid(self, offset_seconds):
+        if not self.metadata.partDuration:
+            # the part's length is unknown: Kodi's own total time bounds the seek (SeekPlayerHandler.seekAbsolute())
+            return self.metadata.startOffset <= offset_seconds
         return self.metadata.startOffset <= offset_seconds < self.metadata.startOffset + (self.metadata.partDuration / 1000)
 
     def isLiveHls(url=None, headers=None):
