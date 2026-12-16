@@ -1370,8 +1370,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.skipByOffset(step, without_osd, immediate=immediate)
 
     def skipByOffset(self, offset, without_osd=False, immediate=False):
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         if offset is not None:
             if not self.seekByOffset(offset, without_osd=without_osd):
@@ -2061,8 +2060,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self._ignoreInput = settings_changed
         offset = self.selectedOffset if offset is None else offset
 
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         self.resetSkipSteps()
         self.updateProgress(offset=offset)
@@ -2508,6 +2506,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.doSeek(target)
             return False
 
+        # the viewer (or the countdown) ends the video here, from the button's lead-in too: the credits count as reached,
+        # as the end-of-video timeline below tells Plex
+        if hasattr(self.handler, "creditMarkerHit"):
+            self.handler.creditMarkerHit = "final"
+
         # tell plex we've arrived at the end of the video
         self.sendTimeline(state=self.player.STATE_STOPPED, t=self.duration - 1000)
 
@@ -2572,9 +2575,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.resetAutoSeekTimer(None)
 
     def _handleSkipMarkerBack(self):
-        if self.countingDownMarker:
-            if util.addonSettings.skipMarkerTimerCancel:
+        with self._getMarkerLock():
+            counting = self.countingDownMarker
+            # checked and cancelled under one hold: a tick between the two may put another marker's countdown on show
+            cancelled = counting and util.addonSettings.skipMarkerTimerCancel
+            if cancelled:
                 self.displayMarkers(cancelTimer=True)
+        if counting:
+            if cancelled:
                 if not self.osdVisible():
                     self.setFocusId(self.NO_OSD_BUTTON_ID)
                 return True
@@ -2610,14 +2618,33 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 should_immediate = True
             else:
                 return False
-        if should_cancel:
-            self.displayMarkers(cancelTimer=True)
-            return True
+            if should_cancel:
+                # under the lock that checked the countdown: a tick may put another marker's on show after it
+                self.displayMarkers(cancelTimer=True)
+                return True
         if should_immediate:
             self.displayMarkers(immediate=True)
             self.hideOSD(skipMarkerFocus=True)
             return True
         return False
+
+    def cancelMarkerTimerForSeek(self):
+        """A seek is being applied: the playhead's marker's countdown is cancelled, no auto-skip. One the seek preview
+        shows (another marker's, or none at the playhead) is just cleared: the marker the seek lands in still auto-skips."""
+        with self._getMarkerLock():
+            if not self.countingDownMarker:
+                return
+            owner = self._currentMarker
+            if owner is self.getCurrentMarkerDef():
+                self.displayMarkers(cancelTimer=True)
+                return
+            self.countingDownMarker = False
+            setattr(self, owner["markerAutoSkipShownTimer"], None)
+            self.setProperty('show.markerSkip', '')
+            self.setProperty('show.markerSkip_OSDOnly', '')
+            self.setProperty('marker.countdown', '')
+            self._currentMarker = None
+        self._updateOSDSignal()
 
     def displayMarkers(self, cancelTimer=False, immediate=False, onlyReturnIntroMD=False, setSkipped=False,
                        offset=None, setMarkersSkipped=False):

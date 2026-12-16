@@ -1827,8 +1827,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._ignoreInput = settings_changed
         offset = self.selectedOffset if offset is None else offset
 
-        if self.countingDownMarker:
-            self.displayMarkers(cancelTimer=True)
+        self.cancelMarkerTimerForSeek()
 
         self.resetSkipSteps()
         self.updateProgress(offset=offset)
