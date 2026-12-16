@@ -327,7 +327,9 @@ def load(window, row=None, retry=False):
             progress.reconcile(results)
             eligible, edition = editions(results, video, across)
             if eligible and not window.playBtnClicked and not getattr(window, 'fromPlayback', False):
-                record = version_state.saved(video, edition) if across else {}
+                # a one-time choice (Open from, a resume on another file) outranks the saved one for this visit
+                once = vars(video).get('resumeVersion')
+                record = version_state.saved(video, edition) if across and not once else {}
                 choice = version_state.match(eligible, record) if record else None
                 if record:
                     window.versionMissing = choice is None
