@@ -242,6 +242,27 @@ class InitializationTest(KodiTestCase):
         self.assertIs(handler.seeking, handler.NO_SEEK)
         handler.sessionEnded.assert_called_once_with()
 
+    def test_a_silo_files_end_report_reaches_silo_before_the_next_file_starts(self):
+        # playback-m20: the next file's start retires this file's Silo attempt, and Silo drops a report sent for a
+        # retired attempt, so the end-of-file report must be answered first
+        for platform, waits in (('silo', True), (None, False)):
+            with self.subTest(platform=platform):
+                self.p = Playback()
+                self.start()
+                handler = self.p.handler
+                self.p.video.server = SimpleNamespace(platform=platform)
+                self.obj.hasMoreParts = lambda: True
+                self.obj.getNextPartOffset = lambda: 1800000
+                order = Mock()
+                handler.updateNowPlaying = order.report
+                app = SimpleNamespace(nowplayingmanager=order.manager)
+                with patch.object(player.plexapp.util, 'APP', app, create=True), \
+                        patch.object(self.p, '_playVideo', order.next):
+                    handler.onPlayBackEnded()
+                calls = [name for name, args, kwargs in order.mock_calls]
+                expected = ['report', 'manager.waitForTimelines', 'next'] if waits else ['report', 'next']
+                self.assertEqual(calls, expected)
+
     def test_failure_recovery_cannot_cancel_newer_pending_preparation(self):
         for event in ('onPlayBackFailed', 'onPlayBackError'):
             for boundary in ('reachability', 'notification', 'stop-entry'):

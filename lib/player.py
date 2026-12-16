@@ -1267,6 +1267,10 @@ class SeekPlayerHandler(BasePlayerHandler):
 
         if self.player.playerObject.hasMoreParts():
             self.updateNowPlaying(state=self.player.STATE_PAUSED)  # To for update after seek
+            if getattr(getattr(self.player.video, 'server', None), 'platform', None) == 'silo':
+                # the next file's start retires this file's attempt, and Silo drops a report for a retired one: let
+                # this file's end-of-file report be answered first, so Silo keeps its final position
+                plexapp.util.APP.nowplayingmanager.waitForTimelines(2)
             self.seeking = self.SEEK_IN_PROGRESS
             outgoing = self.player.playerObject
             try:
