@@ -135,25 +135,29 @@ def _conflicts(ids, known):
 
 
 def get(item, kind, identity):
+    with _LOCK:
+        return _get(_load(), item, kind, identity)
+
+
+def _get(store, item, kind, identity):
+    """get() from store, read under _LOCK."""
     name = key(item, kind, identity)
     if not name:
         return {}
-    with _LOCK:
-        store = _load()
-        names = [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity))
-        ids = version_sources.external_ids(item)
-        # a newer alias of a title with conflicting IDs doesn't hide this title's own record
-        found = [
-            (store[n].get('_at', 0), -i, n)
-            for i, n in enumerate(names)
-            if n in store and not _conflicts(ids, store[n].get('ids'))
-        ]
-        if not found:
-            return {}
-        # copies with different IDs keep the record under several keys: the newest write, else this key
-        name = max(found)[2]
-        store.move_to_end(name)
-        return _plain(store[name])
+    names = [name] + list(shared_keys(item, kind, identity)) + list(legacy_keys(item, kind, identity))
+    ids = version_sources.external_ids(item)
+    # a newer alias of a title with conflicting IDs doesn't hide this title's own record
+    found = [
+        (store[n].get('_at', 0), -i, n)
+        for i, n in enumerate(names)
+        if n in store and not _conflicts(ids, store[n].get('ids'))
+    ]
+    if not found:
+        return {}
+    # copies with different IDs keep the record under several keys: the newest write, else this key
+    name = max(found)[2]
+    store.move_to_end(name)
+    return _plain(store[name])
 
 
 def _plain(value):
@@ -213,12 +217,18 @@ def put(item, kind, identity, value):
 def put_all(item, records):
     """Several records in one write: none of them is saved without the others. A record of another item names it
     first: (item, kind, identity, value). False when the write failed."""
+    return _write(item, lambda store: records)
+
+
+def _write(item, build):
+    """The records build(store) gives, in one write. build reads them from the store this write replaces, under
+    _LOCK: nothing written meanwhile is lost or decided on from an older copy."""
     with _LOCK:
         # Publish a new snapshot only after the write succeeds. Keep existing hashed keys readable.
         store = _load().copy()
         if _UNREADABLE:
             return
-        changed = [_put(store, *(record if len(record) == 4 else (item,) + tuple(record))) for record in records]
+        changed = [_put(store, *(record if len(record) == 4 else (item,) + tuple(record))) for record in build(store)]
         if any(changed):
             return _save(store)
         return True
@@ -299,31 +309,41 @@ def remember(source, manual, origin=None):
     )
 
 
-def move_edition(source, new):
-    """A Jellyfin file's edition label changed (the Versions menu): what its old edition files for this file - its
-    history, its saved choice and the title's edition preference naming them - moves to new, not left under a name
-    nothing reads any more. Records of the old edition's other files stay, so files can be given editions apart."""
+def move_edition(source, new, label):
+    """A Jellyfin file's edition label changed (the Versions menu): label, its record ({} clears it), and what its old
+    edition files for this file - its history, its saved choice and the title's edition preference naming them - go
+    in one write, so the new name never names records left under the old one. A saved choice of new that names
+    another file stays, and so does this file's under the old name. Records of the old edition's other files stay,
+    so files can be given editions apart. False when the write failed."""
     item, old = source.item, source.edition_id
-    if old == new:
-        return
     named, rating_key, media_id = title(item), str(item.ratingKey), str(source.media.id)
-    records = []
-    history = get(item, 'progress', (named, old))
-    if history.get('item') == rating_key and history.get('file') == media_id:
-        if history.get('at', 0) > get(item, 'progress', (named, new)).get('at', 0):
-            records.append(('progress', (named, new), history))
-        records.append(('progress', (named, old), {}))
-        played = get(item, 'played', rating_key)
-        if played.get('edition') == old:
-            records.append(('played', rating_key, dict(played, edition=new)))
-    choice = get(item, 'choice', (named, old))
-    if choice.get('item') == rating_key and choice.get('media') == media_id:
-        records += [('choice', (named, new), choice), ('choice', (named, old), {})]
-        preference = get(item, 'edition', named)
-        if preference.get('edition') == old:
-            records.append(('edition', named, dict(preference, edition=new)))
-    if records:
-        put_all(item, records)
+
+    def records(store):
+        found = [('label', source.key, label)]
+        if old == new:
+            return found
+        history = _get(store, item, 'progress', (named, old))
+        if history.get('item') == rating_key and history.get('file') == media_id:
+            if history.get('at', 0) > _get(store, item, 'progress', (named, new)).get('at', 0):
+                found.append(('progress', (named, new), history))
+            found.append(('progress', (named, old), {}))
+            played = _get(store, item, 'played', rating_key)
+            if played.get('edition') == old:
+                found.append(('played', rating_key, dict(played, edition=new)))
+        choice = _get(store, item, 'choice', (named, old))
+        taken = _get(store, item, 'choice', (named, new))
+        mine = (rating_key, media_id)
+        # a choice new already has for another file stays the viewer's choice of that edition
+        if (choice.get('item'), choice.get('media')) == mine and (
+            not taken or (taken.get('item'), taken.get('media')) == mine
+        ):
+            found += [('choice', (named, new), choice), ('choice', (named, old), {})]
+            preference = _get(store, item, 'edition', named)
+            if preference.get('edition') == old:
+                found.append(('edition', named, dict(preference, edition=new)))
+        return found
+
+    return _write(item, records)
 
 
 def match(choices, record):

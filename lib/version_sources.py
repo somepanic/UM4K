@@ -29,13 +29,18 @@ class Source:
         return str(self.item.ratingKey), str(self.media.id), self.parts
 
 
+def provided_edition(item, media):
+    """The edition the server gives media, before a name the viewer gave it (Jellyfin's Versions menu)."""
+    return str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
+
+
 def sources(item, offline=False):
     """Playable files; offline=True: every file, offline or not (version_ranking.current_edition())."""
     result = []
     for media in item.media or ():
         if not media.parts or (not offline and any(not p.isAccessible() or not p.isAvailable() for p in media.parts)):
             continue
-        edition = str(media.get('editionTitle') or item.get('editionTitle') or media.get('editionKey') or '')
+        edition = provided_edition(item, media)
         library = str(item.get('librarySectionTitle') or '')
         section = str(item.get('librarySectionID') or '')
         if versions.provider(item.server) == 'jellyfin':
