@@ -207,6 +207,50 @@ class GroupTest(KodiTestCase):
         self.assertEqual(shown[0].viewOffset.asInt(), 40000)
         self.assertEqual(row.versionChanged, [shown[0]])
 
+    def test_a_manual_edition_choice_survives_the_order_of_copies_with_different_ids(self):
+        from lib import version_groups as groups, version_sources, version_state
+
+        a = self.movie('1', 'Original', guid='local://1', external_tmdb='5')
+        b = self.movie('2', 'Extended', guid='local://2', external_tmdb='5', external_imdb='tt1')
+        version_state.remember(version_sources.sources(b)[0], True)
+        for order in ([a, b], [b, a]):
+            self.assertEqual(groups.representative(order)[0].ratingKey, '2')
+            self.assertEqual(groups.group(order, 'home')[0].ratingKey, '2')
+
+    def test_a_page_that_repeats_a_row_does_not_duplicate_the_copy(self):
+        from lib import version_groups as groups
+
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        a, b = self.movie('1'), self.movie('2')
+        shown = groups.home(row, [a, b], False)
+        groups.home(row, [b, self.movie('3', guid='plex://movie/z')], False, extend=True)
+        self.assertEqual([copy.ratingKey for copy in shown[0].searchCopies], ['1', '2'])
+        self.assertEqual(row.versionOffset, 4)
+
+    def test_raw_offset_advances_for_pages_the_grouping_skips(self):
+        from lib import version_groups as groups
+
+        def seasons(count):
+            return [mock.Mock(TYPE='season', server=self.server) for _ in range(count)]
+
+        # a page of seasons only, after a grouped page and as the first page
+        row = mock.Mock(hubIdentifier='jellyfin.home.favorites', key='/favorites', is_watchlist=False)
+        groups.home(row, [self.movie(str(i), guid='plex://movie/%d' % i) for i in range(3)], False)
+        page = seasons(4)
+        self.assertEqual(groups.home(row, page, False, extend=True), page)
+        self.assertEqual(row.versionOffset, 7)
+        row = mock.Mock(hubIdentifier='jellyfin.home.favorites', key='/favorites', is_watchlist=False)
+        groups.home(row, seasons(4), False)
+        groups.home(row, [self.movie('1'), self.movie('2')], False, extend=True)
+        self.assertEqual(row.versionOffset, 6)
+        # grouping switched off after the row loaded
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        groups.home(row, [self.movie('1'), self.movie('2')], False)
+        ranking.save(self.server, {'ungrouped': ['home']})
+        page = [self.movie('3', guid='plex://movie/z'), self.movie('4', guid='plex://movie/y')]
+        self.assertEqual(groups.home(row, page, False, extend=True), page)
+        self.assertEqual(row.versionOffset, 4)
+
     def test_home_redraws_a_shown_card_a_later_page_changed(self):
         from lib.windows import home
         from .test_modern2027_see_more import HomePagingTest

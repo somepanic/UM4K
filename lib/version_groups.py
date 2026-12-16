@@ -68,7 +68,8 @@ def add_to_group(index, item):
     return group
 
 
-def split(items):
+def bind_episodes(items):
+    """Give listed Jellyfin episodes the series key their cached copies share."""
     from jellynet.discovery_index import bind_cached
 
     episodes: dict = {}
@@ -77,6 +78,10 @@ def split(items):
             episodes.setdefault(id(item.server), []).append(item)
     for rows in episodes.values():
         bind_cached(rows, sources.compatible)
+
+
+def split(items):
+    bind_episodes(items)
     slots = []
     index = {}
     for item in items:
@@ -215,12 +220,15 @@ def area_for(hub, resume):
 
 def home(hub, items, resume, extend=False):
     area = area_for(hub, resume)
-    if not area or not enabled(items, area) or not any(getattr(i, 'TYPE', None) in KINDS for i in items):
+    if not area:
+        return items
+    # Count every raw row, grouped or not: the rail asks the server for the page after them.
+    hub.versionOffset = (vars(hub).get('versionOffset', 0) if extend else 0) + len(items)
+    if not enabled(items, area) or not any(getattr(i, 'TYPE', None) in KINDS for i in items):
         return items
     scope = versions.scope(items[0])[:3] if getattr(items[0], 'TYPE', None) in KINDS else None
     previous = vars(hub).get('versionCards', []) if extend and vars(hub).get('versionProfile') == scope else []
     hub.versionProfile = scope
-    hub.versionOffset = (vars(hub).get('versionOffset', 0) if extend else 0) + len(items)
     added = []
     changed = []
     earlier = {id(i) for i in previous}
@@ -229,7 +237,15 @@ def home(hub, items, resume, extend=False):
             if len(slot) > 1:
                 first = slot[0]
                 originals = vars(first).get('searchCopies') or [_clone(first)]
-                first.searchCopies = originals + slot[1:]
+                # a page can repeat a row already in the card
+                known = {(versions.scope(m)[:3], str(m.ratingKey)) for m in originals}
+                fresh = []
+                for copy in slot[1:]:
+                    ident = versions.scope(copy)[:3], str(copy.ratingKey)
+                    if ident not in known:
+                        known.add(ident)
+                        fresh.append(copy)
+                first.searchCopies = originals + fresh
                 first.versionScopeCard = versions.scope(first)
                 # the card already on screen takes its copies' newest progress, as card() gives a new one
                 shown = first.viewOffset.asInt(), first.viewCount.asInt()
@@ -262,7 +278,12 @@ class PagedCards:
         self.entries[start : start + len(items)] = items
         incoming = list(range(start, start + len(items)))
         self.loaded.update(incoming)
-        if start < self.next_start:
+        indexed = [self.entries[pos] for pos in self.loaded if self.entries[pos] and pos not in incoming]
+        unbound = {id(item) for item in indexed if not item.get('versionSeries')}
+        bind_episodes([item for item in self.entries if item])
+        # a copy cached since an earlier page binds episodes that are already indexed under their old key
+        rebound = any(item.get('versionSeries') for item in indexed if id(item) in unbound)
+        if start < self.next_start or rebound:
             # An earlier page can change which item represents a group.
             self.positions = list(range(len(self.entries)))
             self.visible = [False] * len(self.entries)
