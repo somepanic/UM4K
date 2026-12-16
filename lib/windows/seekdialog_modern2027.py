@@ -19,14 +19,10 @@ import weakref
 from kodi_six import xbmc
 from kodi_six import xbmcgui
 from plexnet import plexapp
-from plexnet.exceptions import ServerNotOwned, NotFound
-from plexnet.util import AttributeDict
-from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_ATTRIBUTE_TYPES
 
 import lib.cache  # noqa: F401 (Plex Uno's methods as they are)
 from lib import util
 from lib.kodijsonrpc import builtin
-from lib.language_util import getNativeLanguages
 from lib.util import T
 from . import busy
 from . import kodigui
@@ -797,139 +793,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         finally:
             kodigui.BaseDialog.doClose(self)
 
-    def showPPIDialog(self, real_ppi=False, debug=False):
-        from lib.cache import kcm
-        if self.getProperty('show.PPI'):
-            if real_ppi:
-                self.setProperty('show.PPI', '')
-                if debug:
-                    xbmc.executebuiltin('Action(playerdebug)')
-                    self._playerDebugActive = True
-                else:
-                    xbmc.executebuiltin('Action(playerprocessinfo)')
-                    self._playerNativePPIActive = True
-            return
-
-        for attrib in SESSION_ATTRIBUTE_TYPES.values():
-            self.setProperty('ppi.%s' % attrib.label, "")
-
-        self.setProperty('show.PPI', '1')
-        self.setProperty('ppi.Status', 'Loading ...')
-
-        def getVideoSession(currentVideo):
-            return currentVideo.server.findVideoSession(self.handler.sessionID, currentVideo.ratingKey)
-
-        if util.KODI_BUILD_NUMBER < 2090821:
-            try:
-                cache = int(xbmc.getInfoLabel('Player.ProgressCache')) - int(xbmc.getInfoLabel('Player.Progress'))
-                self.setProperty('ppi.Buffered', str(cache))
-            except:
-                pass
-
-        self.setProperty('ppi.BufferMB', str(kcm.memorySize))
-        if kcm.readFactor > 0:
-            self.setProperty('ppi.ReadFactor', str(kcm.readFactor))
-        else:
-            self.setProperty('ppi.AReadFactor', 'Adaptive')
-
-        tries = 0
-        while not self.player.started and tries < 50:
-            util.MONITOR.waitForAbort(0.1)
-            tries += 1
-
-        if tries >= 50:
-            self.hidePPIDialog()
-            return
-
-        info = None
-        currentVideo = self.player.video
-        try:
-            videoSession = None
-            elapsed = 0
-            while not videoSession:
-                if elapsed >= 2:
-                    raise NotFound
-
-                videoSession = getVideoSession(currentVideo)
-                if videoSession:
-                    break
-
-                util.MONITOR.waitForAbort(0.5)
-                elapsed += 0.5
-
-            # fill attributes
-            info = VideoSessionInfo(videoSession, currentVideo, currentVideo.server.anyLANConnection)
-
-        except ServerNotOwned:
-            # timeline response data fallback
-            elapsed = 0
-            try:
-                while not self.lastTimelineResponse:
-                    if elapsed > 10:
-                        raise NotFound
-
-                    util.MONITOR.waitForAbort(0.1)
-                    elapsed += 0.1
-
-                info = VideoSessionInfo(None, currentVideo,
-                                        currentVideo.server.anyLANConnection,
-                                        incompleteSessionData=self.lastTimelineResponse)
-            except NotFound:
-                self.setProperty('ppi.Status', 'Info not available (data not found)')
-
-            except:
-                util.ERROR()
-
-        except NotFound:
-            util.DEBUG_LOG("PPI: Couldn't find session: {}", self.handler.sessionID)
-            try:
-                for s in currentVideo.server.sessions:
-                    util.DEBUG_LOG(
-                        "PPI: candidate session: id={} ratingKey={} sessionKey={} playbackId={}, "
-                        "wanted: id={} ratingKey={}",
-                        s.session and s.session.id, s.ratingKey, getattr(s, "sessionKey", None),
-                        getattr(getattr(s, "player", None), "playbackId", None),
-                        self.handler.sessionID, currentVideo.ratingKey)
-            except:
-                util.ERROR()
-            self.setProperty('ppi.Status', 'Info not available (session not found)')
-
-        except:
-            util.ERROR()
-
-        if info:
-            self.setProperty('ppi.Status', '')
-            for attrib in info.attributes.values():
-                self.setProperty('ppi.%s' % attrib.label, attrib.value)
-
-    def skipChapter(self, forward=True, without_osd=False):
-        lastSelectedOffset = self.selectedOffset
-        util.DEBUG_LOG('chapter skipping from {0} with forward {1}', lastSelectedOffset, forward)
-        if forward:
-            nextChapters = [c for c in self.chapters if c.startTime() > lastSelectedOffset]
-            util.DEBUG_LOG('Found {0} chapters among {1}', lambda: len(nextChapters),
-                           lambda: len(self.chapters))
-            if len(nextChapters) == 0:
-                return False
-            chapter = nextChapters[0]
-        else:
-            startTimeLimit = lastSelectedOffset - 2000
-            if startTimeLimit < 0:
-                startTimeLimit = 0
-            lastChapters = [c for c in self.chapters if c.startTime() <= startTimeLimit]
-            util.DEBUG_LOG('Found {0} chapters among {1}', lambda: len(lastChapters),
-                           lambda: len(self.chapters))
-            if len(lastChapters) == 0:
-                return False
-            chapter = lastChapters[-1]
-
-        if chapter.tag:
-            util.DEBUG_LOG('Skipping to chapter: {}', chapter.tag)
-
-        util.DEBUG_LOG('New start time is {0}', lambda: chapter.startTime())
-        self.skipByOffset(chapter.startTime() - lastSelectedOffset, without_osd=without_osd)
-        return True
-
     def holdSafeSeekAt(self, pending):
         """
         With hold to scan on, when a step's auto-seek is due, given the one pending (a time, or None/0). A seek's
@@ -1169,31 +1032,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.syncRows()
         self.updateRowHint(self.MAIN_BUTTON_ID)
 
-    def videoSettingsHaveChanged(self):
-        changed = AttributeDict(video=False, audio=False, subtitle=False, reload=False)
-        if self.player.video.settings.prefOverrides != self.initialVideoSettings:
-            changed.video = True
-            changed.reload = True
-        if self.player.video.selectedAudioStream() != self.initialAudioStream:
-            changed.audio = True
-            if not self.isDirectPlay:
-                changed.reload = True
-
-        if changed.video or changed.audio:
-            self.initialVideoSettings = dict(self.player.video.settings.prefOverrides)
-            self.initialAudioStream = self.player.video.selectedAudioStream()
-
-        sss = self.currentSubtitleStream()
-        if sss != self.initialSubtitleStream:
-            util.DEBUG_LOG("Subtitle changed from {} to {} (deselect: {})", self.initialSubtitleStream, sss,
-                           util.getSetting("disable_subtitle_languages"))
-            self.initialSubtitleStream = sss
-            changed.subtitle = True
-            if self.isTranscoded:
-                changed.reload = True
-
-        return changed
-
     def repeatMode(self):
         """'off', 'all' or 'one': the play queue's, or Kodi's own without one."""
         pl = self.handler.playlist
@@ -1373,11 +1211,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         """
         if playersettings.showVS10Dialog(anchor=playersettings.OSD_MENU_ANCHOR) is playersettings.VS10_PLAYER_INFO:
             xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
-
-    def currentSubtitleStream(self):
-        """The selected subtitle stream as videoSettingsHaveChanged() compares it."""
-        return self.player.video.selectedSubtitleStream(
-            deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
 
     def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
                      ref="_current_subtitle_idx"):
@@ -2212,53 +2045,16 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._endScan()
         super(Modern2027SeekDialog, self).onPlayBackFailed()
 
-    def onTimeKeeperCallback(self, tick=True):
-        """
-        called by playbackTimer periodically, sets playback time/ends in UI
-        """
-        force_tick = self.handler.player.isExternal
+    def _lanConnection(self, video):
+        # the server the video plays from, not the one selected
+        return video.server.anyLANConnection
 
-        # we might be a little early on slower systems
-        if not force_tick:
-            if not self.started or not self.handler.player.playerObject:
-                return
+    def _idleClockHeld(self):
+        # not paused for a scan: one can run a while with no key pressed
+        return bool(self._seekPaused or self._scan)
 
-            if self.stopPlaybackOnIdle:
-                if self.idleTime and time.time() - self.idleTime >= self.stopPlaybackOnIdle:
-                    util.LOG("Player has been idle for {}s, stopping.", int(time.time() - self.idleTime))
-                    self.handler.stoppedManually = True
-                    self.sendTimeline(state=self.player.STATE_STOPPED)
-                    self.handler.player.stopAndWait()
-                    return
-
-                # not paused for a scan: one can run a while with no key pressed
-                if not self.idleTime and not (self._seekPaused or self._scan) \
-                        and xbmc.getCondVisibility('Player.Paused'):
-                    self.idleTime = time.time()
-
-        # force_tick is enabled when we're using an external player. In this case we simply count the time spent while
-        # the external player is open and report that to the PMS
-        if tick and (xbmc.getCondVisibility('Player.HasVideo + Player.Playing') or force_tick):
-            self.timeKeeperTime += 1000
-            self.playbackTime += 1000
-
-        if force_tick:
-            return
-
-        # Update buffer state in PPI if open and old Kodi version
-        if util.KODI_BUILD_NUMBER < 2090821 and self.getProperty('show.PPI'):
-            try:
-                cache = int(xbmc.getInfoLabel('Player.ProgressCache')) - int(xbmc.getInfoLabel('Player.Progress'))
-                self.setProperty('ppi.Buffered', str(cache))
-            except:
-                pass
-
-        # Only updateCurrent when not in DirectPlay mode. Otherwise the Kodi time functions will be used by the skin.
-        if self.isDirectPlay:
-            return
-
-        self.updateCurrent(
-            update_position_control=not self._seeking and not self._applyingSeek, atOffset=self.timeKeeperTime)
+    def _closePlaylistDialog(self):
+        pass
 
     def tick(self, offset=None, waitForBuffer=False):
         """
@@ -2374,21 +2170,3 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if focusButton:
             # the timeline: OK there plays/pauses, left/right seek, down reaches the buttons
             self.setFocusId(self.MAIN_BUTTON_ID)
-
-    def hideOSD(self, skipMarkerFocus=False, closing=False):
-        util.DEBUG_LOG("SeekDialog: HideOSD: {}, {}", skipMarkerFocus, closing)
-        self.setProperty('show.OSD', '')
-        if closing:
-            self._closing = True
-            util.setGlobalProperty('show_osd', '')
-            util.setGlobalProperty('osd_active', '')
-            return
-
-        self.setFocusId(self.NO_OSD_BUTTON_ID)
-        if not skipMarkerFocus and not self.getProperty('show.markerSkip_OSDOnly') \
-                and self.getProperty('show.markerSkip') and not self.countingDownMarker:
-            self.setFocusId(self.SKIP_MARKER_BUTTON_ID)
-
-        self.resetSeeking()
-        self._osdHideAnimationTimeout = time.time() + self.OSD_HIDE_ANIMATION_DURATION
-        self._updateOSDSignal()

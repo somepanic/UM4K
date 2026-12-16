@@ -1170,6 +1170,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         finally:
             kodigui.BaseDialog.doClose(self)
 
+    def _lanConnection(self, video):
+        """The LAN connection the playback info panel judges the stream by."""
+        return plexapp.SERVERMANAGER.selectedServer.anyLANConnection
+
     def showPPIDialog(self, real_ppi=False, debug=False):
         from lib.cache import kcm
         if self.getProperty('show.PPI'):
@@ -1231,7 +1235,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 elapsed += 0.5
 
             # fill attributes
-            info = VideoSessionInfo(videoSession, currentVideo, plexapp.SERVERMANAGER.selectedServer.anyLANConnection)
+            info = VideoSessionInfo(videoSession, currentVideo, self._lanConnection(currentVideo))
 
         except ServerNotOwned:
             # timeline response data fallback
@@ -1245,7 +1249,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     elapsed += 0.1
 
                 info = VideoSessionInfo(None, currentVideo,
-                                        plexapp.SERVERMANAGER.selectedServer.anyLANConnection,
+                                        self._lanConnection(currentVideo),
                                         incompleteSessionData=self.lastTimelineResponse)
             except NotFound:
                 self.setProperty('ppi.Status', 'Info not available (data not found)')
@@ -1424,6 +1428,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.resetTimeout(fast=hideFast)
             self.hasDialog = False
 
+    def currentSubtitleStream(self):
+        """The selected subtitle stream as videoSettingsHaveChanged() compares it."""
+        return self.player.video.selectedSubtitleStream(
+            deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+
     def videoSettingsHaveChanged(self):
         changed = AttributeDict(video=False, audio=False, subtitle=False, reload=False)
         if self.player.video.settings.prefOverrides != self.initialVideoSettings:
@@ -1438,7 +1447,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.initialVideoSettings = dict(self.player.video.settings.prefOverrides)
             self.initialAudioStream = self.player.video.selectedAudioStream()
 
-        sss = self.player.video.selectedSubtitleStream(deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+        sss = self.currentSubtitleStream()
         if sss != self.initialSubtitleStream:
             util.DEBUG_LOG("Subtitle changed from {} to {} (deselect: {})", self.initialSubtitleStream, sss,
                            util.getSetting("disable_subtitle_languages"))
@@ -2432,6 +2441,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             except:
                 util.ERROR("Couldn't stop timeKeeper")
 
+    def _idleClockHeld(self):
+        """True while a pause is the OSD's own and must not start the idle clock."""
+        return False
+
     def onTimeKeeperCallback(self, tick=True):
         """
         called by playbackTimer periodically, sets playback time/ends in UI
@@ -2451,7 +2464,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.handler.player.stopAndWait()
                     return
 
-                if not self.idleTime and xbmc.getCondVisibility('Player.Paused'):
+                if not self.idleTime and not self._idleClockHeld() and xbmc.getCondVisibility('Player.Paused'):
                     self.idleTime = time.time()
 
         # force_tick is enabled when we're using an external player. In this case we simply count the time spent while
@@ -2980,11 +2993,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.resetSeeking()
         self._osdHideAnimationTimeout = time.time() + self.OSD_HIDE_ANIMATION_DURATION
 
+        self._closePlaylistDialog()
+        self._updateOSDSignal()
+
+    def _closePlaylistDialog(self):
         if self.playlistDialog:
             self.playlistDialog.doClose()
             self.playlistDialogVisible = False
             self.playlistDialog = None
-        self._updateOSDSignal()
 
 
 class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
