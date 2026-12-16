@@ -117,8 +117,14 @@ def representative(items):
     return items[0], len({str(i.get('editionTitle')) for i in items}) > 1
 
 
-def _clone(item):
-    result = type(item)(item.data, initpath=item.initpath, server=item.server, container=item.container)
+def _clone(item, into=None):
+    """A card for item; into: a card on screen, turned into item's card in place, so Home's tile keeps it."""
+    if into is None:
+        result = type(item)(item.data, initpath=item.initpath, server=item.server, container=item.container)
+    else:
+        result = into
+        vars(result).clear()
+        type(item).__init__(result, item.data, initpath=item.initpath, server=item.server, container=item.container)
     result.__dict__.update(vars(item))
     for cls in type(item).__mro__:
         for slot in getattr(cls, '__slots__', ()):
@@ -231,6 +237,7 @@ def home(hub, items, resume, extend=False):
     hub.versionProfile = scope
     added = []
     changed = []
+    recarded = []
     earlier = {id(i) for i in previous}
     for slot in split(previous + list(items)):
         if id(slot[0]) in earlier:
@@ -250,13 +257,22 @@ def home(hub, items, resume, extend=False):
                 # the card already on screen takes its copies' newest progress, as card() gives a new one
                 shown = first.viewOffset.asInt(), first.viewCount.asInt()
                 version_progress.cards([first] + first.searchCopies)
-                if (first.viewOffset.asInt(), first.viewCount.asInt()) != shown:
+                best, _ = representative(first.searchCopies)
+                if best is not first.searchCopies[0]:
+                    # a later copy is the one the card opens now (open_card()): the card becomes that copy's
+                    copies = [best] + [i for i in first.searchCopies if i is not best]
+                    _clone(best, into=first)
+                    first.searchCopies = copies
+                    first.versionScopeCard = versions.scope(best)
+                    recarded.append(first)
+                elif (first.viewOffset.asInt(), first.viewCount.asInt()) != shown:
                     changed.append(first)
         else:
             added.append(card(slot))
     hub.versionCards = previous + added
-    # Home redraws these tiles (HomeWindow._showHub())
+    # Home redraws these tiles' progress, and draws the re-carded ones again (HomeWindow._showHub())
     hub.versionChanged = changed
+    hub.versionRecarded = recarded
     return added
 
 

@@ -272,6 +272,46 @@ class GroupTest(KodiTestCase):
         self.assertEqual(tile.getProperty('progress'), home.util.getProgressImage(card))
         self.assertTrue(tile.getProperty('progress'))
 
+    def test_a_later_page_copy_that_becomes_the_representative_re_cards_the_shown_card(self):
+        # ranking-m24: the card shown kept the first page's edition while opening it picked the later copy
+        from lib import version_groups as groups
+
+        row = mock.Mock(hubIdentifier='movie.recentlyadded', key='/hubs/added', is_watchlist=False)
+        shown = groups.home(row, [self.movie('1', 'Original', duration='7200000')], False)
+        later = self.movie('2', 'Extended', duration='7200000', viewOffset='40000', lastViewedAt='20')
+        self.assertEqual(groups.home(row, [later], False, extend=True), [])
+        card = shown[0]
+        self.assertEqual((card.ratingKey, card.editionTitle, card.viewOffset.asInt()), ('2', 'Extended', 40000))
+        self.assertIs(groups.open_card(card), later)
+        self.assertEqual([copy.ratingKey for copy in card.searchCopies], ['2', '1'])
+        self.assertEqual(row.versionRecarded, [card])
+
+    def test_home_draws_a_re_carded_card_again(self):
+        from lib.windows import home
+        from .test_modern2027_see_more import HomePagingTest
+
+        win, row = HomePagingTest.window(self, rail=True)
+        row.more = mock.Mock()
+        row.more.asBool.return_value = True
+        card = self.movie('1', 'Extended', duration='7200000', viewOffset='40000')
+        tile = home.kodigui.ManagedListItem('', data_source=card)
+        control = win.hubControls[0]
+        control.items.insert(0, tile)
+
+        def grouped(hub, items, resume, extend=False):
+            hub.versionRecarded = [card]
+            return []
+
+        with mock.patch.object(home.version_groups, 'home', side_effect=grouped), \
+                mock.patch.object(win, '_loadHubPage'), \
+                mock.patch.object(win, 'createListItem', side_effect=lambda obj, wide=False: home.kodigui.ManagedListItem(
+                    'drawn', data_source=obj)):
+            win._showHub(row, hubitems=[self.movie('2')], index=0, with_progress=True)
+        pos, drawn = control.replaceItem.call_args[0]
+        self.assertEqual(pos, 0)
+        self.assertIs(drawn.dataSource, card)
+        self.assertEqual(drawn.getProperty('progress'), home.util.getProgressImage(card))
+
     def test_distinct_same_library_entries_survive_a_provider_id_collision(self):
         from lib import version_groups as groups
 
