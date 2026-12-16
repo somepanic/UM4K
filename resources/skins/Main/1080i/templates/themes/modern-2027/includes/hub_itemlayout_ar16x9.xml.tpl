@@ -78,27 +78,7 @@
             <!-- Progress bar: the poster tile's inset pill (8px in from each side, 3px above
                  the art's bottom edge, progress-bar-mask-496.png rounded ends), not the old
                  full-width strip. -->
-            <control type="group">
-                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                <posx>8</posx>
-                <posy>{{ vscale(280) }}</posy>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                    <colordiffuse>E60A0F1A</colordiffuse>
-                </control>
-                <control type="image">
-                    <posx>0</posx>
-                    <posy>0</posy>
-                    <width>496</width>
-                    <height>{{ vscale(5) }}</height>
-                    <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                    <colordiffuse>FFE5A00D</colordiffuse>
-                </control>
-            </control>
+            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
             <!-- Episode-number badge, top-right (episode.number - createEpisodeListItem(),
                  library.py; only episodes carry it, so clips/photos in a 16:9 hub get no badge).
                  Verbatim copy of the episode screen's own badge - see script-plex-episodes.xml.tpl
