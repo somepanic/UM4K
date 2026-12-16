@@ -1179,6 +1179,8 @@ def dumpSettings():
             all_settings.remove(s)
             continue
 
+    # per-device report corrections are free text the viewer typed (windows/playback_support.py)
+    all_settings = [s for s in all_settings if not s.startswith("playback.support.")]
     remove_keys = ("xml_cache.mpaResources",)
     for key in remove_keys:
         all_settings.remove(key)

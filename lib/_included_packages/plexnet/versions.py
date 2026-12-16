@@ -51,8 +51,35 @@ def select_for_resume(item, media):
     item.resumeVersion = dict(identity(media), provider=provider(item.server))
 
 
+# a version to open an item with once, by the item's scope (open_once()): its page holds its own object of the item
+_OPEN_ONCE = {}  # type: dict
+
+
+def open_once(item, media):
+    """Open item with media for that visit only (Search's Open from): no saved choice changes. The page that opens it
+    takes media as its one-time choice (begin_selection()); forget_once() drops it if no page did."""
+    select(item, media)
+    item.automaticVersion = None
+    _OPEN_ONCE.clear()
+    _OPEN_ONCE[scope(item)] = dict(identity(media), provider=provider(item.server))
+
+
+def forget_once():
+    _OPEN_ONCE.clear()
+
+
 def begin_selection(item):
-    """A cached video can be opened again after a one-time resume choice."""
+    """A cached video can be opened again after a one-time resume choice. A version picked to open it with
+    (open_once()) is this visit's one-time choice."""
+    once = _OPEN_ONCE.pop(scope(item), None)
+    if once:
+        media = resolve(item, once)
+        if media:
+            select(item, media)
+            item.versionScope = scope(item)
+            item.automaticVersion = None
+            item.resumeVersion = once
+            return
     if not vars(item).pop('resumeVersion', None):
         return
     saved = requested(item)
