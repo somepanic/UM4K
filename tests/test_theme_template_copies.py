@@ -46,7 +46,7 @@ ALLOWED = {
     "modern-2027/script-plex-filmography.xml.tpl": (0, 47),
     "modern-2027/script-plex-genres.xml.tpl": (20, 0),
     "modern-2027/script-plex-home.xml.tpl": (21, 118),
-    "modern-2027/script-plex-listview-square.xml.tpl": (251, 159),
+    "modern-2027/script-plex-listview-square.xml.tpl": (0, 159),
     "modern-2027/script-plex-media_details_dialog.xml.tpl": (0, 36),
     "modern-2027/script-plex-music_current_playlist.xml.tpl": (38, 76),
     "modern-2027/script-plex-music_player.xml.tpl": (38, 76),
