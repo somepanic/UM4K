@@ -48,13 +48,7 @@
         <onright>noop</onright>
         <scrolltime>200</scrolltime>
         <orientation>horizontal</orientation>
-        <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
-             Recommended's hub rows (script-plex-recommended.xml.tpl, which explains the tail).
-             movement = itemsPerPage - 1, itemsPerPage being (1867 - 282) / 282 + 1 = 6: the last
-             items spread to the last whole slot, where this row, a plain list before, left them. -->
-        <focusposition>0</focusposition>
-        <movement>5</movement>
-        <preloaditems>4</preloaditems>
+        {% include "includes/hub_row_focus.xml.tpl" with w=1867 & slot=282 & per=6 %}
         <!-- ITEM LAYOUT ########################################## -->
         <itemlayout width="282">
             <control type="group">

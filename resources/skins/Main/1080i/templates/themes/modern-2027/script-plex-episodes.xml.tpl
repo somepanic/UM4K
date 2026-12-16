@@ -380,27 +380,7 @@
                                  fixed-width strip with only its own left portion opaque, so masking it at
                                  full box size gives a clean rounded left cap and a plain straight-cut right
                                  edge wherever the fill ends, no separate inset needed for that. -->
-                            <control type="group">
-                                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                <posx>8</posx>
-                                <posy>{{ vscale(280) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>496</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                                    <colordiffuse>E60A0F1A</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>496</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                                    <colordiffuse>FFE5A00D</colordiffuse>
-                                </control>
-                            </control>
+                            {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
                             {% include "includes/episode_number.xml.tpl" %}
                             <control type="group">
                                 {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
@@ -487,27 +467,7 @@
                                 </control>
                                 <!-- Inset pill, matching itemlayout's own copy above - see that control's own
                                      comment for the full reasoning. -->
-                                <control type="group">
-                                    <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                    <posx>8</posx>
-                                    <posy>{{ vscale(280) }}</posy>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>496</width>
-                                        <height>{{ vscale(5) }}</height>
-                                        <texture>script.plex/masks/progress-bar-mask-496.png</texture>
-                                        <colordiffuse>E60A0F1A</colordiffuse>
-                                    </control>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>496</width>
-                                        <height>{{ vscale(5) }}</height>
-                                        <texture diffuse="script.plex/masks/progress-bar-mask-496.png">$INFO[ListItem.Property(progress)]</texture>
-                                        <colordiffuse>FFE5A00D</colordiffuse>
-                                    </control>
-                                </control>
+                                {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
                                 {% include "includes/episode_number.xml.tpl" %}
                                 <control type="group">
                                     {% include "includes/watched_indicator.xml.tpl" with xoff=512 & wbg_w=40 & wbg_h=32 & check_size=20 %}
@@ -816,13 +776,7 @@
                 <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
-                <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
-                     Recommended's hub rows (script-plex-recommended.xml.tpl, which explains the tail).
-                     movement = itemsPerPage - 1, itemsPerPage being (1875 - 270) / 270 + 1 = 6: the last
-                     items spread to the last whole slot, where this row, a plain list before, left them. -->
-                <focusposition>0</focusposition>
-                <movement>5</movement>
-                <preloaditems>4</preloaditems>
+                {% include "includes/hub_row_focus.xml.tpl" with w=1875 & slot=270 & per=6 %}
                 <!-- ITEM LAYOUT: the shared cast & crew tile (includes/role_tile.xml.tpl) -->
                 <itemlayout width="270">
                     {% include "includes/role_tile.xml.tpl" with list_id=402 & focused=False & py=61 %}
@@ -879,13 +833,7 @@
                 <onright condition="String.IsEmpty(Window(10000).Property(script.plex.wrap.rows))">noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
-                <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
-                     Recommended's hub rows (script-plex-recommended.xml.tpl, which explains the tail).
-                     movement = itemsPerPage - 1, itemsPerPage being (1875 - 544) / 544 + 1 = 3: the last
-                     items spread to the last whole slot, where this row, a plain list before, left them. -->
-                <focusposition>0</focusposition>
-                <movement>2</movement>
-                <preloaditems>4</preloaditems>
+                {% include "includes/hub_row_focus.xml.tpl" with w=1875 & slot=544 & per=3 %}
                 <!-- ITEM LAYOUT ########################################## -->
                 <!-- Art 299x168 -> 512x288, rounded-corner ar16x9 mask, duration badge, ring-mask focus
                      indicator, second line below the title for the extra type - matches Seasons' own
@@ -1130,251 +1078,8 @@
                 <onright>noop</onright>
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
-                <!-- Focus pinned to the row's first slot, the row scrolling under it - the same as
-                     Recommended's hub rows (script-plex-recommended.xml.tpl, which explains the tail).
-                     movement = itemsPerPage - 1, itemsPerPage being (1875 - 272) / 272 + 1 = 6: the last
-                     items spread to the last whole slot, where this row, a plain list before, left them. -->
-                <focusposition>0</focusposition>
-                <movement>5</movement>
-                <preloaditems>4</preloaditems>
-                <!-- ITEM LAYOUT ########################################## -->
-                <itemlayout width="272">
-                    <control type="group">
-                        <!-- 5, not 15: nets a 3px rightward nudge against the list's own +13 clip-line
-                             move on Seasons - see that screen's season row. -->
-                        <posx>5</posx>
-                        <posy>{{ vscale(61) }}</posy>
-                        <control type="image">
-                            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>264</width>
-                            <height>{{ vscale(384) }}</height>
-                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                        </control>
-                        <control type="group">
-                            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <posx>3</posx>
-                            <posy>3</posy>
-                            <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(360) }}</height>
-                                <texture>script.plex/masks/poster-mask.png</texture>
-                                <colordiffuse>0AFFFFFF</colordiffuse>
-                            </control>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(360) }}</height>
-                                <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
-                            </control>
-                            <control type="group">
-                                <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                <posx>8</posx>
-                                <posy>{{ vscale(352) }}</posy>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>224</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                                    <colordiffuse>E60A0F1A</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>224</width>
-                                    <height>{{ vscale(5) }}</height>
-                                    <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                                    <colordiffuse>FFE5A00D</colordiffuse>
-                                </control>
-                            </control>
-                            {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
-                            <control type="label">
-                                <scroll>false</scroll>
-                                <posx>0</posx>
-                                <posy>{{ vscale(369) }}</posy>
-                                <width>240</width>
-                                <height>{{ vscale(30) }}</height>
-                                <font>font10</font>
-                                <align>center</align>
-                                <textcolor>FFFFFFFF</textcolor>
-                                <label>$INFO[ListItem.Label]</label>
-                            </control>
-                            <control type="group">
-                                <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>240</width>
-                                    <height>{{ vscale(360) }}</height>
-                                    <texture colordiffuse="FF404040">script.plex/white-square.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(right.boundary))</visible>
-                                    <posx>91.5</posx>
-                                    <posy>{{ vscale(130.5) }}</posy>
-                                    <width>61</width>
-                                    <height>{{ vscale(100) }}</height>
-                                    <texture colordiffuse="40000000">script.plex/indicators/chevron-white.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(left.boundary))</visible>
-                                    <posx>91.5</posx>
-                                    <posy>{{ vscale(130.5) }}</posy>
-                                    <width>61</width>
-                                    <height>{{ vscale(100) }}</height>
-                                    <texture colordiffuse="40000000">script.plex/indicators/chevron-white-l.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>!String.IsEmpty(ListItem.Property(is.updating))</visible>
-                                    <posx>58</posx>
-                                    <posy>{{ vscale(116.5) }}</posy>
-                                    <width>128</width>
-                                    <height>{{ vscale(128) }}</height>
-                                    <texture>script.plex/home/busy.gif</texture>
-                                </control>
-                            </control>
-                        </control>
-                        <!-- The card is hidden for the row's "See more" item (is.more -
-                             pagination.RowMaxMixin); the pill shows in its place, as the hub rows'. -->
-                        {% include "includes/hub_see_more_pill.xml.tpl" with hub_id=404 & px=3 & py=158 %}
-                    </control>
-                </itemlayout>
-
-                <!-- FOCUSED LAYOUT ####################################### -->
-                <focusedlayout width="272">
-                    <control type="group">
-                        <!-- 5, not 15 - see the matching itemlayout's own comment above. -->
-                        <posx>5</posx>
-                        <posy>{{ vscale(61) }}</posy>
-                        <control type="group">
-                            <visible>String.IsEmpty(ListItem.Property(is.more))</visible>
-                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(183) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(183) }}" reversible="false">UnFocus</animation>
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <control type="image">
-                                <!-- Ungated, unlike the focus ring below it: f10d4074 established that
-                                     gating a card's drop shadow on Control.HasFocus makes the selected
-                                     card the only one on screen without a shadow the moment focus leaves
-                                     the list for the button row, sidebar or scrubber - and the shadow
-                                     visibly pops back in as Kodi settles the layout. The itemlayout draws
-                                     this same box unconditionally, so this one matches it. -->
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>264</width>
-                                <height>{{ vscale(384) }}</height>
-                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                            </control>
-                            <control type="group">
-                                <posx>3</posx>
-                                <posy>3</posy>
-                                <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>240</width>
-                                    <height>{{ vscale(360) }}</height>
-                                    <texture>script.plex/masks/poster-mask.png</texture>
-                                    <colordiffuse>0AFFFFFF</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>240</width>
-                                    <height>{{ vscale(360) }}</height>
-                                    <texture background="true" diffuse="script.plex/masks/poster-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
-                                </control>
-                                <control type="group">
-                                    <visible>!String.IsEmpty(ListItem.Property(progress))</visible>
-                                    <posx>8</posx>
-                                    <posy>{{ vscale(352) }}</posy>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>224</width>
-                                        <height>{{ vscale(5) }}</height>
-                                        <texture>script.plex/masks/progress-bar-mask-224.png</texture>
-                                        <colordiffuse>E60A0F1A</colordiffuse>
-                                    </control>
-                                    <control type="image">
-                                        <posx>0</posx>
-                                        <posy>0</posy>
-                                        <width>224</width>
-                                        <height>{{ vscale(5) }}</height>
-                                        <texture diffuse="script.plex/masks/progress-bar-mask-224.png">$INFO[ListItem.Property(progress)]</texture>
-                                        <colordiffuse>FFE5A00D</colordiffuse>
-                                    </control>
-                                </control>
-                                {% include "includes/watched_indicator.xml.tpl" with xoff=240 & uw_size=48 & wbg_w=34.4 & wbg_h=34.4 & with_count=True & scale="medium" %}
-                                <control type="label">
-                                    <scroll>Control.HasFocus(404)</scroll>
-                                    <posx>0</posx>
-                                    <posy>{{ vscale(369) }}</posy>
-                                    <width>240</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>center</align>
-                                    <textcolor>FFFFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label]</label>
-                                </control>
-                            </control>
-                            <control type="image">
-                                <visible>Control.HasFocus(404)</visible>
-                                <posx>3</posx>
-                                <posy>0</posy>
-                                <width>240</width>
-                                <height>{{ vscale(366) }}</height>
-                                <texture>script.plex/masks/ring-mask-poster.png</texture>
-                                <colordiffuse>FFE9A20D</colordiffuse>
-                            </control>
-                            <control type="group">
-                                <visible>!String.IsEmpty(ListItem.Property(is.boundary))</visible>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>240</width>
-                                    <height>{{ vscale(360) }}</height>
-                                    <texture colordiffuse="FF404040">script.plex/white-square.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(right.boundary))</visible>
-                                    <posx>91.5</posx>
-                                    <posy>{{ vscale(130.5) }}</posy>
-                                    <width>61</width>
-                                    <height>{{ vscale(100) }}</height>
-                                    <texture colordiffuse="40000000">script.plex/indicators/chevron-white.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>String.IsEmpty(ListItem.Property(is.updating)) + !String.IsEmpty(ListItem.Property(left.boundary))</visible>
-                                    <posx>91.5</posx>
-                                    <posy>{{ vscale(130.5) }}</posy>
-                                    <width>61</width>
-                                    <height>{{ vscale(100) }}</height>
-                                    <texture colordiffuse="40000000">script.plex/indicators/chevron-white-l.png</texture>
-                                </control>
-                                <control type="image">
-                                    <visible>!String.IsEmpty(ListItem.Property(is.updating))</visible>
-                                    <posx>58</posx>
-                                    <posy>{{ vscale(116.5) }}</posy>
-                                    <width>128</width>
-                                    <height>{{ vscale(128) }}</height>
-                                    <texture>script.plex/home/busy.gif</texture>
-                                </control>
-                            </control>
-                        </control>
-                        <!-- The card is hidden for the row's "See more" item (is.more -
-                             pagination.RowMaxMixin); the pill shows in its place, as the hub rows'. -->
-                        {% include "includes/hub_see_more_pill.xml.tpl" with hub_id=404 & px=3 & py=158 & focused=True %}
-                    </control>
-                </focusedlayout>
+                {% include "includes/hub_row_focus.xml.tpl" with w=1875 & slot=272 & per=6 %}
+                {% include "includes/related_hub_cards.xml.tpl" with id=404 & markers=True & screen="episodes" %}
             </control>
         </control>
         <!-- RELATED -->
