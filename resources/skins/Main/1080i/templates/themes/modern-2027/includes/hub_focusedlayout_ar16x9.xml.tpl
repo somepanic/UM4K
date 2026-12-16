@@ -21,13 +21,7 @@
             <animation effect="zoom" start="104" end="100" time="100" center="259,{{ vscale(147) }}" reversible="false">UnFocus</animation>
             <posx>0</posx>
             <posy>0</posy>
-            <control type="image">
-                <posx>0</posx>
-                <posy>0</posy>
-                <width>536</width>
-                <height>{{ vscale(312) }}</height>
-                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-            </control>
+            {% include "includes/ar16x9_card_shadow.xml.tpl" %}
             <control type="group">
                 <posx>3</posx>
                 <posy>3</posy>

@@ -341,13 +341,7 @@
                     <control type="group">
                         <posx>5</posx>
                         <posy>{{ vscale(4) }}</posy>
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>536</width>
-                            <height>{{ vscale(312) }}</height>
-                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                        </control>
+                        {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                         <control type="group">
                             <posx>3</posx>
                             <posy>3</posy>
@@ -438,33 +432,12 @@
                                  aren't: this layout draws the row's selected card with the focus elsewhere
                                  too, and the gate - left from when only the focused card had a shadow -
                                  took the shadow off it then. The focus rings (below) stay gated. -->
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>536</width>
-                                <height>{{ vscale(312) }}</height>
-                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                            </control>
+                            {% include "includes/ar16x9_card_shadow.xml.tpl" %}
                             <control type="group">
                                 <posx>3</posx>
                                 <posy>3</posy>
                                 <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(288) }}</height>
-                                    <texture>script.plex/masks/ar16x9-mask.png</texture>
-                                    <colordiffuse>0AFFFFFF</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(288) }}</height>
-                                    <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
-                                </control>
+                                {% include "includes/ar16x9_card_art.xml.tpl" %}
                                 <!-- Inset pill, matching itemlayout's own copy above - see that control's own
                                      comment for the full reasoning. -->
                                 {% include "includes/card_progress_bar.xml.tpl" with x=8 & y=280 & w=496 & h=5 & mask="progress-bar-mask-496.png" %}
@@ -834,201 +807,7 @@
                 <scrolltime>200</scrolltime>
                 <orientation>horizontal</orientation>
                 {% include "includes/hub_row_focus.xml.tpl" with w=1875 & slot=544 & per=3 %}
-                <!-- ITEM LAYOUT ########################################## -->
-                <!-- Art 299x168 -> 512x288, rounded-corner ar16x9 mask, duration badge, ring-mask focus
-                     indicator, second line below the title for the extra type - matches Seasons' own
-                     Extras row exactly (itself matching Pre-play's, script-plex-pre_play.xml.tpl). Cell
-                     width 544, matching Seasons'/Pre-play's own value. -->
-                <itemlayout width="544">
-                    <control type="group">
-                        <posx>5</posx>
-                        <posy>{{ vscale(61) }}</posy>
-                        <!-- Resting shadow, ungated: matches the poster rows, the home hubs and every library
-                             grid, where an unfocused card still sits on its own shadow. The focusedlayout draws
-                             the same box gated on Control.HasFocus, so the focused card keeps its own. -->
-                        <control type="image">
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <width>536</width>
-                            <height>{{ vscale(312) }}</height>
-                            <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                        </control>
-                        <control type="group">
-                            <posx>3</posx>
-                            <posy>3</posy>
-                            <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>512</width>
-                                <height>{{ vscale(288) }}</height>
-                                <texture>script.plex/masks/ar16x9-mask.png</texture>
-                                <colordiffuse>0AFFFFFF</colordiffuse>
-                            </control>
-                            <control type="image">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>512</width>
-                                <height>{{ vscale(288) }}</height>
-                                <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                <aspectratio scalediffuse="false">scale</aspectratio>
-                            </control>
-                            <control type="group">
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>512</width>
-                                <height>{{ vscale(288) }}</height>
-                                <control type="image">
-                                    <right>10</right>
-                                    <bottom>10</bottom>
-                                    <width>64</width>
-                                    <height>26</height>
-                                    <texture>script.plex/white-square-rounded.png</texture>
-                                    <colordiffuse>99000000</colordiffuse>
-                                </control>
-                                <control type="label">
-                                    <animation effect="zoom" start="60" end="60" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
-                                    <right>42</right>
-                                    <bottom>10</bottom>
-                                    <width>auto</width>
-                                    <height>26</height>
-                                    <font>font32</font>
-                                    <align>center</align>
-                                    <aligny>center</aligny>
-                                    <textcolor>FFEEEEEE</textcolor>
-                                    <label>$INFO[ListItem.Property(extra.duration)]</label>
-                                </control>
-                            </control>
-                            <control type="textbox">
-                                <posx>0</posx>
-                                <posy>{{ vscale(297) }}</posy>
-                                <width>512</width>
-                                <height>{{ vscale(30) }}</height>
-                                <font>font10</font>
-                                <align>center</align>
-                                <textcolor>FFFFFFFF</textcolor>
-                                <label>$INFO[ListItem.Label]</label>
-                            </control>
-                            <control type="label">
-                                <scroll>false</scroll>
-                                <posx>0</posx>
-                                <posy>{{ vscale(327) }}</posy>
-                                <width>512</width>
-                                <height>{{ vscale(30) }}</height>
-                                <font>font10</font>
-                                <align>center</align>
-                                <textcolor>AAFFFFFF</textcolor>
-                                <label>$INFO[ListItem.Label2]</label>
-                            </control>
-                        </control>
-                    </control>
-                </itemlayout>
-
-                <!-- FOCUSED LAYOUT ####################################### -->
-                <focusedlayout width="544">
-                    <control type="group">
-                        <posx>5</posx>
-                        <posy>{{ vscale(61) }}</posy>
-                        <control type="group">
-                            <animation effect="zoom" start="100" end="104" time="100" center="3,{{ vscale(147) }}" reversible="false">Focus</animation>
-                            <animation effect="zoom" start="104" end="100" time="100" center="3,{{ vscale(147) }}" reversible="false">UnFocus</animation>
-                            <posx>0</posx>
-                            <posy>0</posy>
-                            <control type="image">
-                                <!-- Ungated, unlike the focus ring below it: f10d4074 established that
-                                     gating a card's drop shadow on Control.HasFocus makes the selected
-                                     card the only one on screen without a shadow the moment focus leaves
-                                     the list for the button row, sidebar or scrubber - and the shadow
-                                     visibly pops back in as Kodi settles the layout. The itemlayout draws
-                                     this same box unconditionally, so this one matches it. -->
-                                <posx>0</posx>
-                                <posy>0</posy>
-                                <width>536</width>
-                                <height>{{ vscale(312) }}</height>
-                                <texture border="24" infill="false">script.plex/drop-shadow-directional.png</texture>
-                            </control>
-                            <control type="group">
-                                <posx>3</posx>
-                                <posy>3</posy>
-                                <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(288) }}</height>
-                                    <texture>script.plex/masks/ar16x9-mask.png</texture>
-                                    <colordiffuse>0AFFFFFF</colordiffuse>
-                                </control>
-                                <control type="image">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(288) }}</height>
-                                    <texture background="true" diffuse="script.plex/masks/ar16x9-mask.png" fallback="$INFO[ListItem.Property(thumb.fallback)]">$INFO[ListItem.Thumb]</texture>
-                                    <aspectratio scalediffuse="false">scale</aspectratio>
-                                </control>
-                                <control type="group">
-                                    <posx>0</posx>
-                                    <posy>0</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(288) }}</height>
-                                    <control type="image">
-                                        <right>10</right>
-                                        <bottom>10</bottom>
-                                        <width>64</width>
-                                        <height>26</height>
-                                        <texture>script.plex/white-square-rounded.png</texture>
-                                        <colordiffuse>99000000</colordiffuse>
-                                    </control>
-                                    <control type="label">
-                                        <animation effect="zoom" start="60" end="60" time="0" reversible="false" center="auto" condition="true">Conditional</animation>
-                                        <right>42</right>
-                                        <bottom>10</bottom>
-                                        <width>auto</width>
-                                        <height>26</height>
-                                        <font>font32</font>
-                                        <align>center</align>
-                                        <aligny>center</aligny>
-                                        <textcolor>FFEEEEEE</textcolor>
-                                        <label>$INFO[ListItem.Property(extra.duration)]</label>
-                                    </control>
-                                </control>
-                                <control type="textbox">
-                                    <posx>0</posx>
-                                    <posy>{{ vscale(297) }}</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>center</align>
-                                    <textcolor>FFFFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label]</label>
-                                </control>
-                                <control type="label">
-                                    <scroll>Control.HasFocus(403)</scroll>
-                                    <posx>0</posx>
-                                    <posy>{{ vscale(327) }}</posy>
-                                    <width>512</width>
-                                    <height>{{ vscale(30) }}</height>
-                                    <font>font10</font>
-                                    <align>center</align>
-                                    <textcolor>AAFFFFFF</textcolor>
-                                    <label>$INFO[ListItem.Label2]</label>
-                                </control>
-                            </control>
-                            <!-- Ring-mask focus indicator, not the old bordered selected.png overlay -
-                                 matches Seasons'/Pre-play's own Extras row exactly. -->
-                            <control type="image">
-                                <visible>Control.HasFocus(403)</visible>
-                                <posx>3</posx>
-                                <posy>0</posy>
-                                <width>512</width>
-                                <height>{{ vscale(294) }}</height>
-                                <texture>script.plex/masks/ring-mask-ar16x9.png</texture>
-                                <colordiffuse>FFE9A20D</colordiffuse>
-                            </control>
-                        </control>
-                    </control>
-                </focusedlayout>
+                {% include "includes/extras_card_layouts.xml.tpl" with screen="episodes" & list_id=403 %}
             </control>
         </control>
         <!-- EXTRAS -->
