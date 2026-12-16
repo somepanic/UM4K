@@ -47,7 +47,6 @@ ALLOWED = {
     "modern-2027/script-plex-posters-small.xml.tpl": (24, 47),
     "modern-2027/script-plex-posters.xml.tpl": (0, 34),
     "modern-2027/script-plex-seasons.xml.tpl": (0, 11),
-    "modern-2027/script-plex-seek_dialog.xml.tpl": (212, 0),
     "modern-2027/script-plex-squares.xml.tpl": (36, 146),
     "modern-2027/script-plex-video_player.xml.tpl": (10, 32),
 }

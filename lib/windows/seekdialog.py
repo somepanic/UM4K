@@ -635,6 +635,27 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # setup() will reset certain assumptions, set them here
         self.setBoolProperty("initialized", True)
 
+    def _setupHead(self, keepMarkerDef):
+        """First in setup(): the navbar's room for the subtitle button."""
+        if not self.getProperty('nav.playlist'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+        if not self.getProperty('nav.prevnext'):
+            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
+
+    def _hideTitle(self):
+        return (self.player.video.type == 'episode'
+                and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+
+    def setTitleLines(self):
+        """The title lines the OSD shows; the PM4K OSD's skin has its own."""
+
+    def _setupTail(self, duration, keepMarkerDef):
+        """Last in setup(), before the dialog is reused or updated: what depends on the video's length."""
+        self._videoBelowOneHour = duration / 3600000 < 1
+        if self._videoBelowOneHour:
+            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
+
     def setup(self, duration, meta, offset=0, bif_url=None, title='', title2='', chapters=None, keepMarkerDef=False,
               reused=False):
         """
@@ -646,6 +667,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.title = title
         self.title2 = title2
         self.chapters = chapters or []
+        self._setupHead(keepMarkerDef)
         self.isDirectPlay = not meta.isTranscoded
         self.isTranscoded = not self.isDirectPlay
         self.setProperty('video.title', title)
@@ -653,10 +675,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # set spoiler-relevant properties immediately; updateProperties() only runs after the window has rendered
         # (fresh dialog) or possibly never (reused dialog without a playlist), which would briefly - or permanently -
         # leak the episode title/times with the previous or empty property state (#279)
-        self.setBoolProperty('hide.title', self.player.video.type == 'episode'
-                             and 'no_unwatched_episode_titles' in (self.no_spoilers or ()))
+        self.setBoolProperty('hide.title', self._hideTitle())
         self.setBoolProperty('no.osd.hide_info', self.no_time_no_osd_spoilers)
         self.setProperty('ep.year', (self.player.video.type == 'episode') and self.player.video.year or '')
+        self.setTitleLines()
         self.setProperty('has.playlist', self.handler.playlist and '1' or '')
         self.setProperty('shuffled', (self.handler.playlist and self.handler.playlist.isShuffled) and '1' or '')
         self.setProperty('show.buffer', (util.addonSettings.playerShowBuffer and self.isDirectPlay) and '1' or '')
@@ -666,12 +688,6 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.killTimeKeeper()
 
         self.playbackTime = 0
-
-        if not self.getProperty('nav.playlist'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
-
-        if not self.getProperty('nav.prevnext'):
-            self.subtitleButtonLeft += self.NAVBAR_BTN_SIZE
 
         try:
             if self.player.video.type == 'episode':
@@ -706,13 +722,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.offset = 0
         self.idleTime = None
         self.lastSubtitleNavAction = "forward"
-        self._videoBelowOneHour = duration / 3600000 < 1
-        if self._videoBelowOneHour:
-            self.timeFmtKodi = self.timeFmtKodi.replace("hh:", "")
         self._ignoreTick = False
         self._ignoreInput = False
         self.bifURL = bif_url
         self.hasBif = bool(self.bifURL)
+        self._setupTail(duration, keepMarkerDef)
 
         if self.hasBif:
             self.baseURL = re.sub(r'/\d+\?', '/{0}?', self.bifURL)
@@ -1171,6 +1185,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         finally:
             kodigui.BaseDialog.doClose(self)
 
+    def _lanConnection(self, video):
+        """The LAN connection the playback info panel judges the stream by."""
+        return plexapp.SERVERMANAGER.selectedServer.anyLANConnection
+
     def showPPIDialog(self, real_ppi=False, debug=False):
         from lib.cache import kcm
         if self.getProperty('show.PPI'):
@@ -1232,7 +1250,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 elapsed += 0.5
 
             # fill attributes
-            info = VideoSessionInfo(videoSession, currentVideo, plexapp.SERVERMANAGER.selectedServer.anyLANConnection)
+            info = VideoSessionInfo(videoSession, currentVideo, self._lanConnection(currentVideo))
 
         except ServerNotOwned:
             # timeline response data fallback
@@ -1246,7 +1264,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     elapsed += 0.1
 
                 info = VideoSessionInfo(None, currentVideo,
-                                        plexapp.SERVERMANAGER.selectedServer.anyLANConnection,
+                                        self._lanConnection(currentVideo),
                                         incompleteSessionData=self.lastTimelineResponse)
             except NotFound:
                 self.setProperty('ppi.Status', 'Info not available (data not found)')
@@ -1424,6 +1442,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.resetTimeout(fast=hideFast)
             self.hasDialog = False
 
+    def currentSubtitleStream(self):
+        """The selected subtitle stream as videoSettingsHaveChanged() compares it."""
+        return self.player.video.selectedSubtitleStream(
+            deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+
     def videoSettingsHaveChanged(self):
         changed = AttributeDict(video=False, audio=False, subtitle=False, reload=False)
         if self.player.video.settings.prefOverrides != self.initialVideoSettings:
@@ -1438,7 +1461,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.initialVideoSettings = dict(self.player.video.settings.prefOverrides)
             self.initialAudioStream = self.player.video.selectedAudioStream()
 
-        sss = self.player.video.selectedSubtitleStream(deselect_subtitles=getNativeLanguages(util.getSetting("disable_subtitle_languages") or []))
+        sss = self.currentSubtitleStream()
         if sss != self.initialSubtitleStream:
             util.DEBUG_LOG("Subtitle changed from {} to {} (deselect: {})", self.initialSubtitleStream, sss,
                            util.getSetting("disable_subtitle_languages"))
@@ -1485,6 +1508,88 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         #     xbmc.executebuiltin('ActivateWindow(OSDVideoSettings)')
         # elif choice['key'] == 'kodi_audio':
         #     xbmc.executebuiltin('ActivateWindow(OSDAudioSettings)')
+
+    def downloadSubtitles(self):
+        """
+        Subtitles from Plex or Kodi's own search, as the subtitle_download_from setting says (or asking). Run from
+        the Subtitles picker; the PM4K OSD hides itself first, Modern (2027) stays as it is (Kodi's search window
+        hides it).
+        """
+        subs_dl_source = util.getSetting('subtitle_download_from')
+        if subs_dl_source == 'ask':
+            button = optionsdialog.show(
+                T(33693, 'Download subtitles using'),
+                T(33704, 'Using which service?'),
+                'Plex',
+                'Kodi'
+            )
+
+            subs_dl_source = button == 0 and 'plex' or 'kodi'
+
+
+        if subs_dl_source == 'plex':
+            was_playing = False
+            if self.player.playState == self.player.STATE_PLAYING:
+                was_playing = True
+                self.player.pause()
+            downloaded = self.downloadPlexSubtitles(self.player.video)
+            if downloaded:
+                self.setSubtitles(honor_forced_subtitles_override=False,
+                                  honor_deselect_subtitles=False, ref=None)
+            elif downloaded is None:
+                if util.getSetting('subtitle_download_fallback'):
+                    subs_dl_source = 'kodi'
+            if was_playing and self.player.playState == self.player.STATE_PAUSED:
+                self.player.pause()
+
+        if subs_dl_source == 'kodi':
+            if self.handler and self.handler.player and self.handler.player.playerObject \
+                    and util.getSetting('calculate_oshash'):
+                meta = self.handler.player.playerObject.metadata
+                if not meta.size:
+                    util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
+
+                else:
+                    oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
+                    if oss_hash:
+                        util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
+                        util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
+            else:
+                util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
+            self.lastSubtitleNavAction = "download"
+
+            # remove the Year info from the current video info tag for better OSS search results
+            t = self.player.getVideoInfoTag()
+            changed_info_tag = False
+            item = xbmcgui.ListItem()
+            item.setPath(self.player.getPlayingFile())
+            if t:
+                year = t.getYear()
+                if year:
+                    if util.KODI_VERSION_MAJOR >= 20:
+                        vi = item.getVideoInfoTag()
+                        vi.setYear(0)
+                    else:
+                        item.setInfo("video", {"year": 0})
+                    util.DEBUG_LOG("Removing videoInfo year for subtitle search")
+                    self.player.updateInfoTag(item)
+                    changed_info_tag = year
+
+            builtin.ActivateWindow('SubtitleSearch')
+            # wait for the window to activate
+            while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+            # wait for the window to close
+            while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+
+            if changed_info_tag:
+                if util.KODI_VERSION_MAJOR >= 20:
+                    vi = item.getVideoInfoTag()
+                    vi.setYear(changed_info_tag)
+                else:
+                    item.setInfo("video", {"year": changed_info_tag})
+                self.player.updateInfoTag(item)
 
     def subtitleButtonClicked(self):
         options = []
@@ -1557,81 +1662,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if choice['key'] == 'download':
             self.hideOSD()
-            subs_dl_source = util.getSetting('subtitle_download_from')
-            if subs_dl_source == 'ask':
-                button = optionsdialog.show(
-                    T(33693, 'Download subtitles using'),
-                    T(33704, 'Using which service?'),
-                    'Plex',
-                    'Kodi'
-                )
-
-                subs_dl_source = button == 0 and 'plex' or 'kodi'
-
-
-            if subs_dl_source == 'plex':
-                was_playing = False
-                if self.player.playState == self.player.STATE_PLAYING:
-                    was_playing = True
-                    self.player.pause()
-                downloaded = self.downloadPlexSubtitles(self.player.video)
-                if downloaded:
-                    self.setSubtitles(honor_forced_subtitles_override=False,
-                                      honor_deselect_subtitles=False, ref=None)
-                elif downloaded is None:
-                    if util.getSetting('subtitle_download_fallback'):
-                        subs_dl_source = 'kodi'
-                if was_playing and self.player.playState == self.player.STATE_PAUSED:
-                    self.player.pause()
-
-            if subs_dl_source == 'kodi':
-                if self.handler and self.handler.player and self.handler.player.playerObject \
-                        and util.getSetting('calculate_oshash'):
-                    meta = self.handler.player.playerObject.metadata
-                    if not meta.size:
-                        util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
-
-                    else:
-                        oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
-                        if oss_hash:
-                            util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
-                            util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
-                else:
-                    util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
-                self.lastSubtitleNavAction = "download"
-
-                # remove the Year info from the current video info tag for better OSS search results
-                t = self.player.getVideoInfoTag()
-                changed_info_tag = False
-                item = xbmcgui.ListItem()
-                item.setPath(self.player.getPlayingFile())
-                if t:
-                    year = t.getYear()
-                    if year:
-                        if util.KODI_VERSION_MAJOR >= 20:
-                            vi = item.getVideoInfoTag()
-                            vi.setYear(0)
-                        else:
-                            item.setInfo("video", {"year": 0})
-                        util.DEBUG_LOG("Removing videoInfo year for subtitle search")
-                        self.player.updateInfoTag(item)
-                        changed_info_tag = year
-
-                builtin.ActivateWindow('SubtitleSearch')
-                # wait for the window to activate
-                while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-                # wait for the window to close
-                while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-
-                if changed_info_tag:
-                    if util.KODI_VERSION_MAJOR >= 20:
-                        vi = item.getVideoInfoTag()
-                        vi.setYear(changed_info_tag)
-                    else:
-                        item.setInfo("video", {"year": changed_info_tag})
-                    self.player.updateInfoTag(item)
+            self.downloadSubtitles()
 
         elif choice['key'] == 'delay':
             self.hideOSD()
@@ -1735,10 +1766,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         if self.isTranscoded:
             self.doSeek(self.trueOffset(), settings_changed=True)
 
+    def _subtitlesSet(self):
+        """Run once the handler has applied a subtitle choice."""
+
     def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
                      ref="_current_subtitle_idx"):
         self.handler.setSubtitles(do_sleep=do_sleep, honor_forced_subtitles_override=honor_forced_subtitles_override,
                                   honor_deselect_subtitles=honor_deselect_subtitles, ref=ref)
+        self._subtitlesSet()
         if self.player.video.current_subtitle_is_embedded and util.CE_NEEDS_EMBEDDED_SEEKBACK:
             # this is an embedded stream, seek back a second after setting the subtitle due to long standing kodi
             # issue: https://github.com/xbmc/xbmc/issues/21086
@@ -2101,11 +2136,15 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             self.selectedOffset = 1
 
         self.updateProgress(set_to_current=False, no_osd=without_osd)
+        self._showSeekStep(auto_seek)
+        return True
+
+    def _showSeekStep(self, auto_seek):
+        """What follows a seek step's progress update: the OSD shows the step, an auto seek's timer starts."""
         self.setBigSeekShift()
         if auto_seek:
             self.resetAutoSeekTimer()
         self.bigSeekHideTimer.reset()
-        return True
 
     def seekMouse(self, action, without_osd=False, preview=False):
         x = self.mouseXTrans(action.getAmount1())
@@ -2218,6 +2257,35 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 self.seekbarControl.setWidth(w)
                 self.positionControl.setWidth(w)
 
+    def _bufferWaitLoop(self, bc, waitMax, sensibleBufferPerc):
+        """Waits for the buffer to fill; returns how long it waited, in seconds."""
+        waitedFor = 0
+        # check for the buffer fill-state every 200ms
+        # this may be canceled by the usual actions;
+        # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
+        # or by the busy window via the context manager
+        while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
+                (int(xbmc.getInfoLabel("Player.ProgressCache")) -
+                 int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
+            curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
+                     int(xbmc.getInfoLabel("Player.Progress"))
+
+            bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
+
+            xbmc.sleep(200)
+            waitedFor += 0.2
+
+            # report buffer state every 10 seconds
+            if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
+                util.DEBUG_LOG("SeekDialog.buffer: "
+                               "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+        return waitedFor
+
+    def _bufferWaitInsufficient(self, bc, wait):
+        """Waits a set time, for a buffer too small to see in Kodi's whole percentages."""
+        bc.setMessage("Buffering")
+        util.MONITOR.waitForAbort(wait)
+
     def waitForBuffer(self):
         # current filesize in bytes
         size = float(self.handler.player.video.mediaChoice.part.size)
@@ -2246,31 +2314,12 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.player.pause()
                     wasPlaying = True
 
-                waitedFor = 0
                 waitMax = util.addonSettings.bufferWaitMax
                 waitExceeded = False
                 self.waitingForBuffer = True
                 self.showOSD(focusButton=False)
                 with busy.BusyClosableMsgContext() as bc:
-                    # check for the buffer fill-state every 200ms
-                    # this may be canceled by the usual actions;
-                    # depending on who receives the cancel action, _abortBufferWait might be set by our onAction
-                    # or by the busy window via the context manager
-                    while not self._abortBufferWait and not bc.shouldClose and waitedFor < waitMax and \
-                            (int(xbmc.getInfoLabel("Player.ProgressCache")) -
-                             int(xbmc.getInfoLabel("Player.Progress"))) < sensibleBufferPerc:
-                        curBuf = int(xbmc.getInfoLabel("Player.ProgressCache")) - \
-                                 int(xbmc.getInfoLabel("Player.Progress"))
-
-                        bc.setMessage("Buffer: {} %".format(int(curBuf / sensibleBufferPerc * 100)))
-
-                        xbmc.sleep(200)
-                        waitedFor += 0.2
-
-                        # report buffer state every 10 seconds
-                        if int(waitedFor) > 0 and int(waitedFor) % 10 == 0:
-                            util.DEBUG_LOG("SeekDialog.buffer: "
-                                           "Buffer filled {}/{}".format(curBuf, sensibleBufferPerc))
+                    waitedFor = self._bufferWaitLoop(bc, waitMax, sensibleBufferPerc)
 
                     # buffer wait canceled via busy window
                     if bc.shouldClose:
@@ -2308,8 +2357,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 wasPlaying = True
 
             with busy.BusyClosableMsgContext() as bc:
-                bc.setMessage("Buffering")
-                util.MONITOR.waitForAbort(wait)
+                self._bufferWaitInsufficient(bc, wait)
                 self.waitingForBuffer = False
                 if self.player.playState == self.player.STATE_PAUSED and wasPlaying:
                     self.player.pause()
@@ -2433,6 +2481,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             except:
                 util.ERROR("Couldn't stop timeKeeper")
 
+    def _idleClockHeld(self):
+        """True while a pause is the OSD's own and must not start the idle clock."""
+        return False
+
     def onTimeKeeperCallback(self, tick=True):
         """
         called by playbackTimer periodically, sets playback time/ends in UI
@@ -2452,7 +2504,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.handler.player.stopAndWait()
                     return
 
-                if not self.idleTime and xbmc.getCondVisibility('Player.Paused'):
+                if not self.idleTime and not self._idleClockHeld() and xbmc.getCondVisibility('Player.Paused'):
                     self.idleTime = time.time()
 
         # force_tick is enabled when we're using an external player. In this case we simply count the time spent while
@@ -3010,11 +3062,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.resetSeeking()
         self._osdHideAnimationTimeout = time.time() + self.OSD_HIDE_ANIMATION_DURATION
 
+        self._closePlaylistDialog()
+        self._updateOSDSignal()
+
+    def _closePlaylistDialog(self):
         if self.playlistDialog:
             self.playlistDialog.doClose()
             self.playlistDialogVisible = False
             self.playlistDialog = None
-        self._updateOSDSignal()
 
 
 class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
