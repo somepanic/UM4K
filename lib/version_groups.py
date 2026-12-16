@@ -10,6 +10,8 @@ from lib import version_progress
 from lib import version_sources as sources, version_ranking as ranking, version_state as state
 
 KINDS = ('movie', 'show', 'episode')
+# rows that list the next episode of each show the viewer is watching
+NEXT_UP_WORDS = ('nextup', 'next_up', 'ondeck')
 
 
 def enabled(items, area):
@@ -177,6 +179,36 @@ def open_card(item):
     return best
 
 
+def show_of(item):
+    """The show an episode belongs to across its copies, else None. A Jellyfin library's series is one copy of the
+    show (versionSeries: jellynet.home._nextUpElements()); a Plex show has one guid in every library."""
+    if getattr(item, 'TYPE', None) != 'episode' or not getattr(item, 'server', None):
+        return None
+    series = str(item.get('versionSeries') or item.get('grandparentGuid') or '')
+    if not series or series.startswith('local://'):
+        return None
+    return versions.scope(item)[:3], series, str(item.get('versionShowEdition')), str(item.get('versionShowOrder'))
+
+
+def first_per_show(items, shown):
+    """A next-up row's first episode of each show, in the server's order (the show watched last comes first). Copies
+    of a show keep their own watched state, so a copy that is behind offers an episode already watched in another.
+    The same episode from another copy stays: split() makes the two one card. shown: the row's cards on screen."""
+    first = {}
+    for item in shown:
+        key = show_of(item)
+        if key is not None:
+            first.setdefault(key, (str(item.get('parentIndex')), str(item.get('index'))))
+    kept = []
+    for item in items:
+        key = show_of(item)
+        episode = str(item.get('parentIndex')), str(item.get('index'))
+        if key is not None and first.setdefault(key, episode) != episode:
+            continue
+        kept.append(item)
+    return kept
+
+
 def area_for(hub, resume):
     name = str(getattr(hub, 'hubIdentifier', '')).lower()
     path = str(getattr(hub, 'key', '')).lower()
@@ -235,6 +267,8 @@ def home(hub, items, resume, extend=False):
     scope = versions.scope(items[0])[:3] if getattr(items[0], 'TYPE', None) in KINDS else None
     previous = vars(hub).get('versionCards', []) if extend and vars(hub).get('versionProfile') == scope else []
     hub.versionProfile = scope
+    if any(word in str(getattr(hub, 'hubIdentifier', '')).lower() for word in NEXT_UP_WORDS):
+        items = first_per_show(items, previous)
     added = []
     changed = []
     recarded = []

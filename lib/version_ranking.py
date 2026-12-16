@@ -187,12 +187,26 @@ def video_rate(source):
         return 0
 
 
+def readable(source):
+    """Whether the server could read the file. It lists one it couldn't with no streams, resolution or audio,
+    often because the file is gone, and no comparison can weigh it."""
+    part = source.media.parts[0]
+    return bool(resolution(source.media) or source.media.get('audioCodec') or part.streams)
+
+
 def rank(choices, prefs, origin='', preferences=()):
     remaining = list(choices)
     if not remaining:
         return None, T(35514, 'No playable file')
     if len(remaining) == 1:
         return remaining[0], T(35515, 'Only file')
+    # Silo's own order already ranks its files (below)
+    if versions.provider(remaining[0].item.server) != 'silo':
+        known = [s for s in remaining if readable(s)]
+        if known and len(known) < len(remaining):
+            remaining = known
+            if len(remaining) == 1:
+                return remaining[0], T(35602, 'Only file with media info')
     enabled_order = [k for k in order(prefs) if k not in prefs.get('disabled', [])]
     if not enabled_order:
         # PlexMedia.get reads the original response. isSelected also reflects later local choices.

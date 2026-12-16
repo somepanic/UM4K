@@ -412,6 +412,20 @@ class RankingTest(KodiTestCase):
             controls['versions_edit_reset'].edit()
             self.assertEqual(ranking.read(server), {'ungrouped': ['home']})
 
+    def test_a_copy_the_server_could_not_read_loses_to_one_it_could(self):
+        # the rig, 2026-12-16: Jellyfin listed a copy of 1917 with no streams and no size first. Its file was gone
+        # (HTTP 404), and every comparison skipped it, so server order played it.
+        from lib.version_ranking import CRITERIA, rank
+
+        unread = sources(video.Movie(film('a')))[0]
+        readable = source('b', '1080')
+        self.assertEqual(rank([unread, readable], {}), (readable, 'Only file with media info'))
+        self.assertEqual(rank([unread, readable], {'disabled': list(CRITERIA)})[0], readable)
+        best = source('c', '4k')
+        self.assertEqual(rank([unread, readable, best], {}), (best, 'Resolution'))
+        # when the server could read none of them, its order stands
+        self.assertEqual(rank([unread, sources(video.Movie(film('d')))[0]], {})[0], unread)
+
     def test_unknown_audio_skips_that_comparison_and_dub_is_ignored(self):
         from lib.version_ranking import rank
 

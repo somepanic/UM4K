@@ -5213,3 +5213,7 @@ msgstr ""
 msgctxt "#35601"
 msgid "Couldn't save this change."
 msgstr ""
+
+msgctxt "#35602"
+msgid "Only file with media info"
+msgstr ""
