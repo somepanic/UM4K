@@ -96,14 +96,19 @@ def versionEntries(copies):
 
 
 def chooseVersion(copy, media):
-    """Remember the chosen version before opening a fresh detail page."""
-    if versions.remember(copy, media):
+    """Remember the chosen version before opening a fresh detail page. One that couldn't be saved plays this time,
+    the viewer told (version_menu.kept()), and no title-level record claims it."""
+    saved = versions.remember(copy, media)
+    if saved:
         from lib import version_sources, version_state
         if versions.manager_for(copy):
             for source in version_sources.sources(copy):
                 if source.media is media:
-                    version_state.remember(source, True)
+                    saved = version_state.remember(source, True)
                     break
+    if saved is False and versions.manager_for(copy):
+        from . import version_menu
+        version_menu.kept(False)
 
 
 def copyLabel(copy, multiServer, media=None):
@@ -131,7 +136,8 @@ def copyLabel(copy, multiServer, media=None):
 
 def chooseFrom(entries, multiServer):
     """The Open from list for entries (versionEntries()): the (copy, version) picked, its version
-    chosen on it (chooseVersion()); None if dismissed."""
+    the one the copy opens with this time (versions.open_once()): the viewer's saved choices stay; None if
+    dismissed."""
     # in the option picker; its rows keyed by their place in entries (0 is a choice: tested against None)
     choice = showOptionsDialog(T(35151, 'Open from'),
                                [(i, copyLabel(copy, multiServer, media)) for i, (copy, media) in enumerate(entries)],
@@ -140,5 +146,5 @@ def chooseFrom(entries, multiServer):
         return None
     copy, media = entries[choice]
     if media is not None:
-        chooseVersion(copy, media)
+        versions.open_once(copy, media)
     return copy, media

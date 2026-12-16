@@ -178,7 +178,7 @@ def _nextUpElements(client, items):
     elements = itemElements(items)
     parents: dict = {}
     for row in items:
-        if row.get('SeriesId'):
+        if isinstance(row, dict) and row.get('SeriesId'):
             for key in ids(row).items():
                 parents.setdefault(key, set()).add(row['SeriesId'])
     wanted = sorted({sid for group in parents.values() if len(group) > 1 for sid in group})
@@ -286,30 +286,11 @@ def homeRows(client, count=None, continue_watching_count=None):
 def rowItems(client, row_spec, args=None, offset=None, limit=None):
     """Answer See more paging for one Home row (/jellyfin/home/resume, /nextup, /latest/<library_id>)."""
     row_kind, _, raw_target = row_spec.partition('/')
-    start, size = library.window(args or {}, offset, limit)
-    start = max(0, start)
-    if size is not None:
-        size = max(0, size)
+    start, size = library.clampedWindow(args or {}, offset, limit)
 
     if row_kind in ('resume', 'nextup') and not raw_target:
-        endpoint = '/UserItems/Resume' if row_kind == 'resume' else '/Shows/NextUp'
-        params = {'enableTotalRecordCount': 'true'}
-        if row_kind == 'resume':
-            params['mediaTypes'] = 'Video'
-        if size == 0:
-            params['limit'] = 0
-            answer = client.get(endpoint, params=params) or {}
-            return container(totalSize=int(answer.get('TotalRecordCount') or 0), offset=start)
-        params['fields'] = HOME_FIELDS
-        params['enableUserData'] = 'true'
-        if start or size is not None:
-            params['startIndex'] = start
-        if size is not None:
-            params['limit'] = size
-        answer = client.get(endpoint, params=params) or {}
-        items, total = library.itemsAndTotal(answer)
-        elements = _nextUpElements(client, items) if row_kind == 'nextup' else itemElements(items)
-        return container(elements, totalSize=total, offset=start)
+        elements = (lambda items: _nextUpElements(client, items)) if row_kind == 'nextup' else itemElements
+        return library.resumeRowPage(client, row_kind == 'resume', {}, HOME_FIELDS, elements, start, size)
 
     if row_kind == 'latest' and raw_target and '/' not in raw_target:
         return library.latestPage(client, unquote(raw_target), HOME_FIELDS, start, size)

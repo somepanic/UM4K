@@ -40,7 +40,7 @@ def prefer(source):
     item = source.item
     inferred = ranking.read(item.server).get('inferred', False)
     wanted = {k: v[0] for k in ranking.CRITERIA for v in [ranking.values(source, k, inferred=inferred)] if v}
-    state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
+    return state.put(item, 'tv', preference_key(item, str(item.parentIndex)), wanted)
 
 
 def coverage(episodes, quality, total=None):
@@ -82,7 +82,7 @@ def fill_gaps(original, other):
                 return original
             if numbers.start in original_slots:
                 verified = True
-        elif any(sources.same_title(ep, candidate) for ep in original):
+        elif any(sources.same_title(ep, candidate) for ep in [*original, *extra]):
             return original
         else:
             extra.append(candidate)
@@ -97,7 +97,7 @@ def fill_gaps(original, other):
     return result
 
 
-def attach(show, entries):
+def attach(show, entries, scope=None):
     """One profile-bound snapshot of the lightweight listings for a show."""
     vars(show).pop('versionSeasons', None)
     if not entries or entries[0][0] is not show:
@@ -119,7 +119,7 @@ def attach(show, entries):
                 if number in merged and number not in ('0', ''):
                     merged[number] = fill_gaps(merged[number], rows)
     if len(entries) > 1:
-        show.versionSeasons = (versions.scope(show), merged)
+        show.versionSeasons = (versions.scope(show) if scope is None else scope, merged)
 
 
 def forget(show, episode):
@@ -162,7 +162,13 @@ def queue(show, items, unwatched=False):
                 # unwatched as all(unwatched=True) means it: never played, in progress or not
                 if row.isPlayed:
                     continue
-            if any(ep.ratingKey == row.ratingKey for ep in result):
+            # the slot may have been filled since discovery: the fresh row stays
+            slots = set(span(row))
+            season = row.parentIndex.asInt()
+            if any(
+                ep.ratingKey == row.ratingKey or (ep.parentIndex.asInt() == season and slots & set(span(ep)))
+                for ep in result
+            ):
                 continue
             at = next(
                 (
@@ -205,7 +211,11 @@ def resolve(item):
         and 'library' not in ranking.read(item.server).get('disabled', [])
     ):
         library = selected.get('librarySectionID')
-        if library and prefs[0]['library'] != library:
+        # the viewer's own pick (saved, or for this playback) isn't a fallback
+        explicit = versions.requested(item) or any(
+            state.saved(item, s.edition_id) for s in sources.sources(item, offline=True)
+        )
+        if library and prefs[0]['library'] != library and not explicit:
             util.showNotification(
                 T(35568, 'Preferred library unavailable. Playing {}').format(
                     selected.get('librarySectionTitle') or T(35569, 'another copy')
@@ -221,10 +231,14 @@ def prepare(queue):
     if vars(item).pop('versionPrepared', None) == versions.scope(item):
         return item
     item.softReload(checkFiles=1, includeChapters=1, includeMarkers=1)
+    from plexnet.serverdecision import DecisionFailure
+
+    if getattr(item, 'reloadFailed', False):
+        # deleted, or the server didn't answer: stop here rather than play what the queue had before
+        util.showNotification(T(32313, 'This item is currently unavailable.'), header=T(32448, 'Playback Failed!'))
+        raise DecisionFailure('unavailable', T(32313, 'This item is currently unavailable.'))
     selected = resolve(item)
     if selected is None:
-        from plexnet.serverdecision import DecisionFailure
-
         raise DecisionFailure('cancelled', T(35552, 'Playback cancelled'))
     selected.versionPrepared = None
     if selected is not item:
