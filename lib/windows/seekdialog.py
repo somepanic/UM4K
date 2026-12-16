@@ -1495,6 +1495,88 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # elif choice['key'] == 'kodi_audio':
         #     xbmc.executebuiltin('ActivateWindow(OSDAudioSettings)')
 
+    def downloadSubtitles(self):
+        """
+        Subtitles from Plex or Kodi's own search, as the subtitle_download_from setting says (or asking). Run from
+        the Subtitles picker; the PM4K OSD hides itself first, Modern (2027) stays as it is (Kodi's search window
+        hides it).
+        """
+        subs_dl_source = util.getSetting('subtitle_download_from')
+        if subs_dl_source == 'ask':
+            button = optionsdialog.show(
+                T(33693, 'Download subtitles using'),
+                T(33704, 'Using which service?'),
+                'Plex',
+                'Kodi'
+            )
+
+            subs_dl_source = button == 0 and 'plex' or 'kodi'
+
+
+        if subs_dl_source == 'plex':
+            was_playing = False
+            if self.player.playState == self.player.STATE_PLAYING:
+                was_playing = True
+                self.player.pause()
+            downloaded = self.downloadPlexSubtitles(self.player.video)
+            if downloaded:
+                self.setSubtitles(honor_forced_subtitles_override=False,
+                                  honor_deselect_subtitles=False, ref=None)
+            elif downloaded is None:
+                if util.getSetting('subtitle_download_fallback'):
+                    subs_dl_source = 'kodi'
+            if was_playing and self.player.playState == self.player.STATE_PAUSED:
+                self.player.pause()
+
+        if subs_dl_source == 'kodi':
+            if self.handler and self.handler.player and self.handler.player.playerObject \
+                    and util.getSetting('calculate_oshash'):
+                meta = self.handler.player.playerObject.metadata
+                if not meta.size:
+                    util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
+
+                else:
+                    oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
+                    if oss_hash:
+                        util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
+                        util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
+            else:
+                util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
+            self.lastSubtitleNavAction = "download"
+
+            # remove the Year info from the current video info tag for better OSS search results
+            t = self.player.getVideoInfoTag()
+            changed_info_tag = False
+            item = xbmcgui.ListItem()
+            item.setPath(self.player.getPlayingFile())
+            if t:
+                year = t.getYear()
+                if year:
+                    if util.KODI_VERSION_MAJOR >= 20:
+                        vi = item.getVideoInfoTag()
+                        vi.setYear(0)
+                    else:
+                        item.setInfo("video", {"year": 0})
+                    util.DEBUG_LOG("Removing videoInfo year for subtitle search")
+                    self.player.updateInfoTag(item)
+                    changed_info_tag = year
+
+            builtin.ActivateWindow('SubtitleSearch')
+            # wait for the window to activate
+            while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+            # wait for the window to close
+            while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
+                util.MONITOR.waitForAbort(0.1)
+
+            if changed_info_tag:
+                if util.KODI_VERSION_MAJOR >= 20:
+                    vi = item.getVideoInfoTag()
+                    vi.setYear(changed_info_tag)
+                else:
+                    item.setInfo("video", {"year": changed_info_tag})
+                self.player.updateInfoTag(item)
+
     def subtitleButtonClicked(self):
         options = []
 
@@ -1566,81 +1648,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if choice['key'] == 'download':
             self.hideOSD()
-            subs_dl_source = util.getSetting('subtitle_download_from')
-            if subs_dl_source == 'ask':
-                button = optionsdialog.show(
-                    T(33693, 'Download subtitles using'),
-                    T(33704, 'Using which service?'),
-                    'Plex',
-                    'Kodi'
-                )
-
-                subs_dl_source = button == 0 and 'plex' or 'kodi'
-
-
-            if subs_dl_source == 'plex':
-                was_playing = False
-                if self.player.playState == self.player.STATE_PLAYING:
-                    was_playing = True
-                    self.player.pause()
-                downloaded = self.downloadPlexSubtitles(self.player.video)
-                if downloaded:
-                    self.setSubtitles(honor_forced_subtitles_override=False,
-                                      honor_deselect_subtitles=False, ref=None)
-                elif downloaded is None:
-                    if util.getSetting('subtitle_download_fallback'):
-                        subs_dl_source = 'kodi'
-                if was_playing and self.player.playState == self.player.STATE_PAUSED:
-                    self.player.pause()
-
-            if subs_dl_source == 'kodi':
-                if self.handler and self.handler.player and self.handler.player.playerObject \
-                        and util.getSetting('calculate_oshash'):
-                    meta = self.handler.player.playerObject.metadata
-                    if not meta.size:
-                        util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
-
-                    else:
-                        oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
-                        if oss_hash:
-                            util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
-                            util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
-                else:
-                    util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
-                self.lastSubtitleNavAction = "download"
-
-                # remove the Year info from the current video info tag for better OSS search results
-                t = self.player.getVideoInfoTag()
-                changed_info_tag = False
-                item = xbmcgui.ListItem()
-                item.setPath(self.player.getPlayingFile())
-                if t:
-                    year = t.getYear()
-                    if year:
-                        if util.KODI_VERSION_MAJOR >= 20:
-                            vi = item.getVideoInfoTag()
-                            vi.setYear(0)
-                        else:
-                            item.setInfo("video", {"year": 0})
-                        util.DEBUG_LOG("Removing videoInfo year for subtitle search")
-                        self.player.updateInfoTag(item)
-                        changed_info_tag = year
-
-                builtin.ActivateWindow('SubtitleSearch')
-                # wait for the window to activate
-                while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-                # wait for the window to close
-                while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                    util.MONITOR.waitForAbort(0.1)
-
-                if changed_info_tag:
-                    if util.KODI_VERSION_MAJOR >= 20:
-                        vi = item.getVideoInfoTag()
-                        vi.setYear(changed_info_tag)
-                    else:
-                        item.setInfo("video", {"year": changed_info_tag})
-                    self.player.updateInfoTag(item)
+            self.downloadSubtitles()
 
         elif choice['key'] == 'delay':
             self.hideOSD()
@@ -1744,10 +1752,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         if self.isTranscoded:
             self.doSeek(self.trueOffset(), settings_changed=True)
 
+    def _subtitlesSet(self):
+        """Run once the handler has applied a subtitle choice."""
+
     def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
                      ref="_current_subtitle_idx"):
         self.handler.setSubtitles(do_sleep=do_sleep, honor_forced_subtitles_override=honor_forced_subtitles_override,
                                   honor_deselect_subtitles=honor_deselect_subtitles, ref=ref)
+        self._subtitlesSet()
         if self.player.video.current_subtitle_is_embedded and util.CE_NEEDS_EMBEDDED_SEEKBACK:
             # this is an embedded stream, seek back a second after setting the subtitle due to long standing kodi
             # issue: https://github.com/xbmc/xbmc/issues/21086

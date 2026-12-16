@@ -11,6 +11,8 @@ from unittest import mock
 
 from kodienv import ENV  # noqa: F401
 from lib import player  # noqa: F401 - initialize player before the seek dialogs
+from lib import util
+from lib.kodijsonrpc import builtin
 from lib.windows import seekdialog, seekdialog_modern2027
 from plexnet import plexapp
 from plexnet.exceptions import ServerNotOwned
@@ -193,3 +195,96 @@ class HideOSDTest(KodiTestCase):
         dialog, playlist = self.hide(MODERN)
         playlist.doClose.assert_not_called()
         self.assertIs(dialog.playlistDialog, playlist)
+
+
+class DownloadSubtitlesTest(KodiTestCase):
+    """The Subtitles picker's Download: Plex's or Kodi's own search, as the setting says or the user answers."""
+
+    def run_download(self, cls, source, plex=True, fallback=False):
+        settings = {'subtitle_download_from': source, 'subtitle_download_fallback': fallback}
+        playing = {'state': 'playing'}
+        told = []
+
+        def pause():
+            told.append('pause')
+            playing['state'] = 'paused' if playing['state'] == 'playing' else 'playing'
+
+        class Player:
+            STATE_PLAYING, STATE_PAUSED, video, playerObject = 'playing', 'paused', 'the video', None
+            playState = property(lambda self: playing['state'])
+            getVideoInfoTag = staticmethod(lambda: None)
+            getPlayingFile = staticmethod(lambda: 'file.mkv')
+
+        play = Player()
+        play.pause = pause
+        dialog = bare(
+            cls, handler=SimpleNamespace(player=play, playlist=None), downloadPlexSubtitles=mock.Mock(return_value=plex),
+            setSubtitles=mock.Mock(), lastSubtitleNavAction='')
+        patches = [
+            mock.patch.object(util, 'getSetting', side_effect=lambda key, *a: settings.get(key)),
+            mock.patch.object(builtin, 'ActivateWindow'),
+            mock.patch.object(seekdialog.xbmc, 'getCondVisibility', side_effect=[True, False]),
+            mock.patch.object(seekdialog.optionsdialog, 'show', return_value=0),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        dialog.downloadSubtitles()
+        return dialog, told
+
+    def test_plex_download_sets_the_new_subtitle_and_leaves_playback_as_it_was(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, told = self.run_download(cls, 'plex', plex=True)
+                dialog.downloadPlexSubtitles.assert_called_once_with('the video')
+                dialog.setSubtitles.assert_called_once_with(
+                    honor_forced_subtitles_override=False, honor_deselect_subtitles=False, ref=None)
+                self.assertEqual(told, ['pause', 'pause'])
+                self.assertEqual(dialog.lastSubtitleNavAction, '')
+
+    def test_plex_found_nothing_and_the_fallback_is_on_so_kodi_searches(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, _ = self.run_download(cls, 'plex', plex=None, fallback=True)
+                dialog.setSubtitles.assert_not_called()
+                self.assertEqual(dialog.lastSubtitleNavAction, 'download')
+                builtin.ActivateWindow.assert_called_once_with('SubtitleSearch')
+
+    def test_plex_failed_without_the_fallback_does_not_search(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, _ = self.run_download(cls, 'plex', plex=False)
+                dialog.setSubtitles.assert_not_called()
+                self.assertEqual(dialog.lastSubtitleNavAction, '')
+
+    def test_asking_picks_kodi_with_the_second_button(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, _ = self.run_download(cls, 'ask')
+                dialog.downloadPlexSubtitles.assert_called_once()  # button 0 is Plex
+
+    def test_kodi_only_searches_and_never_asks_plex(self):
+        for cls in BOTH:
+            with self.subTest(cls=cls.__name__):
+                dialog, told = self.run_download(cls, 'kodi')
+                dialog.downloadPlexSubtitles.assert_not_called()
+                self.assertEqual((dialog.lastSubtitleNavAction, told), ('download', []))
+
+
+class SetSubtitlesTest(KodiTestCase):
+    def set(self, cls):
+        play = SimpleNamespace(video=SimpleNamespace(current_subtitle_is_embedded=False))
+        handler = SimpleNamespace(player=play, setSubtitles=mock.Mock())
+        dialog = bare(cls, handler=handler, initialSubtitleStream='old',
+                      currentSubtitleStream=lambda: 'now')
+        dialog.setSubtitles(do_sleep=True, ref=None)
+        handler.setSubtitles.assert_called_once_with(
+            do_sleep=True, honor_forced_subtitles_override=False, honor_deselect_subtitles=False, ref=None)
+        return dialog
+
+    def test_the_handler_sets_the_subtitles(self):
+        self.set(BASE)
+
+    def test_modern_2027_takes_what_is_on_screen_as_the_settings_baseline(self):
+        self.assertEqual(self.set(MODERN).initialSubtitleStream, 'now')
+        self.assertEqual(self.set(BASE).initialSubtitleStream, 'old')

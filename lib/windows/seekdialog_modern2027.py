@@ -26,7 +26,6 @@ from lib.kodijsonrpc import builtin
 from lib.util import T
 from . import busy
 from . import kodigui
-from . import optionsdialog
 from . import playersettings
 from . import previews
 from . import seek_scan
@@ -1122,87 +1121,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.doSeek(self.trueOffset(), settings_changed=True)
         self.lastSubtitleNavAction = "auto_sync"
 
-    def downloadSubtitles(self):
-        """
-        Subtitles from Plex or Kodi's own search, as the subtitle_download_from setting says (or asking). Run from
-        the Subtitles picker, left open beneath: the OSD stays as it is (Kodi's search window hides it).
-        """
-        subs_dl_source = util.getSetting('subtitle_download_from')
-        if subs_dl_source == 'ask':
-            button = optionsdialog.show(
-                T(33693, 'Download subtitles using'),
-                T(33704, 'Using which service?'),
-                'Plex',
-                'Kodi'
-            )
-
-            subs_dl_source = button == 0 and 'plex' or 'kodi'
-
-
-        if subs_dl_source == 'plex':
-            was_playing = False
-            if self.player.playState == self.player.STATE_PLAYING:
-                was_playing = True
-                self.player.pause()
-            downloaded = self.downloadPlexSubtitles(self.player.video)
-            if downloaded:
-                self.setSubtitles(honor_forced_subtitles_override=False,
-                                  honor_deselect_subtitles=False, ref=None)
-            elif downloaded is None:
-                if util.getSetting('subtitle_download_fallback'):
-                    subs_dl_source = 'kodi'
-            if was_playing and self.player.playState == self.player.STATE_PAUSED:
-                self.player.pause()
-
-        if subs_dl_source == 'kodi':
-            if self.handler and self.handler.player and self.handler.player.playerObject \
-                    and util.getSetting('calculate_oshash'):
-                meta = self.handler.player.playerObject.metadata
-                if not meta.size:
-                    util.LOG("Can't calculate OpenSubtitles hash because we're transcoding")
-
-                else:
-                    oss_hash = util.getOpenSubtitlesHash(meta.size, meta.streamUrls[0])
-                    if oss_hash:
-                        util.DEBUG_LOG("OpenSubtitles hash: {}", oss_hash)
-                        util.setGlobalProperty("current_oshash", oss_hash, base='videoinfo.{0}')
-            else:
-                util.setGlobalProperty("current_oshash", '', base='videoinfo.{0}')
-            self.lastSubtitleNavAction = "download"
-
-            # remove the Year info from the current video info tag for better OSS search results
-            t = self.player.getVideoInfoTag()
-            changed_info_tag = False
-            item = xbmcgui.ListItem()
-            item.setPath(self.player.getPlayingFile())
-            if t:
-                year = t.getYear()
-                if year:
-                    if util.KODI_VERSION_MAJOR >= 20:
-                        vi = item.getVideoInfoTag()
-                        vi.setYear(0)
-                    else:
-                        item.setInfo("video", {"year": 0})
-                    util.DEBUG_LOG("Removing videoInfo year for subtitle search")
-                    self.player.updateInfoTag(item)
-                    changed_info_tag = year
-
-            builtin.ActivateWindow('SubtitleSearch')
-            # wait for the window to activate
-            while not xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                util.MONITOR.waitForAbort(0.1)
-            # wait for the window to close
-            while xbmc.getCondVisibility('Window.IsActive(SubtitleSearch)'):
-                util.MONITOR.waitForAbort(0.1)
-
-            if changed_info_tag:
-                if util.KODI_VERSION_MAJOR >= 20:
-                    vi = item.getVideoInfoTag()
-                    vi.setYear(changed_info_tag)
-                else:
-                    item.setInfo("video", {"year": changed_info_tag})
-                self.player.updateInfoTag(item)
-
     def vs10ButtonClicked(self):
         """
         The VS10 button: the Settings dialog's VS10 Mode picker (playersettings.showVS10Dialog), tall at the right -
@@ -1211,35 +1129,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         """
         if playersettings.showVS10Dialog(anchor=playersettings.OSD_MENU_ANCHOR) is playersettings.VS10_PLAYER_INFO:
             xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
-
-    def setSubtitles(self, do_sleep=False, honor_forced_subtitles_override=False, honor_deselect_subtitles=False,
-                     ref="_current_subtitle_idx"):
-        self.handler.setSubtitles(do_sleep=do_sleep, honor_forced_subtitles_override=honor_forced_subtitles_override,
-                                  honor_deselect_subtitles=honor_deselect_subtitles, ref=ref)
-        # What's on screen now is the baseline videoSettingsHaveChanged() compares with: set from anywhere but a
-        # settings change (a download, the subtitle keys, auto-sync), it was left behind - then choosing what it had
-        # been (Off, after a download into a video that had none) looked like no change, and nothing turned it off.
-        self.initialSubtitleStream = self.currentSubtitleStream()
-        if self.player.video.current_subtitle_is_embedded and util.CE_NEEDS_EMBEDDED_SEEKBACK:
-            # this is an embedded stream, seek back a second after setting the subtitle due to long standing kodi
-            # issue: https://github.com/xbmc/xbmc/issues/21086
-            util.DEBUG_LOG("Switching embedded subtitle stream, seeking due to Kodi issue #21086")
-
-            # true offset can be 0, which might lead to an infinite loop, seek to 100ms at least.
-            if self.handler.seekOnStart is not None:
-                util.DEBUG_LOG("Waiting for seekOnStart to apply: {}", self.handler.seekOnStart)
-
-            waited = 0
-            while self.handler.seekOnStart is not None and waited < 100 and not util.MONITOR.abortRequested():
-                util.MONITOR.waitForAbort(0.1)
-                waited += 1
-
-            if waited < 100:
-                seekBack = 1500 if self.useAlternateSeek else 100
-                self.doSeek(max(self.trueOffset() - seekBack, seekBack, 0))
-                return
-            util.LOG("Tried switching embedded subtitle stream to the correct one, but we've waited too long for "
-                      "seekOnStart.")
 
     def showSettings(self):
         with self.propertyContext('settings.visible'):
@@ -2044,6 +1933,12 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def onPlayBackFailed(self):
         self._endScan()
         super(Modern2027SeekDialog, self).onPlayBackFailed()
+
+    def _subtitlesSet(self):
+        # What's on screen now is the baseline videoSettingsHaveChanged() compares with: set from anywhere but a
+        # settings change (a download, the subtitle keys, auto-sync), it was left behind - then choosing what it had
+        # been (Off, after a download into a video that had none) looked like no change, and nothing turned it off.
+        self.initialSubtitleStream = self.currentSubtitleStream()
 
     def _lanConnection(self, video):
         # the server the video plays from, not the one selected

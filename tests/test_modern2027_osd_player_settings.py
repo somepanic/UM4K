@@ -12,7 +12,7 @@ from kodienv import ENV
 
 ENV.abort_requested = True
 from lib import util  # noqa: E402
-from lib.windows import playersettings, seekdialog_modern2027  # noqa: E402
+from lib.windows import optionsdialog, playersettings, seekdialog_modern2027  # noqa: E402
 
 from .base import KodiTestCase  # noqa: E402
 from .modern2027_osd_fixture import OsdTestMixin, Playlist  # noqa: E402
@@ -386,7 +386,7 @@ class DownloadTest(SettingsTestCase):
     def test_asking_which(self):
         util.setSetting('subtitle_download_from', 'ask')
         for button, plex in ((0, True), (1, False)):
-            with self.subTest(plex=plex), mock.patch.object(seekdialog_modern2027.optionsdialog, 'show', return_value=button):
+            with self.subTest(plex=plex), mock.patch.object(optionsdialog, 'show', return_value=button):
                 ENV.builtins.clear()
                 self.dialog.downloadPlexSubtitles.reset_mock()
 
