@@ -202,3 +202,58 @@ class KodiguiMenuHelpersTest(KodiTestCase):
         self.assertEqual(kodigui.clampMenuRect(1700, 900, 400, 260), (1496, 796))
         self.assertEqual(kodigui.clampMenuRect(-40, 5, 400, 260), (24, 24))
         self.assertEqual(kodigui.clampMenuRect(300, 500, 400, 1200), (300, 24))
+
+    def test_inactive_or_closing_window_does_not_overwrite_active_panel_colors(self):
+        kodigui.setActivePanelColors(('FF112233', '', '', ''))
+        win = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
+        win.started = True
+        win._closing = False
+        win._winID = 13001
+        win._panelColors = None
+        win._panelTexture = ''
+        win._panelTimer = None
+        win._hasPanel = True
+        # Window is NOT the current Kodi window (background artwork finish)
+        with mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13002), \
+                mock.patch.object(win, '_paintPanelTexture'), mock.patch.object(win, '_restPanel'):
+            win._setPanelCorners({'topLeft': 'FFAA0000'})
+        self.assertEqual(kodigui.activePanelColors(), ('FF112233', '', '', ''))
+
+        # Closing window also must not overwrite active panel colors
+        win._closing = True
+        with mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13001), \
+                mock.patch.object(win, '_paintPanelTexture'), mock.patch.object(win, '_restPanel'):
+            win._setPanelCorners({'topLeft': 'FF00AA00'})
+        self.assertEqual(kodigui.activePanelColors(), ('FF112233', '', '', ''))
+
+    def test_a_panel_dialog_on_top_sets_the_active_colours(self):
+        kodigui.setActivePanelColors(('FF112233', '', '', ''))
+        dlg = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+        dlg.started = True
+        dlg._closing = False
+        dlg._winID = 13050  # BaseDialog._winID: getCurrentWindowDialogId()
+        dlg._panelColors = None
+        dlg._panelTexture = ''
+        dlg._panelTimer = None
+        dlg._hasPanel = True
+        with mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=10000), \
+                mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13050), \
+                mock.patch.object(dlg, '_paintPanelTexture'), mock.patch.object(dlg, '_restPanel'):
+            dlg._setPanelCorners({'topLeft': 'FF00AA00'})
+        self.assertEqual(kodigui.activePanelColors(), ('FF00AA00', '', '', ''))
+
+        # another dialog on top: this one's colours stay its own
+        with mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=10000), \
+                mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13060), \
+                mock.patch.object(dlg, '_paintPanelTexture'), mock.patch.object(dlg, '_restPanel'):
+            dlg._setPanelCorners({'topLeft': 'FFAA0000'})
+        self.assertEqual(kodigui.activePanelColors(), ('FF00AA00', '', '', ''))
+
+    def test_focus_contrast_meets_aa_against_menu_text(self):
+        for hue_deg in range(0, 360, 15):
+            r, g, b = colorsys.hsv_to_rgb(hue_deg / 360.0, 0.9, 0.9)
+            hex_col = f'FF{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}'
+            pal = menu_colors.derive_palette(corners=(hex_col,), dynamic=True)
+            text_rgb = menu_colors.parse_hex_rgb(pal['menu.text'])
+            focus_rgb = menu_colors.parse_hex_rgb(pal['menu.focus'])
+            self.assertGreaterEqual(menu_colors.contrast_ratio(text_rgb, focus_rgb), 4.5, f'hue={hue_deg}')

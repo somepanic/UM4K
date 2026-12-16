@@ -125,15 +125,14 @@ def _argb(alpha, rgb):
     return f'{a_byte:02X}{r_byte:02X}{g_byte:02X}{b_byte:02X}'
 
 
-def _clamp_focus_contrast(hue, sat, val, min_ratio=4.6):
-    white = (1.0, 1.0, 1.0)
+def _clamp_focus_contrast(hue, sat, val, min_ratio=4.6, fg_rgb=(1.0, 1.0, 1.0)):
     rgb = colorsys.hsv_to_rgb(hue, sat, val)
-    if contrast_ratio(white, rgb) >= min_ratio:
+    if contrast_ratio(fg_rgb, rgb) >= min_ratio:
         return rgb
     lo, hi = 0.08, val
     for _ in range(14):
         mid = (lo + hi) * 0.5
-        if contrast_ratio(white, colorsys.hsv_to_rgb(hue, sat, mid)) >= min_ratio:
+        if contrast_ratio(fg_rgb, colorsys.hsv_to_rgb(hue, sat, mid)) >= min_ratio:
             lo = mid
         else:
             hi = mid
@@ -160,9 +159,9 @@ def _build_tonal_palette(hue, sat):
     surf_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.72, 0.22)
     text_rgb = colorsys.hsv_to_rgb(hue, min(0.08, s_base * 0.14), 0.97)
     if contrast_ratio(text_rgb, surf_rgb) < 7.5:
-        surf_rgb = _clamp_focus_contrast(hue, s_base * 0.72, 0.22, min_ratio=8.0)
+        surf_rgb = _clamp_focus_contrast(hue, s_base * 0.72, 0.22, min_ratio=8.0, fg_rgb=text_rgb)
 
-    focus_rgb = _clamp_focus_contrast(hue, s_base * 0.68, 0.52, min_ratio=4.6)
+    focus_rgb = _clamp_focus_contrast(hue, s_base * 0.68, 0.52, min_ratio=4.6, fg_rgb=text_rgb)
     sub_rgb = _clamp_foreground_contrast(hue, s_base * 0.36, 0.76, surf_rgb, min_ratio=4.6)
     heading_rgb = _clamp_foreground_contrast(hue, s_base * 0.42, 0.86, surf_rgb, min_ratio=5.2)
 

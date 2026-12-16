@@ -88,16 +88,8 @@ def fitFloatingFrame(window, rows, list_control, has_heading=True):
     return True
 
 
-class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
-    xmlFile = 'script-plex-settings_select_dialog.xml'
-    path = util.ADDON.getAddonInfo('path')
-    theme = 'Main'
-    res = '1080i'
-    width = 1920
-    height = 1080
-
-    OPTIONS_LIST_ID = 100
-    # the Modern (2027) theme's floating menu frame (includes/option_card_frame.xml.tpl), sized tightly to rows
+class FloatingMenuFrameMixin(object):
+    """Shared slim floating frame geometry constants for Modern (2027) option/settings dialogs."""
     FRAME_GROUP_ID = 200
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
@@ -113,10 +105,37 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
     FRAME_X = 1484  # panel right edge at 1896 (24px margin)
     FRAME_TOP = 103
     hasFrame = None
+    anchor = None
+
+
+def handleFloatingMenuAction(window, action, list_id, list_attr, activate_attr):
+    """Handle Left (close from list) and Right (open submenu on 'more' row) for floating menus."""
+    if window.getFocusId() != list_id:
+        return False
+    if action == xbmcgui.ACTION_MOVE_LEFT:
+        window.doClose()
+        return True
+    if action == xbmcgui.ACTION_MOVE_RIGHT:
+        list_control = getattr(window, list_attr, None)
+        mli = list_control.getSelectedItem() if list_control is not None else None
+        if mli and mli.getProperty('more'):
+            getattr(window, activate_attr)()
+            return True
+    return False
+
+
+class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin):
+    xmlFile = 'script-plex-settings_select_dialog.xml'
+    path = util.ADDON.getAddonInfo('path')
+    theme = 'Main'
+    res = '1080i'
+    width = 1920
+    height = 1080
+
+    OPTIONS_LIST_ID = 100
     menu = False
     holdDim = False
     radio = False
-    anchor = None
     neutralPalette = None
 
     def __init__(self, *args, **kwargs):
@@ -157,15 +176,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         except Exception:
             util.ERROR()
 
-        if self.getFocusId() == self.OPTIONS_LIST_ID:
-            if action == xbmcgui.ACTION_MOVE_LEFT:
-                self.doClose()
-                return
-            if action == xbmcgui.ACTION_MOVE_RIGHT:
-                mli = self.optionsList.getSelectedItem()
-                if mli and mli.getProperty('more'):
-                    self.setChoice()
-                    return
+        if handleFloatingMenuAction(self, action, self.OPTIONS_LIST_ID, 'optionsList', 'setChoice'):
+            return
 
         # Focus is tracked on every move, rounding from one end to the other only with roundRobin: a picker's
         # description (SettingsPickerDialog) follows lastSelectedItem
@@ -238,15 +250,25 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver):
         if not mli:
             return
 
-        choice = self.options[self.optionsList.getSelectedPosition()][0]
+        prev_pos = self.optionsList.getSelectedPosition()
+        prev_option = self.options[prev_pos]
+        choice = prev_option[0]
         if choice is GROUP:
             return  # a mouse's click on a heading row
 
         if self.onChoice:
+            is_toggle = bool(
+                len(prev_option) > 3 and isinstance(prev_option[3], dict) and prev_option[3].get('toggle')
+            ) or (bool(mli.getProperty('toggle')) if hasattr(mli, 'getProperty') else False)
             refreshed = self.onChoice(choice)
             if refreshed is not None:
                 self.options, self.selectedIdx = refreshed
                 self.showOptions()
+                if (is_toggle
+                        and 0 <= prev_pos < len(self.options)
+                        and self.options[prev_pos][0] == choice):
+                    self.optionsList.setSelectedItemByPos(prev_pos)
+                    self.lastSelectedItem = prev_pos
                 return
 
         self.choice = choice

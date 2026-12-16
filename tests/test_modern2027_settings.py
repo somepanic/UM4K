@@ -406,3 +406,21 @@ class DescriptionTest(KodiTestCase):
         with mock.patch.object(kodigui.BaseDialog, '__init__'), mock.patch.object(dlg, 'applyLook'):
             dialog.SelectDialog.__init__(dlg, **opened.call_args.kwargs)
         self.assertTrue(dlg.roundRobin)
+
+    def test_left_from_scrollbar_does_not_close_settings_picker_and_button_gets_more(self):
+        dlg = settings.SettingsPickerDialog.__new__(settings.SettingsPickerDialog)
+        dlg.getFocusId = lambda: 1150  # scrollbar, not OPTIONS_LIST_ID
+        dlg.optionsList = mock.Mock()
+        dlg.options = []
+        dlg.lastSelectedItem = 0
+        dlg._closing = True
+        dlg.nonPlayback = True
+        dlg.doClose = mock.Mock()
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            dlg.onAction(xbmcgui.ACTION_MOVE_LEFT)
+        dlg.doClose.assert_not_called()
+
+        p = pickers({})
+        btn = Setting('btn', 'BUTTON', '')
+        _, _, _, props = p.settingRow(btn)
+        self.assertEqual(props.get('more'), '1')

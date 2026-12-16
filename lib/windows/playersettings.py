@@ -17,7 +17,7 @@ from .mixins.subtitledl import PlexSubtitleDownloadMixin
 OSD_MENU_ANCHOR = (1880, 910, 'bottom-right')
 
 
-class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDownloadMixin):
+class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDownloadMixin, dialog.FloatingMenuFrameMixin):
     xmlFile = 'script-plex-video_settings_dialog.xml'
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
@@ -26,22 +26,6 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     height = 1080
 
     SETTINGS_LIST_ID = 100
-    # the Modern (2027) theme's slim floating frame (dialog.fitFloatingFrame), 12 rows of 52, then it scrolls
-    FRAME_GROUP_ID = 200
-    FRAME_BACKDROP_ID = 201
-    FRAME_SHADOW_ID = 202
-    FRAME_BORDER_ID = 203
-    ROW_HEIGHT = util.vscalei(52)
-    LIST_HEIGHT = 624
-    LIST_WIDTH = 400
-    PAD_X = 12
-    PAD_Y = 10
-    HEADER_HEIGHT = 46
-    PANEL_WIDTH = 424
-    FRAME_X = 1484
-    FRAME_TOP = 103
-    hasFrame = None
-    anchor = None
 
     def __init__(self, *args, **kwargs):
         kodigui.BaseDialog.__init__(self, *args, **kwargs)
@@ -86,15 +70,8 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         except:
             util.ERROR()
 
-        if self.getFocusId() == self.SETTINGS_LIST_ID:
-            if action == xbmcgui.ACTION_MOVE_LEFT:
-                self.doClose()
-                return
-            if action == xbmcgui.ACTION_MOVE_RIGHT:
-                mli = self.settingsList.getSelectedItem()
-                if mli and mli.getProperty('more'):
-                    self.editSetting()
-                    return
+        if dialog.handleFloatingMenuAction(self, action, self.SETTINGS_LIST_ID, 'settingsList', 'editSetting'):
+            return
 
         if self.roundRobin and action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) and \
                 self.getFocusId() == self.SETTINGS_LIST_ID:

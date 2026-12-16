@@ -1817,13 +1817,9 @@ class SettingsPickerDialog(dialog.SelectDialog):
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
-        if action == xbmcgui.ACTION_MOVE_LEFT:
-            self.doClose()
+        if dialog.handleFloatingMenuAction(self, action, self.OPTIONS_LIST_ID, 'optionsList', 'setChoice'):
             return
         if action == xbmcgui.ACTION_MOVE_RIGHT and self.getFocusId() == self.OPTIONS_LIST_ID:
-            row = self.optionsList.getSelectedItem()
-            if row and row.getProperty('more'):
-                self.setChoice()
             return
         if action in (xbmcgui.ACTION_STOP, xbmcgui.ACTION_CONTEXT_MENU):
             if self.onContext and self.getFocusId() == self.OPTIONS_LIST_ID:
@@ -1857,14 +1853,19 @@ class SettingsPickerDialog(dialog.SelectDialog):
         list_top = util.vscalei(self.FRAME_TOP) + top_pad
         row_offset = max(0, pos)
         if len(self.options) > self.MAX_ROWS:
-            try:
-                vis = int(xbmc.getInfoLabel('Container({0}).Position'.format(self.OPTIONS_LIST_ID)))
-                if 0 <= vis < self.MAX_ROWS:
-                    row_offset = vis
-                else:
+            if pos <= 0:
+                row_offset = 0
+            elif pos >= len(self.options) - 1:
+                row_offset = self.MAX_ROWS - 1
+            else:
+                try:
+                    vis = int(xbmc.getInfoLabel('Container({0}).Position'.format(self.OPTIONS_LIST_ID)))
+                    if 0 <= vis < self.MAX_ROWS:
+                        row_offset = vis
+                    else:
+                        row_offset = min(row_offset, self.MAX_ROWS - 1)
+                except (ValueError, TypeError):
                     row_offset = min(row_offset, self.MAX_ROWS - 1)
-            except (ValueError, TypeError):
-                row_offset = min(row_offset, self.MAX_ROWS - 1)
         else:
             row_offset = min(row_offset, max(0, len(self.options) - 1))
         return list_top + row_offset * self.ROW_HEIGHT
@@ -1997,7 +1998,7 @@ class SettingsPickers(object):
             desc = u'{0}\n{1}'.format(note, desc) if desc else note
         if desc:
             props['description'] = desc
-        if setting.type in ('LIST', 'OPTIONS', 'MULTI'):
+        if setting.type in ('LIST', 'OPTIONS', 'MULTI', 'BUTTON'):
             props['more'] = '1'
 
         if setting.ID in ('video_show_playlist', 'hubs_bifurcation_lines'):

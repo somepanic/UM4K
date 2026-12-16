@@ -12,7 +12,8 @@ import xml.etree.ElementTree as ET
 from .base import KodiTestCase, make_engine
 
 FADING = ('options_dialog', 'settings_select_dialog', 'wide_select_dialog', 'user_menu', 'artist_info_dialog',
-          'media_details_dialog', 'video_settings_dialog', 'settings_picker', 'card_list')
+          'media_details_dialog', 'video_settings_dialog', 'settings_picker', 'card_list',
+          'dropdown', 'dropdown_header')
 
 
 def render(theme, overrides=None):
@@ -60,7 +61,18 @@ class DialogFadeTest(KodiTestCase):
                     for colour in label.findall('textcolor'):
                         self.assertEqual(colour.text.upper(), 'FFFFFFFF', name)
 
+    def test_right_on_a_more_row_stays_for_its_submenu(self):
+        # Kodi moves the focus before onAction: an unconditional 101 would take Right to the scrollbar
+        # first, and the picker's own Right (dialog.handleFloatingMenuAction) would never open the row.
+        more = '!String.IsEmpty(Container(100).ListItem.Property(more))'
+        plain = 'String.IsEmpty(Container(100).ListItem.Property(more))'
+        rendered = render('modern-2027')
+        for name in ('settings_select_dialog', 'wide_select_dialog', 'user_menu'):
+            lists = [c for c in ET.fromstring(rendered[name]).iter('control') if c.get('id') == '100']
+            on_right = {o.get('condition'): o.text for o in lists[0].findall('onright')}
+            self.assertEqual(on_right, {more: 'noop', plain: '101'}, name)
+
     def test_pm4ks_themes_keep_none(self):
         rendered = render('modern')
-        for name in ('card_list', 'options_dialog', 'settings_select_dialog'):
+        for name in ('card_list', 'options_dialog', 'settings_select_dialog', 'dropdown', 'dropdown_header'):
             self.assertEqual(closeFades(rendered[name]), [], name)

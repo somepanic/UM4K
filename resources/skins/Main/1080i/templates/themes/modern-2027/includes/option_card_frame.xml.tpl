@@ -22,22 +22,7 @@
         <height>{{ shadow_height|vscale }}</height>
         <texture border="42">script.plex/drop-shadow.png</texture>
     </control>
-    <control type="image" id="201">
-        <posx>-12</posx>
-        <posy>{{ backdrop_y|vscale }}</posy>
-        <width>{{ backdrop_width }}</width>
-        <height>{{ backdrop_height|vscale }}</height>
-        <texture border="16">script.plex/menu/panel-fill-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
-    </control>
-    <control type="image" id="203">
-        <posx>-12</posx>
-        <posy>{{ backdrop_y|vscale }}</posy>
-        <width>{{ backdrop_width }}</width>
-        <height>{{ backdrop_height|vscale }}</height>
-        <texture border="16">script.plex/menu/panel-border-15.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
-    </control>
+    {% include "includes/menu_panel.xml.tpl" with fill_id=201 & border_id=203 & x=-12 & y=backdrop_y|vscale & width=backdrop_width & height=backdrop_height|vscale %}
     <control type="label" id="204">
         <visible>!String.IsEmpty(Window.Property(heading))</visible>
         <posx>16</posx>
@@ -60,517 +45,54 @@
         <onup>noop</onup>
         <ondown>noop</ondown>
         <onleft>noop</onleft>
-        <onright>{% if settings_tree %}noop{% else %}101{% endif %}</onright>
+{% if settings_tree %}
+        <onright>noop</onright>
+{% else %}
+        <!-- Right on a 'more' row stays for its submenu (dialog.handleFloatingMenuAction); elsewhere the scrollbar -->
+        <onright condition="!String.IsEmpty(Container(100).ListItem.Property(more))">noop</onright>
+        <onright condition="String.IsEmpty(Container(100).ListItem.Property(more))">101</onright>
+{% endif %}
         <scrolltime>160</scrolltime>
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
-        <itemlayout height="{{ row_height|vscale }}">
-            <control type="image">
-                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
-                <posx>12</posx>
-                <posy>0</posy>
-                <width>{{ list_width - 24 }}</width>
-                <height>1</height>
-                <texture>script.plex/white-square.png</texture>
-                <colordiffuse>$INFO[Window.Property(menu.divider)]</colordiffuse>
-            </control>
+        {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
+        {% for focused, layout, text, value, detail, scroll, tick, chevron in ((False, 'itemlayout', 'E6FFFFFF', 'A6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF')) %}
+        <{{ layout }} height="{{ row_height|vscale }}">
+            {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">
                 <visible>String.IsEmpty(ListItem.Property(group))</visible>
                 {% if settings_tree %}
                 <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
+                {% endif %}
+                {% if focused %}
+                <!-- Single focused row pill + hairline border -->
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
                 {% endif %}
                 {% if inline_values %}
                 <!-- Key/value setting row (VideoSettingsDialog): title left, current value right -->
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ key_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>{{ key_width + 24 }}</posx>
-                    <posy>0</posy>
-                    <width>{{ list_width - key_width - 64 }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font8</font>
-                    <align>right</align>
-                    <aligny>center</aligny>
-                    <textcolor>A6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label2]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) | !String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=key_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=key_width + 24 & y=0 & width=list_width - key_width - 64 & height=row_height|vscale & font="font8" & align="right" & color=value & scroll=scroll & info="ListItem.Label2" %}
+                {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) | !String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% else %}
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>{{ line1_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>{{ line1_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>E6FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2)</visible>
-                    <posx>16</posx>
-                    <posy>{{ line2_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(18) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>99FFFFFF</textcolor>
-                    <label>$INFO[ListItem.Label2]</label>
-                </control>
+                {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(18) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
                 {% endif %}
                 <!-- On/Off toggle slider (visibility-gated, GPU-only) -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track.png</texture>
-                    <colordiffuse>26FFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track-border.png</texture>
-                    <colordiffuse>55FFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 49 }}</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>14</width>
-                    <height>{{ vscale(14) }}</height>
-                    <texture>script.plex/menu/toggle-knob.png</texture>
-                    <colordiffuse>CCFFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + !String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent)]</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + !String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 33 }}</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>14</width>
-                    <height>{{ vscale(14) }}</height>
-                    <texture>script.plex/menu/toggle-knob.png</texture>
-                    <colordiffuse>FFFFFFFF</colordiffuse>
-                </control>
+                {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=16 & focused=focused & prefix="" %}
                 <!-- Radio circle -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(selected)) + String.IsEmpty(ListItem.Property(current))</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-ring.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.chevron)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(selected)) | !String.IsEmpty(ListItem.Property(current))]</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-ring.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(selected)) | !String.IsEmpty(ListItem.Property(current))]</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-dot.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
+                {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=17 & focused=focused & check_current=True %}
                 <!-- Legacy tick (e.g. Watch Together readiness) when row is neither toggle nor radio -->
-                <control type="image">
-                    <visible>String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]</visible>
-                    <posx>{{ list_width - 36 }}</posx>
-                    <posy>{{ vscale(15) }}</posy>
-                    <width>22</width>
-                    <height>{{ vscale(22) }}</height>
-                    <texture>script.plex/indicators/tick.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
+                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=15 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
                 <!-- Submenu chevron -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/indicators/angle-small-right.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.chevron)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))" & x=list_width - 34 & y=17 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
             </control>
             <!-- Section heading row (dialog.optionGroup()) -->
-            <control type="label">
-                <visible>!String.IsEmpty(ListItem.Property(group))</visible>
-                <posx>16</posx>
-                <posy>{{ vscale(18) }}</posy>
-                <width>{{ list_width - 32 }}</width>
-                <height>{{ vscale(30) }}</height>
-                <font>font20_title</font>
-                <align>left</align>
-                <aligny>center</aligny>
-                <textcolor>A8FFFFFF</textcolor>
-                <label>$INFO[ListItem.Label]</label>
-            </control>
-        </itemlayout>
-        <focusedlayout height="{{ row_height|vscale }}">
-            <control type="image">
-                <visible>!String.IsEmpty(ListItem.Property(divider))</visible>
-                <posx>12</posx>
-                <posy>0</posy>
-                <width>{{ list_width - 24 }}</width>
-                <height>1</height>
-                <texture>script.plex/white-square.png</texture>
-                <colordiffuse>$INFO[Window.Property(menu.divider)]</colordiffuse>
-            </control>
-            <control type="group">
-                <visible>String.IsEmpty(ListItem.Property(group))</visible>
-                {% if settings_tree %}
-                <animation effect="fade" end="45" time="0" condition="!String.IsEmpty(ListItem.Property(disabled))">Conditional</animation>
-                {% endif %}
-                <!-- Single focused row pill + hairline border -->
-                <control type="image">
-                    <visible>Control.HasFocus(100)</visible>
-                    <posx>0</posx>
-                    <posy>{{ vscale(3) }}</posy>
-                    <width>{{ list_width }}</width>
-                    <height>{{ card_height|vscale }}</height>
-                    <texture border="12">script.plex/menu/row-focus-10.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.focus)]</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>Control.HasFocus(100)</visible>
-                    <posx>0</posx>
-                    <posy>{{ vscale(3) }}</posy>
-                    <width>{{ list_width }}</width>
-                    <height>{{ card_height|vscale }}</height>
-                    <texture border="12">script.plex/menu/row-border-10.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.focus_border)]</colordiffuse>
-                </control>
-                {% if inline_values %}
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ key_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>{{ key_width + 24 }}</posx>
-                    <posy>0</posy>
-                    <width>{{ list_width - key_width - 64 }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font8</font>
-                    <align>right</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label2]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) | !String.IsEmpty(ListItem.Property(toggle))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                {% else %}
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>0</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ row_height|vscale }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>{{ line1_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))</visible>
-                    <posx>16</posx>
-                    <posy>{{ line1_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font20_title</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(ListItem.Label2)</visible>
-                    <posx>16</posx>
-                    <posy>{{ line2_y|vscale }}</posy>
-                    <width>{{ text_width }}</width>
-                    <height>{{ vscale(18) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>FFFFFFFF</textcolor>
-                    <scroll>true</scroll>
-                    <scrollspeed>20</scrollspeed>
-                    <label>$INFO[ListItem.Label2]</label>
-                </control>
-                {% endif %}
-                <!-- On/Off toggle slider (focused) -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track.png</texture>
-                    <colordiffuse>38FFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track-border.png</texture>
-                    <colordiffuse>75FFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 49 }}</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>14</width>
-                    <height>{{ vscale(14) }}</height>
-                    <texture>script.plex/menu/toggle-knob.png</texture>
-                    <colordiffuse>FFFFFFFF</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + !String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 52 }}</posx>
-                    <posy>{{ vscale(16) }}</posy>
-                    <width>36</width>
-                    <height>{{ vscale(20) }}</height>
-                    <texture>script.plex/menu/toggle-track.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent_focus)]</colordiffuse>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(toggle)) + !String.IsEmpty(ListItem.Property(checked))</visible>
-                    <posx>{{ list_width - 33 }}</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>14</width>
-                    <height>{{ vscale(14) }}</height>
-                    <texture>script.plex/menu/toggle-knob.png</texture>
-                    <colordiffuse>FFFFFFFF</colordiffuse>
-                </control>
-                <!-- Radio circle (focused) -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(selected)) + String.IsEmpty(ListItem.Property(current))</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-ring.png</texture>
-                    <colordiffuse>BBFFFFFF</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(selected)) | !String.IsEmpty(ListItem.Property(current))]</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-ring.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent_focus)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(selected)) | !String.IsEmpty(ListItem.Property(current))]</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/menu/radio-dot.png</texture>
-                    <colordiffuse>$INFO[Window.Property(menu.accent_focus)]</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <!-- Legacy tick (focused) -->
-                <control type="image">
-                    <visible>String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]</visible>
-                    <posx>{{ list_width - 36 }}</posx>
-                    <posy>{{ vscale(15) }}</posy>
-                    <width>22</width>
-                    <height>{{ vscale(22) }}</height>
-                    <texture>script.plex/indicators/tick.png</texture>
-                    <colordiffuse>FFFFFFFF</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-                <!-- Submenu chevron (focused) -->
-                <control type="image">
-                    <visible>!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))</visible>
-                    <posx>{{ list_width - 34 }}</posx>
-                    <posy>{{ vscale(17) }}</posy>
-                    <width>18</width>
-                    <height>{{ vscale(18) }}</height>
-                    <texture>script.plex/indicators/angle-small-right.png</texture>
-                    <colordiffuse>FFFFFFFF</colordiffuse>
-                    <aspectratio>keep</aspectratio>
-                </control>
-            </control>
-            <!-- Section heading row (dialog.optionGroup()) -->
-            <control type="label">
-                <visible>!String.IsEmpty(ListItem.Property(group))</visible>
-                <posx>16</posx>
-                <posy>{{ vscale(18) }}</posy>
-                <width>{{ list_width - 32 }}</width>
-                <height>{{ vscale(30) }}</height>
-                <font>font20_title</font>
-                <align>left</align>
-                <aligny>center</aligny>
-                <textcolor>A8FFFFFF</textcolor>
-                <label>$INFO[ListItem.Label]</label>
-            </control>
-        </focusedlayout>
+            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(18) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}
+        </{{ layout }}>
+        {% endfor %}
     </control>
-    <control type="scrollbar" id="101">
-        <hitrect x="{{ list_width }}" y="0" w="36" h="{{ list_height|vscale }}" />
-        <left>{{ list_width + 2 }}</left>
-        <top>0</top>
-        <width>8</width>
-        <height>{{ list_height|vscale }}</height>
-        <texturesliderbackground colordiffuse="30000000" border="4">script.plex/white-square-rounded.png</texturesliderbackground>
-        <texturesliderbar colordiffuse="66FFFFFF" border="4">script.plex/white-square-rounded.png</texturesliderbar>
-        <texturesliderbarfocus colordiffuse="DDFFFFFF" border="4">script.plex/white-square-rounded.png</texturesliderbarfocus>
-        <textureslidernib>-</textureslidernib>
-        <textureslidernibfocus>-</textureslidernibfocus>
-        <pulseonselect>false</pulseonselect>
-        <orientation>vertical</orientation>
-        <showonepage>false</showonepage>
-        <onleft>100</onleft>
-    </control>
+    {% include "includes/menu_scrollbar.xml.tpl" with bar_id=101 & visible="" & x=list_width & area=36 & inset=2 & height=list_height|vscale & list_id=100 %}
 </control>

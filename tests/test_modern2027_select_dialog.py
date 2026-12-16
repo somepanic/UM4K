@@ -39,7 +39,7 @@ def picker(options, frame=True, **kwargs):
     w.options = options
     w.selectedIdx = kwargs.get('selected_idx')
     w.trim = True
-    w.onChoice = None
+    w.onChoice = kwargs.get('on_choice')
     w.choice = None
     w.optionsList = mock.Mock()
     w.getFocusId = mock.Mock(return_value=dialog.SelectDialog.OPTIONS_LIST_ID)
@@ -224,3 +224,34 @@ class Modern2027SelectDialogTest(KodiTestCase):
             self.assertIn('script.plex/menu/toggle-track.png', xml, name)
             self.assertIn('script.plex/menu/radio-ring.png', xml, name)
             self.assertIn('$INFO[Window.Property(menu.surface)]', xml, name)
+
+    def test_in_place_toggle_keeps_focus_on_toggled_row_while_preserving_radio_selection(self):
+        options = [
+            ('track_0', 'Off'),
+            ('track_1', 'English'),
+            ('auto_sync', 'Auto-Sync', False, {'toggle': '1', 'checked': ''}),
+        ]
+        toggled = [False]
+
+        def on_choice(key):
+            if key == 'auto_sync':
+                toggled[0] = not toggled[0]
+                return (
+                    [
+                        ('track_0', 'Off'),
+                        ('track_1', 'English'),
+                        ('auto_sync', 'Auto-Sync', False, {'toggle': '1', 'checked': '1' if toggled[0] else ''}),
+                    ],
+                    1,
+                )
+            return None
+
+        w, _ = picker(options, selected_idx=1, radio=True, on_choice=on_choice)
+        toggle_item = kodigui.ManagedListItem('Auto-Sync')
+        toggle_item.setProperty('toggle', '1')
+        w.optionsList.getSelectedItem.return_value = toggle_item
+        w.optionsList.getSelectedPosition.return_value = 2
+        w.setChoice()
+        self.assertEqual(w.selectedIdx, 1)
+        self.assertEqual(w.lastSelectedItem, 2)
+        w.optionsList.setSelectedItemByPos.assert_called_with(2)
