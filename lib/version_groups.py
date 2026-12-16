@@ -79,7 +79,8 @@ def split(items):
 
 
 def groupable(first, other):
-    if not sources.same_title(first, other):
+    matches = sources.same_episode if first.TYPE == 'episode' else sources.same_title
+    if not matches(first, other):
         return False
     section = first.get('librarySectionID')
     if section and section == other.get('librarySectionID') and first.get('editionTitle') == other.get('editionTitle'):

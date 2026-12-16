@@ -37,8 +37,16 @@ def title(item):
     parent = ''
     if item.TYPE == 'episode':
         parent = (
-            str(item.get('versionSeries') or item.get('grandparentGuid') or item.get('grandparentRatingKey')),
+            str(
+                item.get('versionSeries')
+                or item.get('grandparentGuid')
+                or item.get('grandparentRatingKey')
+                or item.ratingKey
+            ),
             str(item.get('versionShowEdition')),
+            str(item.get('parentIndex')),
+            str(item.get('index')),
+            str(item.get('indexEnd') or item.get('index')),
         )
     return item.TYPE, identifier, parent
 
