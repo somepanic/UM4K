@@ -5086,6 +5086,66 @@ msgctxt "#35552"
 msgid "Playback cancelled"
 msgstr ""
 
+msgctxt "#35553"
+msgid "Display HDR"
+msgstr ""
+
+msgctxt "#35554"
+msgid "Audio channels"
+msgstr ""
+
+msgctxt "#35555"
+msgid "Allow passthrough"
+msgstr ""
+
+msgctxt "#35556"
+msgid "Unknown"
+msgstr ""
+
+msgctxt "#35557"
+msgid "Reported - {}"
+msgstr ""
+
+msgctxt "#35558"
+msgid "Configured - {}"
+msgstr ""
+
+msgctxt "#35559"
+msgid "Corrected - {}"
+msgstr ""
+
+msgctxt "#35560"
+msgid "On"
+msgstr ""
+
+msgctxt "#35561"
+msgid "Off"
+msgstr ""
+
+msgctxt "#35562"
+msgid "Playback support"
+msgstr ""
+
+msgctxt "#35563"
+msgid "Select a report to correct it on this device. Corrections only change this panel."
+msgstr ""
+
+msgctxt "#35564"
+msgid "How playback works"
+msgstr ""
+
+msgctxt "#35565"
+msgid "Use Kodi value"
+msgstr ""
+
+msgctxt "#35566"
+msgid "Correct on this device"
+msgstr ""
+
+msgctxt "#35567"
+msgid "Original delivery sends the file unchanged. A remux changes the container. Server transcoding converts video or audio. Kodi can decode audio locally or pass it through to a receiver. The display may still convert video. Kodi reports cannot confirm Dolby Vision profiles, lossless audio output or the absence of conversion. Format switches require passthrough to be on."
+msgstr ""
+
 msgctxt "#35568"
 msgid "Preferred library unavailable. Playing {}"
 msgstr ""
