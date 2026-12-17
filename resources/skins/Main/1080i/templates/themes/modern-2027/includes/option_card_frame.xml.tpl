@@ -56,7 +56,7 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, detail, scroll, tick, chevron in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, detail, scroll, tick, chevron, accent in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]', '$INFO[Window.Property(menu.accent)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window.Property(menu.accent_focus)]')) %}
         <{{ layout }} height="{{ row_height|vscale }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">
@@ -77,10 +77,12 @@
                 {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=16 & focused=focused & prefix="" %}
                 <!-- Radio circle -->
                 {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=17 & focused=focused & check_current=True %}
-                <!-- Legacy tick (e.g. Watch Together readiness) when row is neither toggle nor radio -->
-                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=15 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
+                <!-- Legacy tick (e.g. Watch Together readiness) when row is neither toggle nor radio nor submenu -->
+                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(more)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=15 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
+                <!-- Active dot beside submenu chevron (e.g. active edition row in Versions) -->
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 54 & y=17 & size=18 & texture="script.plex/menu/radio-dot.png" & diffuse="" & tint=accent %}
                 <!-- Submenu chevron -->
-                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(current)) + String.IsEmpty(ListItem.Property(selected))" & x=list_width - 34 & y=17 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio))" & x=list_width - 34 & y=17 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
             </control>
             <!-- Section heading row (dialog.optionGroup()) -->
             {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(18) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}

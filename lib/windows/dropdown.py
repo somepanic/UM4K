@@ -94,7 +94,7 @@ class DropdownDialog(kodigui.BaseDialog):
         list_height = int(math.ceil(min(row * self.maxRows, optLen * row + separators * self.separatorHeight) - 0.001))
         self.setBoolProperty('scroll', optLen > self.maxRows)
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, self.maxRows)
-        openSubList = self.showOptions(focus=False)
+        self.showOptions(focus=False, select=False)
         height = list_height + util.vscalei(86)
         ol_height = list_height
         modern = kodigui.themeShipsTemplates()
@@ -173,6 +173,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.setProperty('show', '1')
         self.setProperty('close.direction', self.closeDirection)
         self.setFocusId(self.OPTIONS_LIST_ID)
+        openSubList = self._selectInitialOption()
         if self.closeOnPlaybackEnded:
             from lib import player
             player.PLAYER.on('session.ended', self.playbackSessionEnded)
@@ -517,7 +518,7 @@ class DropdownDialog(kodigui.BaseDialog):
         if not self.closeOnlyWithBack:
             self.doClose()
 
-    def showOptions(self, focus=True):
+    def showOptions(self, focus=True, select=True):
         items = []
         options = []
         sids = None
@@ -562,6 +563,7 @@ class DropdownDialog(kodigui.BaseDialog):
                         first_separator_seen = True
 
         self.options = options
+        self._pendingSelection = (sids, hadSub)
 
         if len(items) > 1:
             items[0].setProperty('first', '1')
@@ -575,6 +577,12 @@ class DropdownDialog(kodigui.BaseDialog):
         if focus:
             self.setFocusId(self.OPTIONS_LIST_ID)
 
+        if select:
+            return self._selectInitialOption()
+        return False
+
+    def _selectInitialOption(self):
+        sids, hadSub = getattr(self, '_pendingSelection', (None, False))
         if self.selectIndex is not None:
             self.optionsList.setSelectedItemByPos(self.selectIndex)
             self.lastSelectedItem = self.selectIndex

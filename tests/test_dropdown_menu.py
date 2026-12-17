@@ -545,3 +545,52 @@ class Modern2027DropdownBehaviorTest(DropdownTestCase):
         self.assertLess(show_idx, focus_idx)
         self.assertEqual(dlg.getProperty('initialized'), '1')
         self.assertEqual(dlg.getProperty('show'), '1')
+
+    def test_dropdown_select_item_waits_only_after_initialized_show_and_focus(self):
+        # Selecting a non-first row with select_item polls getSelectedPos(); it must run after
+        # group 100 is initialized, shown, and focused so hidden/unfocused lists cannot deadlock.
+        events = []
+        dlg = dropdown.DropdownDialog(
+            'script-plex-dropdown.xml', '', 'Main', '1080i',
+            options=SORTS, pos=(105, 198), select_item=SORTS[1],
+        )
+        native = OptionsList(dlg.OPTIONS_LIST_ID)
+        orig_select = native.selectItem
+        focused = {'list': False}
+
+        def gated_select(pos):
+            self.assertEqual(dlg.getProperty('initialized'), '1')
+            self.assertEqual(dlg.getProperty('show'), '1')
+            self.assertTrue(focused['list'])
+            events.append(('select', pos))
+            orig_select(pos)
+
+        native.selectItem = gated_select
+        frame = {cid: mock.Mock() for cid in (100, 110, 111, 112)}
+        frame[100].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        dlg.getControl = lambda cid: native if cid == dlg.OPTIONS_LIST_ID else frame[cid]
+
+        orig_set_prop = dlg.setProperty
+
+        def record_prop(key, value):
+            orig_set_prop(key, value)
+            if key in ('initialized', 'show'):
+                events.append((key, value))
+
+        def record_focus(cid):
+            if cid == dlg.OPTIONS_LIST_ID:
+                focused['list'] = True
+            events.append(('focus', cid))
+
+        dlg.setProperty = record_prop
+        dlg.setFocusId = record_focus
+
+        with mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True):
+            dlg.onFirstInit()
+
+        names = [e[0] for e in events]
+        self.assertLess(names.index('position'), names.index('initialized'))
+        self.assertLess(names.index('initialized'), names.index('focus'))
+        self.assertLess(names.index('show'), names.index('focus'))
+        self.assertLess(names.index('focus'), names.index('select'))
+        self.assertEqual(dlg.lastSelectedItem, 1)
