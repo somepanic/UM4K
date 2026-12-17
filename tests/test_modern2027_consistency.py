@@ -73,41 +73,41 @@ KNOWN_MISSING_FRAME0_GUARD: frozenset[str] = frozenset()
 # Shrinking baseline of legacy hardcoded fills in compiled modern-2027 XML.
 # Wave 1 PRs (PR-2, PR-4, PR-5) must remove cleaned files/counts as they land.
 LEGACY_CHROME_ALLOWLIST = {
-    "album": {"33FFFFFF": 9},
-    "ar16x9": {"33FFFFFF": 8, "40000000": 1},
-    "artist": {"33FFFFFF": 8},
+    "album": {"33FFFFFF": 6},
+    "ar16x9": {"33FFFFFF": 6, "40000000": 1},
+    "artist": {"33FFFFFF": 5},
     "artist_info_dialog": {"40000000": 2, "4D000000": 1, "F2111111": 1},
-    "collection": {"33FFFFFF": 6},
-    "episodes": {"33FFFFFF": 18, "40000000": 4, "E60A0F0D": 52},
+    "collection": {"33FFFFFF": 4},
+    "episodes": {"33FFFFFF": 7},
     "filmography": {"33FFFFFF": 4},
     "genres": {"33FFFFFF": 3},
-    "home": {"33FFFFFF": 4, "40000000": 4, "E60A0F0D": 1},
+    "home": {"33FFFFFF": 4},
     "info": {"40000000": 1},
-    "listview-16x9": {"33FFFFFF": 8, "40000000": 4},
-    "listview-square": {"33FFFFFF": 8, "40000000": 4},
-    "listview-tracks": {"33FFFFFF": 9, "40000000": 1},
+    "listview-16x9": {"33FFFFFF": 6, "40000000": 4},
+    "listview-square": {"33FFFFFF": 6, "40000000": 4},
+    "listview-tracks": {"33FFFFFF": 7, "40000000": 1},
     "media_details_dialog": {"40000000": 1, "4D000000": 1, "F2111111": 1},
-    "music_current_playlist": {"33FFFFFF": 15, "40000000": 1, "4D000000": 1},
-    "music_player": {"33FFFFFF": 14, "4D000000": 1},
+    "music_current_playlist": {"33FFFFFF": 1, "40000000": 1, "4D000000": 1},
+    "music_player": {"4D000000": 1},
     "options_dialog": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
     "options_dialog_big": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
     "person": {"33FFFFFF": 4},
-    "playlist": {"33FFFFFF": 7},
-    "posters": {"33FFFFFF": 9, "40000000": 1},
-    "posters-compact": {"33FFFFFF": 9, "40000000": 1},
-    "posters-small": {"33FFFFFF": 9, "40000000": 1},
-    "posters-small-compact": {"33FFFFFF": 9, "40000000": 1},
-    "pre_play": {"33FFFFFF": 24, "40000000": 4, "E60A0F0D": 52},
-    "pre_play-wl": {"33FFFFFF": 24, "40000000": 6, "E60A0F0D": 1},
+    "playlist": {"33FFFFFF": 5},
+    "posters": {"33FFFFFF": 6, "40000000": 1},
+    "posters-compact": {"33FFFFFF": 6, "40000000": 1},
+    "posters-small": {"33FFFFFF": 6, "40000000": 1},
+    "posters-small-compact": {"33FFFFFF": 6, "40000000": 1},
+    "pre_play": {"33FFFFFF": 13},
+    "pre_play-wl": {"33FFFFFF": 13},
     "search": {"33FFFFFF": 3},
-    "seasons": {"33FFFFFF": 13, "40000000": 6, "E60A0F0D": 1},
+    "seasons": {"33FFFFFF": 7},
     "see_more_ar16x9": {"33FFFFFF": 3},
     "see_more_credits": {"33FFFFFF": 5},
     "see_more_poster": {"33FFFFFF": 3},
     "see_more_poster3": {"33FFFFFF": 3},
     "see_more_square": {"33FFFFFF": 3},
     "seek_dialog": {"4DFFFFFF": 7},
-    "squares": {"33FFFFFF": 8, "40000000": 1},
+    "squares": {"33FFFFFF": 6, "40000000": 1},
     "subdir": {"33FFFFFF": 3},
     "subdir-ar16x9": {"33FFFFFF": 3},
     "video_current_playlist": {"40000000": 3},
@@ -562,6 +562,48 @@ class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
             },
             find_legacy_chrome_fills(sample),
         )
+
+    def test_preplay_chrome_uses_unified_menu_palette_tokens(self):
+        action_row_screens = ("pre_play", "pre_play-wl", "episodes", "seasons")
+        badge_screens = ("pre_play", "pre_play-wl", "episodes", "seasons", "home")
+
+        for name in action_row_screens:
+            xml = ET.tostring(self.trees[name], encoding="unicode")
+            self.assertIn("$INFO[Window.Property(menu.trigger)]", xml, name)
+            self.assertIn("$INFO[Window.Property(menu.trigger_border)]", xml, name)
+
+        for name in badge_screens:
+            xml = ET.tostring(self.trees[name], encoding="unicode")
+            self.assertIn("$INFO[Window.Property(menu.chip)]", xml, name)
+            self.assertIn("$INFO[Window.Property(menu.border)]", xml, name)
+            self.assertIn("$INFO[Window.Property(menu.focus)]", xml, name)
+            self.assertIn("$INFO[Window.Property(menu.accent_focus)]", xml, name)
+            self.assertNotIn("E60A0F0D", xml, name)
+
+    def test_narrow_group_auto_width_buttons_declare_min_and_max(self):
+        """Auto-width buttons inside narrow <group> wrappers must set min/max.
+
+        Without an explicit max attribute, Kodi clamps <width>auto</width> on a
+        button to its parent <group>'s width (e.g. 20px), collapsing pill badges.
+        """
+        broken = []
+        for name, root in sorted(self.trees.items()):
+            parent_map = {child: parent for parent in root.iter() for child in parent}
+            for ctrl in root.iter("control"):
+                if ctrl.attrib.get("type") != "button":
+                    continue
+                width_el = ctrl.find("width")
+                if width_el is None or (width_el.text or "").strip() != "auto":
+                    continue
+                parent = parent_map.get(ctrl)
+                if parent is None or parent.attrib.get("type") != "group":
+                    continue
+                parent_width = (parent.findtext("width") or "").strip()
+                if not parent_width.isdigit() or int(parent_width) >= 100:
+                    continue
+                if "min" not in width_el.attrib or "max" not in width_el.attrib:
+                    broken.append((name, parent_width, ctrl.findtext("label", "")))
+        self.assertEqual([], broken)
 
 
 class Modern2027PaletteAuditTest(KodiTestCase):
