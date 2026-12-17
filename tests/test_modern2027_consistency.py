@@ -106,7 +106,6 @@ LEGACY_CHROME_ALLOWLIST = {
     "see_more_poster": {"33FFFFFF": 3},
     "see_more_poster3": {"33FFFFFF": 3},
     "see_more_square": {"33FFFFFF": 3},
-    "seek_dialog": {"4DFFFFFF": 7},
     "squares": {"33FFFFFF": 8, "40000000": 1},
     "subdir": {"33FFFFFF": 3},
     "subdir-ar16x9": {"33FFFFFF": 3},

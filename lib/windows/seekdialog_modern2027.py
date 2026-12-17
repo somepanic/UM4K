@@ -41,31 +41,49 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     # the Modern (2027) theme's script-plex-seek_dialog.xml.tpl
     SELECTION_INDICATOR = 202  # the seek marker
     BIF_WIDTH = 304  # the preview thumbnail's frame (the template's group 300): the card rows' 300 art, 2 each side
-    # The seekbar is the music player's: 80% of the screen, centred - see the SEEKBAR comment in
-    # script-plex-seek_dialog.xml.tpl, whose 232/1496 these and BAR_X/BAR_RIGHT must match.
-    SEEK_IMAGE_WIDTH = 1496
+    # The inline bottom bar's seekbar spans x=384..1536 (1152px, matching masks/seekbar-mask-1152.png
+    # and script-plex-seek_dialog.xml.tpl).
+    SEEK_IMAGE_WIDTH = 1152
     # the played and buffer fills' rounded end caps, 4 wide (the template's SEEKBAR)
     POSITION_CAP_ID = 208
     CACHE_CAP_ID = 210
     BAR_CAP = 4
     # the size of the file chapters' pictures from the server (300x168 cards in the template's chapter row)
     CHAPTER_THUMB_DIM = util.scaleResolution(300, 168)
-    # the card rows' 200ms fade (includes/osd_card_row.xml.tpl), plus a margin
+    # the card rows' 180ms slide/fade (includes/osd_card_row.xml.tpl), plus a margin
     ROW_FADE_OUT = 0.3
 
     # the play queue's card row, below the chapters' (includes/osd_card_row.xml.tpl)
     QUEUE_LIST_ID = 511
     ROW_LIST_IDS = (SeekDialog.BIG_SEEK_LIST_ID, QUEUE_LIST_ID)
 
-    # the top of the OSD: up from these closes it (onAction())
-    OSD_TOP_IDS = (SeekDialog.SETTINGS_BUTTON_ID, SeekDialog.SUBTITLE_BUTTON_ID, SeekDialog.VS10_BUTTON_ID,
-                   SeekDialog.PREV_BUTTON_ID, SeekDialog.NEXT_BUTTON_ID, SeekDialog.SKIP_MARKER_BUTTON_ID)
+    # the six inline bar icon buttons (transport + utilities)
+    OSD_BAR_BUTTON_IDS = (
+        SeekDialog.PREV_BUTTON_ID,
+        SeekDialog.PLAY_PAUSE_BUTTON_ID,
+        SeekDialog.NEXT_BUTTON_ID,
+        SeekDialog.VS10_BUTTON_ID,
+        SeekDialog.SUBTITLE_BUTTON_ID,
+        SeekDialog.SETTINGS_BUTTON_ID,
+    )
 
-    BAR_X = 232
-    # the bar's mouse area, the template's timeline hitrect: 980-1024 round the 995-1003 bar, short of the buttons
-    BAR_Y = 980
-    BAR_RIGHT = 1728
-    BAR_BOTTOM = 1024
+    # the top of the OSD: up from the inline bar (when no skip pill is visible) or skip pill closes it
+    OSD_TOP_IDS = (
+        SeekDialog.MAIN_BUTTON_ID,
+        SeekDialog.PREV_BUTTON_ID,
+        SeekDialog.PLAY_PAUSE_BUTTON_ID,
+        SeekDialog.NEXT_BUTTON_ID,
+        SeekDialog.VS10_BUTTON_ID,
+        SeekDialog.SUBTITLE_BUTTON_ID,
+        SeekDialog.SETTINGS_BUTTON_ID,
+        SeekDialog.SKIP_MARKER_BUTTON_ID,
+    )
+
+    BAR_X = 384
+    # the bar's mouse area matching the inline bar's 990-1032 height (42px centred on the 1007-1015 seekbar)
+    BAR_Y = 990
+    BAR_RIGHT = 1536
+    BAR_BOTTOM = 1032
 
     # With hold to scan on (holdSafeSeekAt()): the least a seek's first step waits to be applied, auto-seek on, and the
     # least auto-seek delay - 0 would apply every press at once, a held key's press and first repeat among them.
@@ -443,9 +461,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     # Up/down are plain template navigation: up to the buttons (and on to the skip button), down
                     # to the chapter row.
 
-                # don't auto-apply the currently selected seek when moving off the timeline (up to the buttons,
-                # down to a card row): it's abandoned
-                elif action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) \
+                # don't auto-apply the currently selected seek when moving off the timeline (up/down or
+                # left/right onto the inline bar buttons or card drawers): it's abandoned
+                elif action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN,
+                                xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT) \
                         and self.previousFocusID == self.MAIN_BUTTON_ID and self._seeking:
                     self.resetSeeking()
 
@@ -616,9 +635,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             # whatever the user browses to from here, the next syncRows() puts back
             self._rowPos.pop(controlID, None)
 
-        elif xbmc.getCondVisibility('ControlGroup(400).HasFocus(0)'):
+        elif controlID in self.OSD_BAR_BUTTON_IDS or xbmc.getCondVisibility('ControlGroup(400).HasFocus(0)'):
             self.selectedOffset = self.trueOffset()
             self.updateProgress()
+            self.refreshQueueRow()
+            self.syncRows()
 
         self.updateRowHint(controlID)
 
@@ -660,6 +681,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         # currently seeking without the OSD, apply the seek
                         self._clickAppliedSeekAt = time.time()
                         self.doSeek()
+        elif controlID == self.PLAY_PAUSE_BUTTON_ID:
+            self._playPauseInputAt = time.time()
+            xbmc.executebuiltin('PlayerControl(Play)')
         elif controlID in (self.PREV_BUTTON_ID, self.NEXT_BUTTON_ID):
             super(Modern2027SeekDialog, self).onClick(controlID)
         elif controlID == self.SETTINGS_BUTTON_ID:
@@ -1393,6 +1417,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.bigSeekControl.reset()
         self.bigSeekControl.addItems(items)
         self._rowPos.pop(self.BIG_SEEK_LIST_ID, None)
+        self.setBoolProperty('has.chapters', bool(items))
 
     def updateCurrent(self, update_position_control=True, atOffset=None):
         ratio = self.trueOffset() / float(self.duration)
