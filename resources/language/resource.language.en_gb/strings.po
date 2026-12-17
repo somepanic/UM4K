@@ -5217,3 +5217,23 @@ msgstr ""
 msgctxt "#35602"
 msgid "Only file with media info"
 msgstr ""
+
+msgctxt "#35640"
+msgid "Connect to Silo"
+msgstr ""
+
+msgctxt "#35641"
+msgid "Server address"
+msgstr ""
+
+msgctxt "#35642"
+msgid "http://192.168.1.10:8090"
+msgstr ""
+
+msgctxt "#35643"
+msgid "Enter the address of your Silo server."
+msgstr ""
+
+msgctxt "#35644"
+msgid "Connect to your Silo server to get started."
+msgstr ""
