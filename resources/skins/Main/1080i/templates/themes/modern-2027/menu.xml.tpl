@@ -21,7 +21,7 @@
 </control>
 <control type="group" id="100">
     <defaultcontrol>250</defaultcontrol>
-    <visible>!String.IsEmpty(Window.Property(show))</visible>
+    <visible>!String.IsEmpty(Window.Property(show)) + !String.IsEmpty(Window.Property(initialized))</visible>
     <posx>0</posx>
     <posy>0</posy>
 {% block menu %}{% endblock %}

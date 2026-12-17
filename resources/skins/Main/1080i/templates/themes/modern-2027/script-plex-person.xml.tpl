@@ -297,7 +297,7 @@
             <usecontrolcoords>true</usecontrolcoords>
             <onleft>9000</onleft>
             <onright>noop</onright>
-            <control type="label">
+            <control type="label" id="301">
                 <width>auto</width>
                 <height>{{ vscale(80) }}</height>
                 <font>font30_title</font>

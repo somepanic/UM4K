@@ -18,6 +18,10 @@ def optionGroup(title=''):
     return (GROUP, title)
 
 
+anchorBelowControl = kodigui.anchorBelowControl
+anchorAboveControl = kodigui.anchorAboveControl
+
+
 def _anchoredPanelOrigin(anchor, panel_w, panel_h):
     """Resolve an anchor tuple (x, y) or (x, y, align) into a viewport-clamped (x, y) panel top-left."""
     if len(anchor) >= 3:
@@ -165,7 +169,9 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, 8)
         self.applyMenuPalette()
         self.setProperty('heading', self.heading or '')
-        self.showOptions()
+        self.showOptions(focus=False)
+        self.setProperty('initialized', '1')
+        self.selectOption()
         util.CRON.registerReceiver(self)
 
     def onAction(self, action):
@@ -235,7 +241,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         self.holdDim = bool(kwargs.get('hold_dim'))
         if kwargs.get('nested'):
             self.setProperty('nested', '1')
-        if kwargs.get('beside_sidebar'):
+        if kwargs.get('beside_sidebar') and not kwargs.get('anchor'):
             self.setProperty('beside_sidebar', '1')
 
     def fitFrame(self, rows):
@@ -276,11 +282,12 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
             kodigui.holdDialogDim()
         self.doClose()
 
-    def showOptions(self):
+    def showOptions(self, focus=True):
         self.optionsList.reset()
         self.optionsList.addItems(self.optionItems())
         self.fitFrame(len(self.options))
-        self.selectOption()
+        if focus:
+            self.selectOption()
 
     def selectOption(self):
         if self.selectedIdx is not None:

@@ -187,6 +187,7 @@ class Modern2027SelectDialogTest(KodiTestCase):
         self.assertEqual(util.getGlobalProperty('dialog_dim'), '1')
         nxt = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
         nxt.started = False
+        nxt.getControl = mock.Mock(side_effect=RuntimeError('Non-Existent Control'))
         nxt.onFirstInit = mock.Mock()
         with mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=10123, create=True):
             nxt._onInit()
@@ -255,3 +256,84 @@ class Modern2027SelectDialogTest(KodiTestCase):
         self.assertEqual(w.selectedIdx, 1)
         self.assertEqual(w.lastSelectedItem, 2)
         w.optionsList.setSelectedItemByPos.assert_called_with(2)
+
+    def test_on_first_init_positions_frame_before_initialized_and_focus(self):
+        events = []
+        w = dialog.SelectDialog(
+            'script-plex-settings_select_dialog.xml', '', 'Main', '1080i',
+            heading='Choose', options=[('a', 'Alpha'), ('b', 'Beta')],
+            non_playback=True, selected_idx=1, anchor=(175, 660, 'top-left'),
+        )
+        props = {}
+
+        def record_prop(key, value):
+            props[key] = value
+            if key == 'initialized':
+                events.append(('initialized', value))
+
+        w.setProperty = record_prop
+        w.getProperty = lambda key: props.get(key, '')
+        w.setFocusId = lambda cid: events.append(('focus', cid))
+
+        native = mock.Mock()
+        native.size.return_value = 0
+        controls = {100: native, 200: mock.Mock(), 201: mock.Mock(), 202: mock.Mock(), 203: mock.Mock()}
+        controls[200].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        w.getControl = lambda cid: controls[cid]
+
+        with mock.patch.object(util, 'CRON', mock.Mock()):
+            w.onFirstInit()
+
+        event_names = [e[0] for e in events]
+        self.assertIn('position', event_names)
+        self.assertIn('initialized', event_names)
+        self.assertIn('focus', event_names)
+        self.assertLess(event_names.index('position'), event_names.index('initialized'))
+        self.assertLess(event_names.index('initialized'), event_names.index('focus'))
+        self.assertEqual(props.get('initialized'), '1')
+        self.assertEqual(events[event_names.index('focus')], ('focus', dialog.SelectDialog.OPTIONS_LIST_ID))
+
+    def test_settings_picker_on_first_init_positions_frame_before_initialized_and_focus(self):
+        from lib.windows import settings
+
+        events = []
+        w = settings.SettingsPickerDialog(
+            'script-plex-settings_picker.xml', '', 'Main', '1080i',
+            heading='Main', options=[('a', 'Alpha', False, {'description': 'Help text'})],
+            non_playback=True, beside_sidebar=True,
+        )
+        props = {}
+
+        def record_prop(key, value):
+            props[key] = value
+            if key == 'initialized':
+                events.append(('initialized', value))
+
+        w.setProperty = record_prop
+        w.getProperty = lambda key: props.get(key, '')
+        w.setFocusId = lambda cid: events.append(('focus', cid))
+
+        native = mock.Mock()
+        native.size.return_value = 0
+        controls = {
+            cid: mock.Mock()
+            for cid in (100, 200, 201, 202, 203, 300, 301, 302, 303, 304, 310)
+        }
+        controls[100] = native
+        controls[200].setPosition.side_effect = lambda x, y: events.append(('position', x, y))
+        w.getControl = lambda cid: controls[cid]
+
+        with mock.patch.object(util, 'CRON', mock.Mock()):
+            try:
+                w.onFirstInit()
+            finally:
+                if w in settings.SettingsPickerDialog._open:
+                    settings.SettingsPickerDialog._open.remove(w)
+
+        event_names = [e[0] for e in events]
+        self.assertIn('position', event_names)
+        self.assertIn('initialized', event_names)
+        self.assertIn('focus', event_names)
+        self.assertLess(event_names.index('position'), event_names.index('initialized'))
+        self.assertLess(event_names.index('initialized'), event_names.index('focus'))
+        self.assertEqual(props.get('initialized'), '1')

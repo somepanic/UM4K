@@ -56,10 +56,16 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
     def onFirstInit(self):
         self.settingsList = kodigui.ManagedControlList(self, self.SETTINGS_LIST_ID, 6)
         menu_colors.apply_palette(self, neutral=not self.nonPlayback)
-        self.setProperty('heading', T(32343, 'Settings'))
+        if kodigui.themeShipsTemplates():
+            self.heading = '' if self.nonPlayback else T(32925, 'Playback Settings').upper()
+        else:
+            self.heading = T(32343, 'Settings')
+        self.setProperty('heading', self.heading)
         if self.viaOSD:
             self.setProperty('via.OSD', '1')
-        self.showSettings(True)
+        self.showSettings(True, focus=False)
+        self.setProperty('initialized', '1')
+        self.setFocusId(self.SETTINGS_LIST_ID)
         util.CRON.registerReceiver(self)
 
     def onAction(self, action):
@@ -113,7 +119,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         quality_type = self.video.getQualityType()
         return self.video.settings.getPrefOverride(quality_type, self.video.settings.getQualityIndex(quality_type))
 
-    def showSettings(self, init=False):
+    def showSettings(self, init=False, focus=True):
         video = self.video
         override = self.qualityOverride
         if override is not None and override < 16:
@@ -198,6 +204,8 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         items = []
         for o in options:
             item = kodigui.ManagedListItem(o[1], o[2], data_source=o[0])
+            if modern2027:
+                item.setProperty('menu', '1')
             if len(o) > 3 and o[3]:
                 for key, value in o[3].items():
                     item.setProperty(key, value)
@@ -209,7 +217,8 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             self.settingsList.replaceItems(items)
 
         self.fitList(len(items))
-        self.setFocusId(self.SETTINGS_LIST_ID)
+        if focus:
+            self.setFocusId(self.SETTINGS_LIST_ID)
 
     def fitList(self, rows):
         """Size and position the Modern (2027) floating frame to fit rows; PM4K widens the list away from the player."""
@@ -217,7 +226,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             if self.nonPlayback:
                 self.settingsList.setWidth(1000)
             return
-        dialog.fitFloatingFrame(self, rows, self.settingsList, has_heading=True)
+        dialog.fitFloatingFrame(self, rows, self.settingsList, has_heading=bool(getattr(self, 'heading', None)))
 
     @staticmethod
     def kodiSettingsOptions():
@@ -322,7 +331,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             if choice is not None:
                 xbmc.executebuiltin(choice)
         elif result == 'download_subs':
-            downloaded = self.downloadPlexSubtitles(self.video, non_playback=self.nonPlayback)
+            downloaded = self.downloadPlexSubtitles(self.video, non_playback=self.nonPlayback, anchor=self.anchor)
             if downloaded:
                 self.video.selectStream(downloaded, from_session=not self.nonPlayback, sync_to_server=False)
                 self.video.manually_selected_sub_stream = downloaded.id

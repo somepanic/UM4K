@@ -1850,15 +1850,16 @@ class SettingsPickerDialog(dialog.SelectDialog):
         if item and not item.getProperty('disabled'):
             super(SettingsPickerDialog, self).setChoice()
 
-    def showOptions(self):
+    def showOptions(self, focus=True):
         if not self.optionsList.size():
-            dialog.SelectDialog.showOptions(self)
+            dialog.SelectDialog.showOptions(self, focus=focus)
         else:
             # a refresh (a change, or back from a value picker): the rows updated in place, so the list keeps its
             # scroll and the row stays where it was
             self.optionsList.replaceItems(self.optionItems())
             self.fitFrame(len(self.options))
-            self.selectOption()
+            if focus:
+                self.selectOption()
         self.fitDescription()
 
     def _focusedRowY(self, pos):
