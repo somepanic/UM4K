@@ -15,6 +15,7 @@ from kodi_six import xbmcgui
 from six.moves import range
 from six.moves import zip
 
+from .. import menu_colors
 from .. import panel_texture
 from . import panel_colors
 from .. import util
@@ -44,6 +45,16 @@ def setActivePanelColors(values):
         _activePanelColors = snapshot
 
 
+def _activateDialogPanelColors(dialog, values):
+    """Activate a panel-bearing dialog's colours, snapshotting the underlying host's first when unset."""
+    global _activePanelColors
+    snapshot = tuple(values or ())
+    with _PANEL_LOCK:
+        if dialog._panelUnder is None:
+            dialog._panelUnder = _activePanelColors
+        _activePanelColors = snapshot
+
+
 def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
     """Clamp an anchored floating menu's top-left (x, y) inside the viewport with margin."""
     max_x = max(margin, screen_w - width - margin)
@@ -52,6 +63,183 @@ def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
         max(margin, min(int(x), int(max_x))),
         max(margin, min(int(y), int(max_y))),
     )
+
+
+def _controlIsVisible(window, control_id):
+    """Return (visible, ctrl) where visible is True/False or None if unavailable."""
+    ctrl = None
+    try:
+        ctrl = window.getControl(control_id)
+    except Exception:
+        ctrl = None
+    if ctrl is not None:
+        try:
+            vis = ctrl.isVisible()
+            if isinstance(vis, bool):
+                return vis, ctrl
+        except Exception:
+            pass
+    try:
+        cond = xbmc.getCondVisibility('Control.IsVisible({0})'.format(control_id))
+        if cond:
+            return True, ctrl
+    except Exception:
+        pass
+    return (False, ctrl) if ctrl is not None else (None, None)
+
+
+def _controlMetric(ctrl, method_name):
+    if ctrl is None:
+        return None
+    try:
+        val = getattr(ctrl, method_name)()
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            return int(val)
+    except Exception:
+        pass
+    return None
+
+
+def _controlPosition(ctrl):
+    if ctrl is None:
+        return None
+    try:
+        pos = ctrl.getPosition()
+        if isinstance(pos, (tuple, list)) and len(pos) >= 2:
+            x, y = pos[0], pos[1]
+            if (isinstance(x, (int, float)) and not isinstance(x, bool)
+                    and isinstance(y, (int, float)) and not isinstance(y, bool)):
+                return int(x), int(y)
+    except Exception:
+        pass
+    x = _controlMetric(ctrl, 'getX')
+    y = _controlMetric(ctrl, 'getY')
+    if x is not None and y is not None:
+        return x, y
+    return None
+
+
+def _liveControlWindow(window):
+    """Return a fresh xbmcgui.Window(win_id) proxy so getControl() reads live native dimensions.
+
+    Kodi's Window::GetControlById() caches Python Control wrappers in vecControls, freezing
+    dwWidth/dwHeight/dwPosX/dwPosY at first lookup. Constructing a temporary xbmcgui.Window(win_id)
+    starts with an empty vecControls so getControl() snapshots current native dimensions after
+    auto-width controls resize (e.g. library filter labels). Falls back to `window` when `_winID`
+    is unavailable or stubbed.
+    """
+    if isinstance(window, MultiWindow):
+        cur = window.__dict__.get('_current')
+        if cur is None:
+            return window
+        window = cur
+    win_id = getattr(window, '_winID', None)
+    if isinstance(win_id, int) and not isinstance(win_id, bool) and win_id > 0:
+        try:
+            probe = xbmcgui.Window(win_id)
+            if hasattr(probe, 'getControl'):
+                return probe
+        except Exception:
+            pass
+    return window
+
+
+def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
+                      default_width=0, default_height=0, inset_x=0, inset_y=0):
+    """Resolve `control_id`'s live screen rect (x, y, width, height) in 1080p skin coords.
+
+    For horizontal grouplists (`siblings` non-empty), sums live rendered widths (+ `itemgap`)
+    of visible siblings preceding `control_id` from `origin` (Kodi's CGUIControlGroupList
+    offsets children at render time via GfxContext::SetOrigin rather than updating dwPosX).
+    For standalone controls, adds `origin` (if given) to `ctrl.getPosition()`.
+    Returns None when neither live control metrics nor live sibling visibility is available.
+    """
+    if window is None:
+        return None
+    probe = _liveControlWindow(window)
+    try:
+        target = probe.getControl(control_id)
+    except Exception:
+        target = None
+
+    if siblings and control_id in siblings:
+        if origin is None:
+            return None
+        ox, oy = int(origin[0]), int(origin[1])
+        x = ox
+        has_live = target is not None and (
+            _controlMetric(target, 'getWidth') is not None
+            or _controlMetric(target, 'getHeight') is not None
+            or isinstance(_controlIsVisible(probe, control_id)[0], bool)
+        )
+        for sid in siblings:
+            if sid == control_id:
+                break
+            vis, sib = _controlIsVisible(probe, sid)
+            if vis is not None:
+                has_live = True
+            if not vis:
+                continue
+            w = _controlMetric(sib, 'getWidth')
+            if w is None or w <= 0:
+                w = int(default_width)
+            if w > 0:
+                x += w + int(itemgap)
+        if not has_live:
+            return None
+        w = _controlMetric(target, 'getWidth')
+        if w is None or w <= 0:
+            w = int(default_width)
+        h = int(default_height) if default_height else (_controlMetric(target, 'getHeight') or 0)
+        return (x + int(inset_x), oy + int(inset_y), w, h)
+
+    pos = _controlPosition(target)
+    if pos is None:
+        return None
+    ox, oy = (int(origin[0]), int(origin[1])) if origin is not None else (0, 0)
+    w = _controlMetric(target, 'getWidth')
+    if w is None or w <= 0:
+        w = int(default_width)
+    h = int(default_height) if default_height else (_controlMetric(target, 'getHeight') or 0)
+    return (ox + pos[0] + int(inset_x), oy + pos[1] + int(inset_y), w, h)
+
+
+def anchorBelowControl(window, control_id, offset_x=0, offset_y=8, align='top-left',
+                       origin=None, siblings=(), itemgap=0,
+                       default_width=0, default_height=0, inset_x=0, inset_y=0,
+                       fallback=None):
+    """Return a viewport-clamped (x, y, align) anchor positioned directly below `control_id`."""
+    rect = controlScreenRect(
+        window, control_id, origin=origin, siblings=siblings, itemgap=itemgap,
+        default_width=default_width, default_height=default_height,
+        inset_x=inset_x, inset_y=inset_y,
+    )
+    if rect is None:
+        return fallback
+    x, y, w, h = rect
+    ax = (x + w + int(offset_x)) if align.endswith('right') else (x + int(offset_x))
+    ay = y + h + util.vscalei(offset_y)
+    cx, cy = clampMenuRect(ax, ay, 0, 0)
+    return (cx, cy, align)
+
+
+def anchorAboveControl(window, control_id, offset_x=0, offset_y=8, align='bottom-left',
+                       origin=None, siblings=(), itemgap=0,
+                       default_width=0, default_height=0, inset_x=0, inset_y=0,
+                       fallback=None):
+    """Return a viewport-clamped (x, y, align) anchor positioned directly above `control_id`."""
+    rect = controlScreenRect(
+        window, control_id, origin=origin, siblings=siblings, itemgap=itemgap,
+        default_width=default_width, default_height=default_height,
+        inset_x=inset_x, inset_y=inset_y,
+    )
+    if rect is None:
+        return fallback
+    x, y, w, _h = rect
+    ax = (x + w + int(offset_x)) if align.endswith('right') else (x + int(offset_x))
+    ay = y - util.vscalei(offset_y)
+    cx, cy = clampMenuRect(ax, ay, 0, 0)
+    return (cx, cy, align)
 
 
 def _panelRested(ref, values):
@@ -148,7 +336,7 @@ class BaseFunctions(object):
                 for control_id in self.PANEL_TEXTURE_CONTROLS:
                     try:
                         self.getControl(control_id)
-                    except RuntimeError:
+                    except (RuntimeError, AttributeError):
                         continue
                     self._panelControlID = control_id
                     self._hasPanel = True
@@ -207,6 +395,12 @@ class BaseFunctions(object):
                     self._restPanel(values, 0)
             else:
                 self._restPanel(values, self.PANEL_REST)
+        if (
+            getattr(self, 'started', False)
+            and not getattr(self, '_closing', False)
+            and self._panelColors == values
+        ):
+            menu_colors.publishWindowPalette(self, corners=values)
 
     def _restPanel(self, values, delay):
         self._startPanelTimer(delay, _panelRested, values)
@@ -624,14 +818,18 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 
         try:
             if self.started:
-                if any(self._panelColors):
+                if self._panelColors and any(self._panelColors):
                     setActivePanelColors(self._panelColors)
+                if self.hasPanel():
+                    menu_colors.publishWindowPalette(self, corners=self._panelColors)
                 if hasattr(self, "onReInit"):
                     self.onReInit()
             else:
                 self.started = True
                 # the colour panel, now there's a control to paint; PM4K's background carries over from the last screen
                 self.repaintPanel()
+                if self.hasPanel():
+                    menu_colors.publishWindowPalette(self, corners=self._panelColors)
                 if LAST_BG_URL and not self.hasPanel():
                     self.windowSetBackground(LAST_BG_URL)
 
@@ -697,7 +895,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         return self.isOpen
 
     def setProperty(self, key, value):
-        if self._closing:
+        if getattr(self, '_closing', False):
             return
 
         # Written to this window only. A second write through xbmcgui.Window(self._winID) made three GUI-locked calls
@@ -706,7 +904,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         try:
             xbmcgui.WindowXML.setProperty(self, key, value)
         except RuntimeError:
-            util.DEBUG_LOG('kodigui.BaseWindow.setProperty: Missing window ({}) ({})', self._winID, key)
+            util.DEBUG_LOG('kodigui.BaseWindow.setProperty: Missing window ({}) ({})', getattr(self, '_winID', None), key)
 
     def setCondFocusId(self, focus):
         if self.getFocusId() != focus:
@@ -937,6 +1135,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
 class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
     __slots__ = ("_closing", "_winID", "started", "isOpen", "_errored", "_closeSignalled", "dialogProps")
 
+    # Opt-in flag for full-screen panel-bearing dialogs (e.g. SearchDialog) so floating popups never probe missing 2109
+    HAS_PANEL = False
     # the active panel colours before this dialog published its own (_setPanelCorners()), None until it has
     _panelUnder = None
 
@@ -970,12 +1170,19 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         if not self.started:
             self._winID = xbmcgui.getCurrentWindowDialogId()
         BaseFunctions.lastDialogID = self._winID
+        has_panel = (getattr(self, 'HAS_PANEL', False) or getattr(self, '_hasPanel', None) is True) and self.hasPanel()
         if self.started:
+            if has_panel:
+                if self._panelColors and any(self._panelColors):
+                    _activateDialogPanelColors(self, self._panelColors)
+                menu_colors.publishWindowPalette(self, corners=self._panelColors)
             self.onReInit()
         else:
             self.started = True
             # the colour panel, now there's a control to paint
             self.repaintPanel()
+            if (getattr(self, 'HAS_PANEL', False) or getattr(self, '_hasPanel', None) is True) and self.hasPanel():
+                menu_colors.publishWindowPalette(self, corners=self._panelColors)
             plexapp.util.APP.on('close.dialogs', self.onCloseSignal)
             # this one's own dim, if it has one, has taken over: see holdDialogDim()
             releaseDialogDim()
@@ -993,7 +1200,7 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         pass
 
     def setProperty(self, key, value):
-        if self._closing:
+        if getattr(self, '_closing', False):
             return
 
         try:

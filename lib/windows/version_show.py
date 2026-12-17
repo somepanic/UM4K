@@ -91,7 +91,7 @@ def options(entries, number):
     return result
 
 
-def choose(window):
+def choose(window, anchor=None):
     if not getattr(window, 'showVersions', None):
         return
     scope, entries, failed = window.showVersions
@@ -120,7 +120,11 @@ def choose(window):
             targets.append((candidate, number, wanted))
     if failed:
         rows.append(('retry', T(35538, 'Retry version lookup')))
-    picked = showOptionsDialog(T(35448, 'Versions'), rows, non_playback=True, trim=False)
+    if anchor is None and hasattr(window, 'actionRowAnchor'):
+        from . import version_menu
+
+        anchor = window.actionRowAnchor(version_menu.BUTTON)
+    picked = showOptionsDialog(T(35448, 'Versions'), rows, non_playback=True, trim=False, anchor=anchor)
     if picked is None or scope != versions.scope(window.mediaItem):
         return
     if picked == 'retry':

@@ -135,7 +135,7 @@ def selected(choices, item):
     return progress.active(choices, item)
 
 
-def confirm_choice(proposed, choices, valid, restart=False):
+def confirm_choice(proposed, choices, valid, restart=False, anchor=None):
     """A one-time resume must never change either saved selection."""
     if restart:
         # starting over was already chosen: no timeline to reconcile or confirm
@@ -144,6 +144,8 @@ def confirm_choice(proposed, choices, valid, restart=False):
         return proposed if valid() else None
 
     def ask(*args, **kwargs):
+        if anchor is not None and 'anchor' not in kwargs:
+            kwargs['anchor'] = anchor
         answer = showOptionsDialog(*args, **kwargs)
         # a stale pick's answer must not change the shared item's resume state
         return answer if valid() else None
@@ -156,7 +158,7 @@ def confirm_choice(proposed, choices, valid, restart=False):
     return choice
 
 
-def direct(item, restart=False):
+def direct(item, restart=False, anchor=None):
     """A shortcut bypasses window initialization. Resolve before the normal resume decision."""
     if getattr(item, 'TYPE', None) not in ('movie', 'episode') or not version_state.can_store(item):
         return item
@@ -182,10 +184,11 @@ def direct(item, restart=False):
             T(35541, 'Saved version unavailable. Choose another version'),
             [(i, describe(candidate)) for i, candidate in enumerate(eligible)],
             non_playback=True,
+            anchor=anchor,
         )
         if index is None or lookup.stale():
             return None
-        choice = confirm_choice(eligible[index], choices, lambda: not lookup.stale(), restart)
+        choice = confirm_choice(eligible[index], choices, lambda: not lookup.stale(), restart, anchor=anchor)
         if not choice:
             return None
         if choice is eligible[index]:
@@ -408,7 +411,8 @@ def ready(window, restart=False):
     if valid(window):
         source = selected(window.versionChoices, window.video)
         if source and not restart and 'versionConfirmed' not in vars(window.video):
-            selected_source = confirm_choice(source, window.versionChoices, lambda: valid(window))
+            anchor = window.actionRowAnchor(BUTTON) if hasattr(window, 'actionRowAnchor') else None
+            selected_source = confirm_choice(source, window.versionChoices, lambda: valid(window), anchor=anchor)
             if not selected_source:
                 return False
             if selected_source is not source:
@@ -417,7 +421,7 @@ def ready(window, restart=False):
     return True
 
 
-def choose(window, restart=False):
+def choose(window, restart=False, anchor=None):
     if not valid(window):
         return False
     lookup, choices = window.versionLookup, window.versionChoices
@@ -456,10 +460,12 @@ def choose(window, restart=False):
             expanded = not expanded
             return rows(), int(bool(best))
 
+    if anchor is None and hasattr(window, 'actionRowAnchor'):
+        anchor = window.actionRowAnchor(BUTTON)
     title = (
         T(35541, 'Saved version unavailable. Choose another version') if window.versionMissing else T(35448, 'Versions')
     )
-    picked = showOptionsDialog(title, rows(), non_playback=True, trim=False, on_choice=clicked)
+    picked = showOptionsDialog(title, rows(), non_playback=True, trim=False, on_choice=clicked, anchor=anchor)
     if (
         window.versionLookup is not lookup
         or not valid(window)
@@ -521,6 +527,7 @@ def choose(window, restart=False):
         choices,
         lambda: valid(window) and window.versionLookup is lookup and window.versionChoices is choices,
         restart,
+        anchor=anchor,
     )
     if not choice:
         return True

@@ -2,13 +2,13 @@
      Zero full-screen dim; GPU-tinted static white 9-slice panel, border, focused row pill,
      visibility-gated On/Off toggle slider, radio circle, submenu chevron, and hairline divider.
      Shared by SelectDialog, WideSelectDialog, SidebarMenuDialog, UserMenuDialog,
-     SettingsPickerDialog, and VideoSettingsDialog (inline_values=True). -->
+     SettingsPickerDialog, and VideoSettingsDialog. -->
 <control type="group" id="200">
     {% if osd_settings %}
-    <visible>!Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
     {% else %}
     <!-- out of the way of what its choices open: Kodi's subtitle search and the delay slider -->
-    <visible>!Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
     <!-- A sidebar section's menu (SelectDialog's beside_sidebar): panel left edge at 325, list at 337,
          positioned on frame 0 so slower devices never flash at the right edge first. -->
     <animation effect="slide" end="{{ 337 - frame_x }},0" time="0" condition="!String.IsEmpty(Window.Property(beside_sidebar))">Conditional</animation>
@@ -56,7 +56,7 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, value, detail, scroll, tick, chevron in ((False, 'itemlayout', 'E6FFFFFF', 'A6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, detail, scroll, tick, chevron in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ row_height|vscale }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">
@@ -68,18 +68,11 @@
                 <!-- Single focused row pill + hairline border -->
                 {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
                 {% endif %}
-                {% if inline_values %}
-                <!-- Key/value setting row (VideoSettingsDialog): title left, current value right -->
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=key_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(toggle))" & x=key_width + 24 & y=0 & width=list_width - key_width - 64 & height=row_height|vscale & font="font8" & align="right" & color=value & scroll=scroll & info="ListItem.Label2" %}
-                {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) | !String.IsEmpty(ListItem.Property(toggle))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% else %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(18) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
-                {% endif %}
                 <!-- On/Off toggle slider (visibility-gated, GPU-only) -->
                 {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=16 & focused=focused & prefix="" %}
                 <!-- Radio circle -->

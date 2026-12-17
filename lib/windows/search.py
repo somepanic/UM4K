@@ -32,6 +32,7 @@ class HistoryItem(object):
 
 class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.SidebarMixin, SpoilersMixin):
     xmlFile = 'script-plex-search.xml'
+    HAS_PANEL = True
     path = util.ADDON.getAddonInfo('path')
     theme = 'Main'
     res = '1080i'

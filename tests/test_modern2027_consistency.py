@@ -67,18 +67,8 @@ BOUNDARY_CHEVRON_TEXTURES = frozenset(
 # Every Modern (2027) floating dialog matching these names is audited.
 FLOATING_DIALOG_NAME_TOKENS = ("dialog", "dropdown", "menu", "picker", "card_list")
 
-# PR-1 (BUG-01) adds !String.IsEmpty(Window.Property(initialized)) to
-# includes/option_card_frame.xml.tpl and removes these entries.
-KNOWN_MISSING_FRAME0_GUARD = frozenset(
-    {
-        "settings_picker",
-        "settings_select_dialog",
-        "sidebar_menu",
-        "user_menu",
-        "video_settings_dialog",
-        "wide_select_dialog",
-    }
-)
+# All Modern (2027) floating dialog templates carry a frame-0 initialized guard.
+KNOWN_MISSING_FRAME0_GUARD: frozenset[str] = frozenset()
 
 # Shrinking baseline of legacy hardcoded fills in compiled modern-2027 XML.
 # Wave 1 PRs (PR-2, PR-4, PR-5) must remove cleaned files/counts as they land.
