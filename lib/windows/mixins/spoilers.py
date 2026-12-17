@@ -221,6 +221,56 @@ class SpoilersMixin(object):
                 return getattr(obj, 'grandparentArt', None) or obj.defaultThumb, {}
         return obj.defaultArt or obj.defaultThumb, {}
 
+    def wideArtPosterFallback(self, obj, selected_thumb, row_identifier=None):
+        """
+        Poster fallback to layer under a wide tile's fanart when the fanart URL fails (e.g. returns 404).
+
+        Returns a distinct, non-empty poster image when wideArt() selected fanart (obj.defaultArt, or
+        grandparentArt under spoiler hiding); None otherwise. Strictly respects spoiler-hide rules so an
+        unwatched episode's own thumbnail is never exposed.
+        """
+        if not selected_thumb:
+            return None
+
+        is_episode = getattr(obj, 'TYPE', None) == 'episode'
+        if is_episode:
+            if util.addonSettings.continueUseThumb and self.isResumeRow(row_identifier):
+                blur = self.noResumeImages and self.hideSpoilers(obj, use_cache=False)
+                if blur and not getattr(getattr(obj, 'server', None), 'blursImages', True):
+                    gp_art = obj.get('grandparentArt')
+                    gp_thumb = obj.get('grandparentThumb')
+                    if gp_art and selected_thumb == gp_art and gp_thumb and gp_thumb != selected_thumb:
+                        return gp_thumb
+                return None
+
+            if self.noImages and self.spoilerCovered(obj):
+                gp_art = getattr(obj, 'grandparentArt', None)
+                if not gp_art or selected_thumb != gp_art:
+                    return None
+                poster = getattr(obj, 'defaultThumb', None)
+                ep_thumb = getattr(obj, 'thumb', None)
+                if not poster or poster == selected_thumb or (ep_thumb and poster == ep_thumb):
+                    return None
+                return poster
+
+        default_art = getattr(obj, 'defaultArt', None)
+        if not default_art or selected_thumb != default_art:
+            return None
+
+        poster = getattr(obj, 'defaultThumb', None)
+        if not poster or poster == selected_thumb:
+            return None
+
+        if is_episode:
+            hide_ep_thumb = (self.noImages and self.spoilerCovered(obj)) or (
+                self.isResumeRow(row_identifier) and self.noResumeImages and self.hideSpoilers(obj, use_cache=False)
+            )
+            ep_thumb = getattr(obj, 'thumb', None)
+            if hide_ep_thumb and ep_thumb and poster == ep_thumb:
+                return None
+
+        return poster
+
     def getThumbnailOpts(self, ep, fully_watched=None, watched=None, hide_spoilers=None):
         if not self.noImages or self.getNoSpoilers(item=ep) == "off":
             return {}
