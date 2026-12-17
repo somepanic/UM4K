@@ -184,6 +184,35 @@ class AnchorHelpersTest(KodiTestCase):
         self.assertIs(dialog.anchorBelowControl, kodigui.anchorBelowControl)
         self.assertIs(dialog.anchorAboveControl, kodigui.anchorAboveControl)
 
+    def test_anchor_reads_fresh_native_widths_via_window_proxy_after_resize(self):
+        # Simulate Kodi's cached vecControls on the window returning a stale filter width (80),
+        # while a fresh xbmcgui.Window(win_id) proxy reads the updated native width (220).
+        stale_win = FakeWindow(
+            {
+                211: FakeControl(width=80, height=65, visible=True),
+                210: FakeControl(width=140, height=65, visible=True),
+            }
+        )
+        stale_win._winID = 13042
+        live_controls = {
+            211: FakeControl(width=220, height=65, visible=True),
+            210: FakeControl(width=140, height=65, visible=True),
+        }
+        with mock.patch.object(
+            kodigui.xbmcgui, "Window", side_effect=lambda wid: FakeWindow(live_controls)
+        ) as win_ctor:
+            anchor = kodigui.anchorBelowControl(
+                stale_win,
+                210,
+                origin=(105, 127),
+                siblings=(211, 210),
+                default_height=65,
+                offset_y=8,
+            )
+        win_ctor.assert_called_once_with(13042)
+        # 105 + 220 (live width, not stale 80) = 325
+        self.assertEqual(anchor, (325, 200, "top-left"))
+
 
 class CallerAnchorWiringTest(Modern2027TestCase, KodiTestCase):
     def test_preplay_settings_options_and_resume_compute_live_anchors(self):

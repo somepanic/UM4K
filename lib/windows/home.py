@@ -657,12 +657,30 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     # Hub base ID - hubs are dynamically generated starting from this ID
     HUB_BASE_ID = 400
 
+    def _isContinueWatchingHub(self, hub, identifier=None):
+        """Whether hub/identifier is a Continue Watching row across Plex, Watchlist, Jellyfin, and Silo."""
+        for ident in (identifier, getattr(hub, 'hubIdentifier', None)):
+            if not ident:
+                continue
+            if self.isResumeRow(ident):
+                return True
+            if isinstance(ident, str) and ident.startswith('home.continue.'):
+                return True
+        return False
+
+    def _cwUsePosters(self, hub, identifier=None):
+        """Whether cw_use_posters forces this Continue Watching hub to render vertical cover art."""
+        return bool(util.getSetting('cw_use_posters', False)) and self._isContinueWatchingHub(hub, identifier)
+
     def getHubDisplayType(self, hub, identifier):
         """Determine the display type for a hub: 'poster', 'ar16x9', or 'square'.
 
         With dynamic hub templating, all hubs support all display types via
         conditional visibility based on the hub.display.4XX window property.
         """
+        if self._cwUsePosters(hub, identifier):
+            return 'poster'
+
         # Jellyfin's and Silo's rows go by the Row style setting
         shape = row_style.shapeFor(hub) if hub else None
         if shape:
@@ -745,6 +763,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # Watchlist/discovery hubs don't show progress
         if identifier in self.HUBS_NO_PROGRESS:
             flags['with_progress'] = False
+
+        if self._cwUsePosters(hub, identifier):
+            return flags
 
         # Jellyfin's and Silo's rows go by the Row style setting; wide ones use art, as wide Plex rows do
         shape = row_style.shapeFor(hub) if hub else None
@@ -2584,6 +2605,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('change:versions_grouping', self.setDirty)
         plexapp.util.APP.on('change:hubs_linear', self.onLinearHubsChanged)
         plexapp.util.APP.on('change:{}'.format(row_style.SETTING), self.onRowStyleChanged)
+        plexapp.util.APP.on('change:cw_use_posters', self.onRowStyleChanged)
         plexapp.util.APP.on('change:hubs_use_new_continue_watching', self.onContinueWatchingModeChanged)
         plexapp.util.APP.on('change:force_pd_mapping', self.setHostsDirty)
         plexapp.util.APP.on('change:debug', self.setDebugFlag)
@@ -2625,6 +2647,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.off('change:versions_grouping', self.setDirty)
         plexapp.util.APP.off('change:hubs_linear', self.onLinearHubsChanged)
         plexapp.util.APP.off('change:{}'.format(row_style.SETTING), self.onRowStyleChanged)
+        plexapp.util.APP.off('change:cw_use_posters', self.onRowStyleChanged)
         plexapp.util.APP.off('change:hubs_use_new_continue_watching', self.onContinueWatchingModeChanged)
         plexapp.util.APP.off('change:force_pd_mapping', self.setHostsDirty)
         plexapp.util.APP.off('change:debug', self.setDebugFlag)
@@ -3512,7 +3535,13 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def _redrawRowStyle(self):
         section = self.lastSection
         held = self.sectionHubs.get(section.key) if section is not None else None
-        if not held or not any(getattr(hub, 'cardShape', None) for hub in held):
+        if not held:
+            return
+        displayed = self.getCombinedHubsForSection(section, fetch_missing=False)
+        hubs = displayed if displayed else held
+        if not any(
+            getattr(hub, 'cardShape', None) or self._isContinueWatchingHub(hub) for hub in hubs
+        ):
             return
         try:
             with self.lock:
@@ -6032,6 +6061,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # thumbnail with "use episode thumbnail" on, a hidden episode's show art, else art, else the poster
             thumb, extra_opts = self.wideArt(mli.dataSource, hub.hubIdentifier)
             mli.setThumbnailImage(thumb.asTranscodedImageURL(*self.THUMB_AR16X9_DIM, **extra_opts))
+            poster_fallback = self.wideArtPosterFallback(mli.dataSource, thumb, hub.hubIdentifier)
+            mli.setProperty(
+                'thumb.poster_fallback',
+                poster_fallback.asTranscodedImageURL(*self.THUMB_AR16X9_DIM) if poster_fallback else '',
+            )
             mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
         if ar16x9:
             mli.setProperty('thumb.fallback', 'script.plex/thumb_fallbacks/movie16x9.png')
@@ -6361,7 +6395,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if self.hasRail and self._applyTheme and not self._closing:
                 self.closeWRecompileTpls()
             elif self.hasRail and not self._closing:
-                self.applyPendingReload()
+                reloaded = self.applyPendingReload()
+                if self._redrawRowStyleOnReinit:
+                    self._redrawRowStyleOnReinit = False
+                    if not reloaded:
+                        self._redrawRowStyle()
         elif option == 'update':
             self.setBoolProperty('show.options', False)
             self.showBusy()
