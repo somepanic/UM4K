@@ -1,0 +1,485 @@
+"""
+Compiled-XML and static guardrails for the Modern (2027) theme.
+
+Three checks keep Modern (2027) consistent across Wave 0 and Wave 1:
+  - Rule A (Frame-0 flash guard): Floating dialog frame groups repositioned at
+    runtime must stay hidden until initialized (or shown after positioning).
+  - Rule B (Legacy chrome banlist): Hardcoded legacy fills must not creep into
+    compiled Modern (2027) XML; existing occurrences live in a shrinking
+    allowlist that Wave 1 empties to {}.
+  - Rule C (Palette static audit): Modern (2027) dialog classes must apply the
+    menu_colors palette in onFirstInit().
+
+Each rule carries a companion ratchet test that fails when a recorded exemption
+is fixed, so Wave 0/Wave 1 PRs cannot leave stale allowlist entries behind.
+"""
+
+import ast
+import os
+import shutil
+import tempfile
+import xml.etree.ElementTree as ET
+from collections import Counter
+from typing import ClassVar
+
+from . import REPO_ROOT
+from .base import KodiTestCase, make_engine
+
+LEGACY_CHROME_BANLIST = frozenset(
+    {
+        "F2111111",
+        "4D000000",
+        "E60A0F0D",
+        "FF414141",
+        "99111111",
+        "40000000",
+        "33FFFFFF",
+        "4DFFFFFF",
+    }
+)
+
+FILL_TEXTURE_TAGS = frozenset(
+    {
+        "texture",
+        "texturefocus",
+        "texturenofocus",
+        "texturesliderbackground",
+        "textureslidernib",
+        "textureslidernibfocus",
+        "texturebg",
+    }
+)
+
+BOUNDARY_CHEVRON_TEXTURES = frozenset(
+    {
+        "script.plex/indicators/chevron-white.png",
+        "script.plex/indicators/chevron-white-l.png",
+    }
+)
+
+# Floating dialog templates whose frame group (id="200") is repositioned in
+# Python before display, plus menu.xml.tpl dropdowns (group id="100").
+# Every Modern (2027) floating dialog matching these names is audited.
+FLOATING_DIALOG_NAME_TOKENS = ("dialog", "dropdown", "menu", "picker", "card_list")
+
+# PR-1 (BUG-01) adds !String.IsEmpty(Window.Property(initialized)) to
+# includes/option_card_frame.xml.tpl and removes these entries.
+KNOWN_MISSING_FRAME0_GUARD = frozenset(
+    {
+        "settings_picker",
+        "settings_select_dialog",
+        "sidebar_menu",
+        "user_menu",
+        "video_settings_dialog",
+        "wide_select_dialog",
+    }
+)
+
+# Shrinking baseline of legacy hardcoded fills in compiled modern-2027 XML.
+# Wave 1 PRs (PR-2, PR-4, PR-5) must remove cleaned files/counts as they land.
+LEGACY_CHROME_ALLOWLIST = {
+    "album": {"33FFFFFF": 9},
+    "ar16x9": {"33FFFFFF": 8, "40000000": 1},
+    "artist": {"33FFFFFF": 8},
+    "artist_info_dialog": {"40000000": 2, "4D000000": 1, "F2111111": 1},
+    "collection": {"33FFFFFF": 6},
+    "episodes": {"33FFFFFF": 18, "40000000": 4, "E60A0F0D": 52},
+    "filmography": {"33FFFFFF": 4},
+    "genres": {"33FFFFFF": 3},
+    "home": {"33FFFFFF": 4, "40000000": 4, "E60A0F0D": 1},
+    "info": {"40000000": 1},
+    "listview-16x9": {"33FFFFFF": 8, "40000000": 4},
+    "listview-square": {"33FFFFFF": 8, "40000000": 4},
+    "listview-tracks": {"33FFFFFF": 9, "40000000": 1},
+    "media_details_dialog": {"40000000": 1, "4D000000": 1, "F2111111": 1},
+    "music_current_playlist": {"33FFFFFF": 15, "40000000": 1, "4D000000": 1},
+    "music_player": {"33FFFFFF": 14, "4D000000": 1},
+    "options_dialog": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
+    "options_dialog_big": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
+    "person": {"33FFFFFF": 4},
+    "playlist": {"33FFFFFF": 7},
+    "posters": {"33FFFFFF": 9, "40000000": 1},
+    "posters-compact": {"33FFFFFF": 9, "40000000": 1},
+    "posters-small": {"33FFFFFF": 9, "40000000": 1},
+    "posters-small-compact": {"33FFFFFF": 9, "40000000": 1},
+    "pre_play": {"33FFFFFF": 24, "40000000": 4, "E60A0F0D": 52},
+    "pre_play-wl": {"33FFFFFF": 24, "40000000": 6, "E60A0F0D": 1},
+    "search": {"33FFFFFF": 3},
+    "seasons": {"33FFFFFF": 13, "40000000": 6, "E60A0F0D": 1},
+    "see_more_ar16x9": {"33FFFFFF": 3},
+    "see_more_credits": {"33FFFFFF": 5},
+    "see_more_poster": {"33FFFFFF": 3},
+    "see_more_poster3": {"33FFFFFF": 3},
+    "see_more_square": {"33FFFFFF": 3},
+    "seek_dialog": {"4DFFFFFF": 7},
+    "squares": {"33FFFFFF": 8, "40000000": 1},
+    "subdir": {"33FFFFFF": 3},
+    "subdir-ar16x9": {"33FFFFFF": 3},
+    "video_current_playlist": {"40000000": 3},
+}
+
+# Modern (2027) dialog classes required to call menu_colors.apply_palette()
+# in onFirstInit(): class_name -> relative path under REPO_ROOT.
+AUDITED_DIALOG_CLASSES = {
+    "SelectDialog": os.path.join("lib", "windows", "dialog.py"),
+    "VideoSettingsDialog": os.path.join("lib", "windows", "playersettings.py"),
+    "DropdownDialog": os.path.join("lib", "windows", "dropdown.py"),
+    "MediaDetailsDialog": os.path.join("lib", "windows", "info.py"),
+    "SummaryDialog": os.path.join("lib", "windows", "info.py"),
+    "OptionsDialog": os.path.join("lib", "windows", "optionsdialog.py"),
+}
+
+# PR-4 (BUG-09 / BUG-10) wires menu_colors.apply_palette() into these dialogs
+# and empties this set.
+KNOWN_MISSING_PALETTE_DIALOGS = frozenset(
+    {
+        "MediaDetailsDialog",
+        "SummaryDialog",
+        "OptionsDialog",
+    }
+)
+
+
+def compile_modern2027_templates():
+    """Compile every Modern (2027) window template (base + theme-only) into XML trees."""
+    tmp_dir = tempfile.mkdtemp(prefix="pm4k-m2027-")
+    try:
+        engine = make_engine(tmp_dir)
+        engine.apply("modern-2027", lambda at, steps, msg: None)
+        trees: dict[str, ET.Element] = {}
+        for name in engine.templates_for("modern-2027"):
+            path = os.path.join(tmp_dir, f"script-plex-{name}.xml")
+            with open(path, "r", encoding="utf-8") as fp:
+                trees[name] = ET.fromstring(fp.read())
+        return trees
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def find_floating_frame_groups(root):
+    """Return list of (group_id, visible_text) for floating dialog frame groups."""
+    found: list[tuple[str, str]] = []
+    controls = root.find("controls")
+    if controls is None:
+        return found
+    for ctrl in controls.findall("control"):
+        if ctrl.get("type") != "group":
+            continue
+        gid = ctrl.get("id")
+        if gid in ("100", "200"):
+            found.append((gid, (ctrl.findtext("visible") or "").strip()))
+    return found
+
+
+def has_frame0_guard(group_id, visible_expr):
+    """True when a floating frame group hides itself until positioned/initialized."""
+    if "!String.IsEmpty(Window.Property(initialized))" in visible_expr:
+        return True
+    # menu.xml.tpl dropdowns (group 100) position the group then set Window.Property(show).
+    return (
+        group_id == "100" and "!String.IsEmpty(Window.Property(show))" in visible_expr
+    )
+
+
+def _is_intentional_row_scroll_scrim(control):
+    """True for default_background.xml.tpl's full-canvas row-scroll dim scrim."""
+    if control.get("type") != "image":
+        return False
+    tex = (control.findtext("texture") or "").strip()
+    cd = (control.findtext("colordiffuse") or "").strip().upper()
+    if tex != "script.plex/white-square.png" or cd != "4D000000":
+        return False
+    for anim in control.findall("animation"):
+        if (
+            (anim.text or "").strip() == "VisibleChange"
+            and anim.get("effect") == "fade"
+            and anim.get("time") == "600"
+        ):
+            return True
+    return False
+
+
+def find_legacy_chrome_fills(root):
+    """Return {HEX: count} of legacy hardcoded fills in an XML element tree."""
+    ignored_colordiffuse_ids = set()
+    for ctrl in root.iter("control"):
+        if _is_intentional_row_scroll_scrim(ctrl):
+            cd_el = ctrl.find("colordiffuse")
+            if cd_el is not None:
+                ignored_colordiffuse_ids.add(id(cd_el))
+
+    counts: Counter[str] = Counter()
+    for el in root.iter():
+        if el.tag == "colordiffuse":
+            if id(el) in ignored_colordiffuse_ids:
+                continue
+            val = (el.text or "").strip().upper()
+            if val in LEGACY_CHROME_BANLIST:
+                counts[val] += 1
+        elif el.tag in FILL_TEXTURE_TAGS:
+            val = (el.get("colordiffuse") or "").strip().upper()
+            if val not in LEGACY_CHROME_BANLIST:
+                continue
+            tex = (el.text or "").strip()
+            if val == "40000000" and tex in BOUNDARY_CHEVRON_TEXTURES:
+                continue
+            counts[val] += 1
+    return dict(sorted(counts.items()))
+
+
+def _body_calls_apply_palette(func_node):
+    """True if AST function node directly calls menu_colors.apply_palette(...)."""
+    for node in ast.walk(func_node):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "apply_palette"
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "menu_colors"
+        ):
+            return True
+    return False
+
+
+def _self_helper_calls(func_node):
+    """Yield method names invoked as self.<name>(...) inside func_node."""
+    for node in ast.walk(func_node):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == "self"
+        ):
+            yield func.attr
+
+
+def class_applies_palette_in_on_first_init(source_text, class_name):
+    """
+    Parse Python source and check whether class_name.onFirstInit() invokes
+    menu_colors.apply_palette(...) directly or via a helper method on the class.
+    """
+    tree = ast.parse(source_text)
+    class_node = None
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == class_name:
+            class_node = node
+            break
+    if class_node is None:
+        raise AssertionError(f"class {class_name} not found")
+
+    methods = {
+        stmt.name: stmt for stmt in class_node.body if isinstance(stmt, ast.FunctionDef)
+    }
+    on_first_init = methods.get("onFirstInit")
+    if on_first_init is None:
+        return False
+    if _body_calls_apply_palette(on_first_init):
+        return True
+    for helper_name in _self_helper_calls(on_first_init):
+        helper = methods.get(helper_name)
+        if helper is not None and _body_calls_apply_palette(helper):
+            return True
+    return False
+
+
+class _Modern2027CompiledBase(KodiTestCase):
+    """Shared compiled Modern (2027) XML trees so compilation runs once per class."""
+
+    trees: ClassVar[dict[str, ET.Element]] = {}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.trees = compile_modern2027_templates()
+
+
+class Modern2027FrameZeroGuardTest(_Modern2027CompiledBase):
+    """Rule A: Floating dialog frame groups stay hidden until positioned/initialized."""
+
+    def _unguarded_floating_dialogs(self):
+        unguarded = {}
+        checked = 0
+        for name, root in sorted(self.trees.items()):
+            if not any(tok in name for tok in FLOATING_DIALOG_NAME_TOKENS):
+                continue
+            for gid, vis in find_floating_frame_groups(root):
+                checked += 1
+                if not has_frame0_guard(gid, vis):
+                    unguarded[name] = f"group id={gid} visible={vis!r}"
+        return unguarded, checked
+
+    def test_floating_dialog_frames_gate_visibility_until_initialized(self):
+        unguarded, checked = self._unguarded_floating_dialogs()
+        self.assertGreaterEqual(
+            checked, 9, "expected floating dialog templates to be audited"
+        )
+        unexpected = {
+            name: detail
+            for name, detail in unguarded.items()
+            if name not in KNOWN_MISSING_FRAME0_GUARD
+        }
+        self.assertEqual(
+            {},
+            unexpected,
+            "Modern (2027) floating dialog frame groups missing frame-0 initialized guard",
+        )
+
+    def test_missing_frame0_guard_list_is_not_stale(self):
+        unguarded, _ = self._unguarded_floating_dialogs()
+        fixed = sorted(KNOWN_MISSING_FRAME0_GUARD - set(unguarded))
+        self.assertEqual(
+            [],
+            fixed,
+            "these templates now have a frame-0 guard - remove them from KNOWN_MISSING_FRAME0_GUARD",
+        )
+
+    def test_frame0_guard_helper_catches_missing_gate(self):
+        bad_xml = ET.fromstring(
+            "<window><controls>"
+            '<control type="group" id="200"><visible>!Window.IsVisible(sliderdialog)</visible></control>'
+            "</controls></window>"
+        )
+        groups = find_floating_frame_groups(bad_xml)
+        self.assertEqual(1, len(groups))
+        self.assertFalse(has_frame0_guard(*groups[0]))
+
+        good_xml = ET.fromstring(
+            "<window><controls>"
+            '<control type="group" id="200">'
+            "<visible>!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(sliderdialog)</visible>"
+            "</control>"
+            "</controls></window>"
+        )
+        good_groups = find_floating_frame_groups(good_xml)
+        self.assertTrue(has_frame0_guard(*good_groups[0]))
+
+
+class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
+    """Rule B: No new/unlisted legacy hardcoded fills in compiled Modern (2027) XML."""
+
+    def _current_legacy_fills(self):
+        found = {}
+        for name, root in sorted(self.trees.items()):
+            hits = find_legacy_chrome_fills(root)
+            if hits:
+                found[name] = hits
+        return found
+
+    def test_no_new_or_unlisted_legacy_chrome_fills(self):
+        current = self._current_legacy_fills()
+        regressions: dict[str, dict[str, str]] = {}
+        for name, hits in sorted(current.items()):
+            allowed = LEGACY_CHROME_ALLOWLIST.get(name, {})
+            for color, count in sorted(hits.items()):
+                allowed_count = allowed.get(color, 0)
+                if count > allowed_count:
+                    regressions.setdefault(name, {})[
+                        color
+                    ] = f"{count} (allowed {allowed_count})"
+        self.assertEqual(
+            {},
+            regressions,
+            "new or increased legacy hardcoded fills in compiled Modern (2027) XML",
+        )
+
+    def test_legacy_chrome_allowlist_is_not_stale(self):
+        current = self._current_legacy_fills()
+        stale: dict[str, dict[str, str]] = {}
+        for name, allowed in sorted(LEGACY_CHROME_ALLOWLIST.items()):
+            actual = current.get(name, {})
+            for color, allowed_count in sorted(allowed.items()):
+                actual_count = actual.get(color, 0)
+                if actual_count < allowed_count:
+                    stale.setdefault(name, {})[
+                        color
+                    ] = f"{actual_count} (allowlist has {allowed_count})"
+        self.assertEqual(
+            {},
+            stale,
+            "legacy chrome was cleaned up - shrink or remove these entries from LEGACY_CHROME_ALLOWLIST",
+        )
+
+    def test_banlist_helper_catches_legacy_fills_and_allows_scrims(self):
+        sample = ET.fromstring(
+            "<window><controls>"
+            "<!-- comments mentioning F2111111 or 4DFFFFFF are ignored -->"
+            '<control type="image">'
+            "<visible>!String.IsEmpty(Window.Property(row.focused))</visible>"
+            '<animation effect="fade" start="0" end="100" time="600" reversible="true">VisibleChange</animation>'
+            "<texture>script.plex/white-square.png</texture>"
+            "<colordiffuse>4D000000</colordiffuse>"
+            "</control>"
+            '<control type="image">'
+            '<texture colordiffuse="40000000">script.plex/indicators/chevron-white.png</texture>'
+            "</control>"
+            '<control type="label"><textcolor>33FFFFFF</textcolor></control>'
+            '<control type="image"><texture colordiffuse="F2111111">script.plex/white-square-rounded.png</texture></control>'
+            '<control type="button"><texturefocus colordiffuse="4DFFFFFF">script.plex/white-square-rounded.png</texturefocus></control>'
+            "</controls></window>"
+        )
+        self.assertEqual(
+            {"4DFFFFFF": 1, "F2111111": 1},
+            find_legacy_chrome_fills(sample),
+        )
+
+
+class Modern2027PaletteAuditTest(KodiTestCase):
+    """Rule C: Modern (2027) dialog classes call menu_colors.apply_palette() in onFirstInit()."""
+
+    def _audit_dialogs(self):
+        missing = set()
+        for class_name, rel_path in sorted(AUDITED_DIALOG_CLASSES.items()):
+            full_path = os.path.join(REPO_ROOT, rel_path)
+            with open(full_path, "r", encoding="utf-8") as fp:
+                source = fp.read()
+            if not class_applies_palette_in_on_first_init(source, class_name):
+                missing.add(class_name)
+        return missing
+
+    def test_modern2027_dialogs_apply_menu_palette_in_on_first_init(self):
+        missing = self._audit_dialogs()
+        unexpected = sorted(missing - KNOWN_MISSING_PALETTE_DIALOGS)
+        self.assertEqual(
+            [],
+            unexpected,
+            "Modern (2027) dialog classes missing menu_colors.apply_palette() in onFirstInit()",
+        )
+
+    def test_missing_palette_dialog_list_is_not_stale(self):
+        missing = self._audit_dialogs()
+        fixed = sorted(KNOWN_MISSING_PALETTE_DIALOGS - missing)
+        self.assertEqual(
+            [],
+            fixed,
+            "these dialog classes now call menu_colors.apply_palette() - remove from KNOWN_MISSING_PALETTE_DIALOGS",
+        )
+
+    def test_palette_audit_helper_catches_missing_call(self):
+        missing_src = "class DummyDialog:\n    def onFirstInit(self):\n        self.setFocusId(100)\n"
+        self.assertFalse(
+            class_applies_palette_in_on_first_init(missing_src, "DummyDialog")
+        )
+
+        direct_src = (
+            "class DummyDialog:\n"
+            "    def onFirstInit(self):\n"
+            "        menu_colors.apply_palette(self, neutral=False)\n"
+        )
+        self.assertTrue(
+            class_applies_palette_in_on_first_init(direct_src, "DummyDialog")
+        )
+
+        helper_src = (
+            "class DummyDialog:\n"
+            "    def applyMenuPalette(self):\n"
+            "        menu_colors.apply_palette(self, neutral=True)\n"
+            "    def onFirstInit(self):\n"
+            "        self.applyMenuPalette()\n"
+        )
+        self.assertTrue(
+            class_applies_palette_in_on_first_init(helper_src, "DummyDialog")
+        )
