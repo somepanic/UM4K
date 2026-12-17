@@ -43,10 +43,15 @@ FILL_TEXTURE_TAGS = frozenset(
         "texture",
         "texturefocus",
         "texturenofocus",
+        "alttexturefocus",
+        "alttexturenofocus",
         "texturesliderbackground",
+        "texturesliderbar",
+        "texturesliderbarfocus",
         "textureslidernib",
         "textureslidernibfocus",
         "texturebg",
+        "midtexture",
     }
 )
 
@@ -171,13 +176,112 @@ def find_floating_frame_groups(root):
     return found
 
 
+def _tokenize_kodi_bool(expr: str) -> list[str]:
+    """Split a Kodi boolean condition into operators (!, +, |, [, ]) and atoms."""
+    tokens: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    for ch in expr:
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            buf.append(ch)
+        elif depth == 0 and ch in "!+|[]":
+            atom = "".join(buf).strip()
+            if atom:
+                tokens.append(atom)
+            buf = []
+            tokens.append(ch)
+        else:
+            buf.append(ch)
+    atom = "".join(buf).strip()
+    if atom:
+        tokens.append(atom)
+    return tokens
+
+
+def _eval_kodi_bool_when_uninitialized(
+    expr: str, uninitialized_true_atoms: frozenset[str]
+) -> bool | None:
+    """
+    Evaluate a Kodi boolean visibility expression on frame 0 (before the dialog
+    is initialized/shown) using Kleene 3-valued logic:
+      - Atoms in `uninitialized_true_atoms` (e.g. String.IsEmpty(Window.Property(initialized)))
+        evaluate to True.
+      - All other atoms evaluate to None (unknown: could be True or False on frame 0).
+    Returns False iff the expression is guaranteed False on every branch on frame 0.
+    """
+    tokens = _tokenize_kodi_bool(expr)
+    if not tokens:
+        return None
+    pos = 0
+
+    def parse_or() -> bool | None:
+        nonlocal pos
+        val = parse_and()
+        while pos < len(tokens) and tokens[pos] == "|":
+            pos += 1
+            rhs = parse_and()
+            if val is True or rhs is True:
+                val = True
+            elif val is False and rhs is False:
+                val = False
+            else:
+                val = None
+        return val
+
+    def parse_and() -> bool | None:
+        nonlocal pos
+        val = parse_unary()
+        while pos < len(tokens) and tokens[pos] == "+":
+            pos += 1
+            rhs = parse_unary()
+            if val is False or rhs is False:
+                val = False
+            elif val is True and rhs is True:
+                val = True
+            else:
+                val = None
+        return val
+
+    def parse_unary() -> bool | None:
+        nonlocal pos
+        if pos >= len(tokens):
+            return None
+        tok = tokens[pos]
+        if tok == "!":
+            pos += 1
+            sub = parse_unary()
+            return None if sub is None else (not sub)
+        if tok == "[":
+            pos += 1
+            sub = parse_or()
+            if pos >= len(tokens) or tokens[pos] != "]":
+                return None
+            pos += 1
+            return sub
+        pos += 1
+        return True if tok.lower() in uninitialized_true_atoms else None
+
+    result = parse_or()
+    if pos != len(tokens):
+        return None
+    return result
+
+
 def has_frame0_guard(group_id, visible_expr):
-    """True when a floating frame group hides itself until positioned/initialized."""
-    if "!String.IsEmpty(Window.Property(initialized))" in visible_expr:
-        return True
-    # menu.xml.tpl dropdowns (group 100) position the group then set Window.Property(show).
+    """True iff every visibility path hides the frame group until positioned/initialized."""
+    if not visible_expr:
+        return False
+    guarded_atoms = {"string.isempty(window.property(initialized))"}
+    if group_id == "100":
+        # menu.xml.tpl dropdowns (group 100) position the group then set Window.Property(show).
+        guarded_atoms.add("string.isempty(window.property(show))")
     return (
-        group_id == "100" and "!String.IsEmpty(Window.Property(show))" in visible_expr
+        _eval_kodi_bool_when_uninitialized(visible_expr, frozenset(guarded_atoms))
+        is False
     )
 
 
@@ -357,6 +461,38 @@ class Modern2027FrameZeroGuardTest(_Modern2027CompiledBase):
         good_groups = find_floating_frame_groups(good_xml)
         self.assertTrue(has_frame0_guard(*good_groups[0]))
 
+        # Every OR branch must stay gated; an unguarded OR branch allows frame-0 visibility.
+        self.assertFalse(
+            has_frame0_guard(
+                "200",
+                "!String.IsEmpty(Window.Property(initialized)) | !Window.IsVisible(sliderdialog)",
+            )
+        )
+        self.assertFalse(
+            has_frame0_guard(
+                "100",
+                "!String.IsEmpty(Window.Property(show)) | !Window.IsVisible(sliderdialog)",
+            )
+        )
+        self.assertFalse(
+            has_frame0_guard(
+                "200",
+                "[!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(sliderdialog)] | !Window.IsVisible(busydialog)",
+            )
+        )
+        self.assertTrue(
+            has_frame0_guard(
+                "200",
+                "[!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(sliderdialog)] | [!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(busydialog)]",
+            )
+        )
+        self.assertTrue(
+            has_frame0_guard(
+                "100",
+                "!String.IsEmpty(Window.Property(show)) + !Window.IsVisible(sliderdialog)",
+            )
+        )
+
 
 class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
     """Rule B: No new/unlisted legacy hardcoded fills in compiled Modern (2027) XML."""
@@ -419,10 +555,21 @@ class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
             '<control type="label"><textcolor>33FFFFFF</textcolor></control>'
             '<control type="image"><texture colordiffuse="F2111111">script.plex/white-square-rounded.png</texture></control>'
             '<control type="button"><texturefocus colordiffuse="4DFFFFFF">script.plex/white-square-rounded.png</texturefocus></control>'
+            '<control type="scrollbar">'
+            '<texturesliderbar colordiffuse="33FFFFFF">script.plex/white-square-rounded.png</texturesliderbar>'
+            '<texturesliderbarfocus colordiffuse="FF414141">script.plex/white-square-rounded.png</texturesliderbarfocus>'
+            "</control>"
+            '<control type="progress"><midtexture colordiffuse="E60A0F0D">script.plex/white-square.png</midtexture></control>'
             "</controls></window>"
         )
         self.assertEqual(
-            {"4DFFFFFF": 1, "F2111111": 1},
+            {
+                "33FFFFFF": 1,
+                "4DFFFFFF": 1,
+                "E60A0F0D": 1,
+                "F2111111": 1,
+                "FF414141": 1,
+            },
             find_legacy_chrome_fills(sample),
         )
 
