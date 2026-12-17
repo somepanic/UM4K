@@ -45,6 +45,16 @@ def setActivePanelColors(values):
         _activePanelColors = snapshot
 
 
+def _activateDialogPanelColors(dialog, values):
+    """Activate a panel-bearing dialog's colours, snapshotting the underlying host's first when unset."""
+    global _activePanelColors
+    snapshot = tuple(values or ())
+    with _PANEL_LOCK:
+        if dialog._panelUnder is None:
+            dialog._panelUnder = _activePanelColors
+        _activePanelColors = snapshot
+
+
 def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
     """Clamp an anchored floating menu's top-left (x, y) inside the viewport with margin."""
     max_x = max(margin, screen_w - width - margin)
@@ -109,6 +119,31 @@ def _controlPosition(ctrl):
     return None
 
 
+def _liveControlWindow(window):
+    """Return a fresh xbmcgui.Window(win_id) proxy so getControl() reads live native dimensions.
+
+    Kodi's Window::GetControlById() caches Python Control wrappers in vecControls, freezing
+    dwWidth/dwHeight/dwPosX/dwPosY at first lookup. Constructing a temporary xbmcgui.Window(win_id)
+    starts with an empty vecControls so getControl() snapshots current native dimensions after
+    auto-width controls resize (e.g. library filter labels). Falls back to `window` when `_winID`
+    is unavailable or stubbed.
+    """
+    if isinstance(window, MultiWindow):
+        cur = window.__dict__.get('_current')
+        if cur is None:
+            return window
+        window = cur
+    win_id = getattr(window, '_winID', None)
+    if isinstance(win_id, int) and not isinstance(win_id, bool) and win_id > 0:
+        try:
+            probe = xbmcgui.Window(win_id)
+            if hasattr(probe, 'getControl'):
+                return probe
+        except Exception:
+            pass
+    return window
+
+
 def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
                       default_width=0, default_height=0, inset_x=0, inset_y=0):
     """Resolve `control_id`'s live screen rect (x, y, width, height) in 1080p skin coords.
@@ -121,8 +156,9 @@ def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
     """
     if window is None:
         return None
+    probe = _liveControlWindow(window)
     try:
-        target = window.getControl(control_id)
+        target = probe.getControl(control_id)
     except Exception:
         target = None
 
@@ -134,12 +170,12 @@ def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
         has_live = target is not None and (
             _controlMetric(target, 'getWidth') is not None
             or _controlMetric(target, 'getHeight') is not None
-            or isinstance(_controlIsVisible(window, control_id)[0], bool)
+            or isinstance(_controlIsVisible(probe, control_id)[0], bool)
         )
         for sid in siblings:
             if sid == control_id:
                 break
-            vis, sib = _controlIsVisible(window, sid)
+            vis, sib = _controlIsVisible(probe, sid)
             if vis is not None:
                 has_live = True
             if not vis:
@@ -1138,7 +1174,7 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         if self.started:
             if has_panel:
                 if self._panelColors and any(self._panelColors):
-                    setActivePanelColors(self._panelColors)
+                    _activateDialogPanelColors(self, self._panelColors)
                 menu_colors.publishWindowPalette(self, corners=self._panelColors)
             self.onReInit()
         else:

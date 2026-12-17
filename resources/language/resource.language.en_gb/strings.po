@@ -5218,6 +5218,14 @@ msgctxt "#35602"
 msgid "Only file with media info"
 msgstr ""
 
+msgctxt "#35630"
+msgid "Use cover art on Continue Watching"
+msgstr ""
+
+msgctxt "#35631"
+msgid "Show vertical cover art (posters) instead of wide landscape thumbnails on Continue Watching rows."
+msgstr ""
+
 msgctxt "#35640"
 msgid "Connect to Silo"
 msgstr ""

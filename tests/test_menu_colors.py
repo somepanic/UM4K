@@ -519,15 +519,32 @@ class HostWindowPalettePublishingTest(KodiTestCase):
         self.assertEqual(_menu_props(panel_dlg._test_props), expected_blue)
         panel_dlg.onFirstInit.assert_called_once()
 
-        # Re-init restores activePanelColors and republishes palette
-        kodigui.setActivePanelColors(('FF004400', '', '', ''))
+        # Re-init snapshots underlying host colours in _panelUnder when unset so final close restores them
+        host_colors = ('FF004400', '', '', '')
+        kodigui.setActivePanelColors(host_colors)
+        panel_dlg._panelUnder = None
         panel_dlg._test_props.clear()
         with mock.patch.object(util, 'addonSettings', fake_dyn), \
                 mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13050):
             panel_dlg._onInit()
         self.assertEqual(kodigui.activePanelColors(), blue)
+        self.assertEqual(panel_dlg._panelUnder, host_colors)
         self.assertEqual(_menu_props(panel_dlg._test_props), expected_blue)
         panel_dlg.onReInit.assert_called_once()
+
+        # Subsequent ordinary re-init preserves existing _panelUnder snapshot
+        kodigui.setActivePanelColors(('FF990000', '', '', ''))
+        with mock.patch.object(util, 'addonSettings', fake_dyn), \
+                mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13050):
+            panel_dlg._onInit()
+        self.assertEqual(panel_dlg._panelUnder, host_colors)
+        self.assertEqual(kodigui.activePanelColors(), blue)
+
+        # Final close restores the captured host colours and clears _panelUnder
+        with mock.patch.object(panel_dlg, 'close'):
+            panel_dlg.doClose()
+        self.assertEqual(kodigui.activePanelColors(), host_colors)
+        self.assertIsNone(panel_dlg._panelUnder)
 
         # Non-panel dialog (e.g. context menu / OSD) must NOT publish menu.* in BaseDialog._onInit
         kodigui.setActivePanelColors(('FF004400', '', '', ''))

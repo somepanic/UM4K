@@ -938,6 +938,12 @@ class Settings(object):
                              "Plex clients, which combine those two types of hubs into one Continue Watching hub.")
                 ),
                 BoolSetting(
+                    'cw_use_posters', T(35630, 'Use cover art on Continue Watching'), False
+                ).description(
+                    T(35631, "Show vertical cover art (posters) instead of wide landscape thumbnails on "
+                             "Continue Watching rows.")
+                ),
+                BoolSetting(
                     'hubs_round_robin', T(33043, ''), False
                 ).description(
                     T(33044, "").format(util.addonSettings.hubsRrMax) + (
