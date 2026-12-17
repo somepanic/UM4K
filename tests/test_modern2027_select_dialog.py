@@ -337,3 +337,107 @@ class Modern2027SelectDialogTest(KodiTestCase):
         self.assertLess(event_names.index('position'), event_names.index('initialized'))
         self.assertLess(event_names.index('initialized'), event_names.index('focus'))
         self.assertEqual(props.get('initialized'), '1')
+
+    def test_select_dialog_side_detail_card_tracks_focused_file_row_and_flips_sides(self):
+        options = [
+            ('auto', ('Automatic', '4K \u00b7 Chosen by Resolution'), False, {'radio': '1'}),
+            (
+                0,
+                ('4K \u00b7 Movies 4K', 'HDR10 \u00b7 TrueHD Atmos 7.1 \u00b7 English'),
+                True,
+                {
+                    'radio': '1',
+                    'divider': '1',
+                    'detail.title': '4K \u00b7 Movies 4K',
+                    'detail.tech': '48.5 Mbps \u00b7 24.3 GB \u00b7 hevc \u00b7 2h0m',
+                    'detail.file': 'Movie.2160p.Remux.mkv',
+                },
+            ),
+            ('details', 'File details', False, {'divider': '1', 'toggle': '1', 'checked': '1'}),
+        ]
+        # Left-anchored menu: side detail card appears to the RIGHT of the menu panel
+        w, controls = picker(options, selected_idx=1, non_playback=True, anchor=(250, 600, 'top-left'))
+        for cid in (320, 321, 322, 323, 324):
+            controls[cid] = mock.Mock()
+        w.showOptions()
+        self.assertEqual(w.getProperty('detail.title'), '4K \u00b7 Movies 4K')
+        self.assertEqual(w.getProperty('detail.file'), 'Movie.2160p.Remux.mkv')
+        card_x, _ = controls[320].setPosition.call_args[0]
+        self.assertGreater(card_x, 250 + dialog.SelectDialog.PANEL_WIDTH)
+
+        # Moving down onto 'File details' toggle hides the side card
+        w.optionsList.size.return_value = len(options)
+        w.optionsList.bottomHasFocus.return_value = False
+        w.optionsList.control.getSelectedPosition.return_value = 2
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            w.onAction(xbmcgui.ACTION_MOVE_DOWN)
+        self.assertEqual(w.getProperty('detail.title'), '')
+
+        # Right-anchored menu (default right edge): side detail card flips to the LEFT
+        w_right, controls_r = picker(options, selected_idx=1, non_playback=True)
+        for cid in (320, 321, 322, 323, 324):
+            controls_r[cid] = mock.Mock()
+        w_right.showOptions()
+        left_x, _ = controls_r[320].setPosition.call_args[0]
+        self.assertLess(left_x + dialog.SelectDialog.DETAIL_WIDTH, dialog.SelectDialog.FRAME_X - dialog.SelectDialog.PAD_X)
+
+    def test_in_place_submenu_navigation_via_right_left_and_back(self):
+        level1 = [(('edition', 'ext'), ('Extended', '2h30m \u00b7 4K'), True, {'more': '1'})]
+        level2 = [(0, ('4K \u00b7 Movies 4K', 'HDR10'), True, {'radio': '1'})]
+        state = {'level': 1}
+
+        def on_choice(key):
+            if key == ('edition', 'ext'):
+                state['level'] = 2
+                return (level2, 0, 'Extended')
+            return None
+
+        def on_back():
+            if state['level'] == 2:
+                state['level'] = 1
+                return (level1, 0, 'Editions')
+            return None
+
+        w, _ = picker(level1, heading='Editions', non_playback=True, on_choice=on_choice)
+        w.onBack = on_back
+        ed_item = kodigui.ManagedListItem('Extended', data_source=('edition', 'ext'))
+        ed_item.setProperty('more', '1')
+        w.optionsList.getSelectedItem.return_value = ed_item
+        w.optionsList.getSelectedPosition.return_value = 0
+
+        # Right enters Level 2 in place (updates heading, does not close)
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            w.onAction(xbmcgui.ACTION_MOVE_RIGHT)
+        self.assertEqual(w.heading, 'Extended')
+        self.assertEqual(w.getProperty('heading'), 'Extended')
+        w.doClose.assert_not_called()
+
+        # Left returns to Level 1 in place (does not close)
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            w.onAction(xbmcgui.ACTION_MOVE_LEFT)
+        self.assertEqual(w.heading, 'Editions')
+        w.doClose.assert_not_called()
+
+        # Enter Level 2 again, then Back returns to Level 1 in place
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            w.onAction(xbmcgui.ACTION_MOVE_RIGHT)
+            w.onAction(xbmcgui.ACTION_NAV_BACK)
+        self.assertEqual(w.heading, 'Editions')
+        w.doClose.assert_not_called()
+
+        # Left at Level 1 closes the dialog
+        with mock.patch.object(kodigui.BaseDialog, 'onAction'):
+            w.onAction(xbmcgui.ACTION_MOVE_LEFT)
+        w.doClose.assert_called_once()
+
+    def test_select_dialog_template_includes_initialized_gated_detail_card(self):
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-select-detail-'))
+        engine.apply('modern-2027', lambda at, steps, message: None)
+        path = os.path.join(engine.target_dir, 'script-plex-settings_select_dialog.xml')
+        with open(path, 'r', encoding='utf-8') as fp:
+            xml = fp.read()
+        self.assertIn('id="320"', xml)
+        self.assertIn('!String.IsEmpty(Window.Property(initialized)) + !String.IsEmpty(Window.Property(detail.title))', xml)
+        self.assertIn('$INFO[Window.Property(detail.title)]', xml)
+        self.assertIn('$INFO[Window.Property(detail.tech)]', xml)
+        self.assertIn('$INFO[Window.Property(detail.file)]', xml)

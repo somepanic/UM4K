@@ -5217,3 +5217,11 @@ msgstr ""
 msgctxt "#35602"
 msgid "Only file with media info"
 msgstr ""
+
+msgctxt "#35610"
+msgid "Chosen by {}"
+msgstr ""
+
+msgctxt "#35611"
+msgid "File details"
+msgstr ""
