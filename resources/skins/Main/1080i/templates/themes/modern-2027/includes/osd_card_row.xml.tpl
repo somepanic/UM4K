@@ -35,7 +35,7 @@
     <posx>0</posx>
     <posy>{{ vscale(779) }}</posy>
     <width>1920</width>
-    <!-- Header aligned to the 60px safe-zone grid, paired with right-aligned [Chapters] / [Up Next] tab pills. -->
+    <!-- Header aligned to the 60px safe-zone grid, paired with right-aligned drawer tab pills. -->
     <control type="label">
         <posx>60</posx>
         <posy>{{ vscale(-5) }}</posy>
@@ -49,7 +49,7 @@
         <shadowcolor>66000000</shadowcolor>
         <label>$INFO[Window.Property({{ label_prop }})]</label>
     </control>
-    <!-- Right-aligned [Chapters] / [Up Next] drawer tab pills at right=60, highlighting the active drawer. -->
+    <!-- Right-aligned localized drawer tab pills at right=60, highlighting the active drawer. -->
     <control type="grouplist">
         <right>60</right>
         <posy>{{ vscale(-6) }}</posy>
@@ -79,25 +79,26 @@
                 <colordiffuse>{% if list_id == 501 %}3DFFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
             </control>
             <control type="label">
-                <posx>0</posx>
+                <posx>8</posx>
                 <posy>0</posy>
-                <width>124</width>
+                <width>108</width>
                 <height>{{ vscale(32) }}</height>
                 <font>font8</font>
                 <align>center</align>
                 <aligny>center</aligny>
+                <scroll>true</scroll>
                 <textcolor>{% if list_id == 501 %}FFE5A00D{% else %}99E9E6E7{% endif %}</textcolor>
-                <label>Chapters</label>
+                <label>$INFO[Window.Property(chapters.label)]</label>
             </control>
         </control>
         <control type="group">
             <visible>!String.IsEmpty(Window.Property(has.queue))</visible>
-            <width>112</width>
+            <width>124</width>
             <height>{{ vscale(32) }}</height>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
-                <width>112</width>
+                <width>124</width>
                 <height>{{ vscale(32) }}</height>
                 <texture border="10">script.plex/menu/row-focus-10.png</texture>
                 <colordiffuse>{% if list_id == 511 %}E03A3A40{% else %}CC242426{% endif %}</colordiffuse>
@@ -105,21 +106,22 @@
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
-                <width>112</width>
+                <width>124</width>
                 <height>{{ vscale(32) }}</height>
                 <texture border="10">script.plex/menu/row-border-10.png</texture>
                 <colordiffuse>{% if list_id == 511 %}3DFFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
             </control>
             <control type="label">
-                <posx>0</posx>
+                <posx>8</posx>
                 <posy>0</posy>
-                <width>112</width>
+                <width>108</width>
                 <height>{{ vscale(32) }}</height>
                 <font>font8</font>
                 <align>center</align>
                 <aligny>center</aligny>
+                <scroll>true</scroll>
                 <textcolor>{% if list_id == 511 %}FFE5A00D{% else %}99E9E6E7{% endif %}</textcolor>
-                <label>Up Next</label>
+                <label>$INFO[Window.Property(queue.label)]</label>
             </control>
         </control>
     </control>

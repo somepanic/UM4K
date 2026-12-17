@@ -304,22 +304,62 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 for tag in ('onleft', 'onright', 'onup', 'ondown')
             }
 
-        self.assertEqual(nav('404'), {'onleft': ['noop'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['501']})
-        self.assertEqual(nav('406'), {'onleft': ['404'], 'onright': ['409'], 'onup': ['791'], 'ondown': ['501']})
-        self.assertEqual(nav('409'), {'onleft': ['406'], 'onright': ['100'], 'onup': ['791'], 'ondown': ['501']})
+        # All 6 inline buttons chain horizontally across transport <-> utility clusters,
+        # Up reaches Skip pill (791) or closes OSD, Down returns to the timeline (100).
+        self.assertEqual(nav('404'), {'onleft': ['noop'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('406'), {'onleft': ['404'], 'onright': ['409'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('409'), {'onleft': ['406'], 'onright': ['413'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('413'), {'onleft': ['409'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['noop'], 'onup': ['791'], 'ondown': ['100']})
+        # Timeline (100) keeps Left/Right on itself unconditionally so D-pad always seeks/scans,
+        # Up enters the inline button bar (403), Down opens Chapters (501) in 1 press.
         self.assertEqual(
             nav('100'),
-            {'onleft': ['noop', '409'], 'onright': ['noop', '413'], 'onup': ['791'], 'ondown': ['501']},
+            {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['403'], 'ondown': ['501']},
         )
-        self.assertEqual(nav('413'), {'onleft': ['100'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['501']})
-        self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['501']})
-        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['noop'], 'onup': ['791'], 'ondown': ['501']})
         self.assertEqual(nav('501'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['100'], 'ondown': ['511']})
         self.assertEqual(nav('511'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['501'], 'ondown': ['noop']})
 
+        # Verify Kodi focus traversal from default focus (100) reaches every control, including
+        # when optional inline buttons (404, 409, 413, 412) are hidden.
+        def kodi_move(start, direction, visible_ids):
+            cur = start
+            seen = set()
+            while True:
+                targets = nav(cur)[direction]
+                if not targets or targets[0] == 'noop':
+                    return start
+                nxt = targets[0]
+                if nxt in visible_ids:
+                    return nxt
+                if nxt in seen:
+                    return start
+                seen.add(nxt)
+                cur = nxt
+
+        all_ids = {'100', '404', '406', '409', '413', '412', '403', '791', '501', '511'}
+        # From 100, Left/Right keep focus on 100 (for seeking)
+        self.assertEqual(kodi_move('100', 'onleft', all_ids), '100')
+        self.assertEqual(kodi_move('100', 'onright', all_ids), '100')
+        # From 100, Up reaches 403 -> Left traverses all 6 buttons -> Down returns to 100
+        self.assertEqual(kodi_move('100', 'onup', all_ids), '403')
+        walk = ['403']
+        for _ in range(5):
+            walk.append(kodi_move(walk[-1], 'onleft', all_ids))
+        self.assertEqual(walk, ['403', '412', '413', '409', '406', '404'])
+        self.assertEqual(kodi_move('404', 'ondown', all_ids), '100')
+        # From 100, Down reaches Chapters (501) -> Down reaches Play queue (511)
+        self.assertEqual(kodi_move('100', 'ondown', all_ids), '501')
+        self.assertEqual(kodi_move('501', 'ondown', all_ids), '511')
+        # With optional buttons hidden, Left/Right still bridges Settings (403) <-> Play/Pause (406)
+        minimal_ids = {'100', '406', '403', '501', '511'}
+        self.assertEqual(kodi_move('403', 'onleft', minimal_ids), '406')
+        self.assertEqual(kodi_move('406', 'onright', minimal_ids), '403')
+
         cls = seekdialog_modern2027.Modern2027SeekDialog
+        self.assertNotIn(cls.MAIN_BUTTON_ID, cls.OSD_TOP_IDS)
         for cid in (
-            cls.MAIN_BUTTON_ID,
             cls.PREV_BUTTON_ID,
             cls.PLAY_PAUSE_BUTTON_ID,
             cls.NEXT_BUTTON_ID,
@@ -334,6 +374,9 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         animated = self.compile_modern2027('script-plex-seek_dialog.xml.tpl', panel_crossfade=True)
         static = self.compile_modern2027('script-plex-seek_dialog.xml.tpl', panel_crossfade=False)
 
+        chapters_prop = '$INFO[Window.Property(chapters.label)]'
+        queue_prop = '$INFO[Window.Property(queue.label)]'
+
         # Centered skinny 22px bordered pills below inline bar gated on has.chapters / has.queue
         pills_group = animated.find(".//control[@id='520']")
         self.assertIsNotNone(pills_group)
@@ -347,13 +390,13 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertEqual(
             pill_labels,
             [
-                ('!String.IsEmpty(Window.Property(has.chapters))', 'Chapters'),
-                ('!String.IsEmpty(Window.Property(has.queue))', 'Up Next'),
+                ('!String.IsEmpty(Window.Property(has.chapters))', chapters_prop),
+                ('!String.IsEmpty(Window.Property(has.queue))', queue_prop),
             ],
         )
 
         # 1-press Down slide-up animation (time=180) enabled by default, disabled when ui_no_crossfade is on
-        for group_id, active_label in (('500', 'Chapters'), ('510', 'Up Next')):
+        for group_id, active_label in (('500', chapters_prop), ('510', queue_prop)):
             grp_anim = animated.find(".//control[@id='{}']".format(group_id))
             anim = grp_anim.find("animation[@type='Conditional']")
             self.assertIsNotNone(anim, group_id)
@@ -362,13 +405,14 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             self.assertEqual(slide.get('time'), '180')
             self.assertEqual(slide.get('end'), '0,301')
 
-            # Active drawer highlights its matching right-aligned tab pill
+            # Active drawer highlights its matching localized right-aligned tab pill
             tabs_gl = grp_anim.find("control[@type='grouplist']")
             self.assertEqual(tabs_gl.findtext('right'), '60')
             tab_colors = {
                 tab.find(".//control[@type='label']/label").text: tab.find(".//control[@type='label']/textcolor").text
                 for tab in tabs_gl.findall("control[@type='group']")
             }
+            self.assertEqual(set(tab_colors.keys()), {chapters_prop, queue_prop})
             self.assertEqual(tab_colors[active_label], 'FFE5A00D')
 
             grp_static = static.find(".//control[@id='{}']".format(group_id))

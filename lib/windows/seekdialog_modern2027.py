@@ -67,17 +67,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         SeekDialog.SETTINGS_BUTTON_ID,
     )
 
-    # the top of the OSD: up from the inline bar (when no skip pill is visible) or skip pill closes it
-    OSD_TOP_IDS = (
-        SeekDialog.MAIN_BUTTON_ID,
-        SeekDialog.PREV_BUTTON_ID,
-        SeekDialog.PLAY_PAUSE_BUTTON_ID,
-        SeekDialog.NEXT_BUTTON_ID,
-        SeekDialog.VS10_BUTTON_ID,
-        SeekDialog.SUBTITLE_BUTTON_ID,
-        SeekDialog.SETTINGS_BUTTON_ID,
-        SeekDialog.SKIP_MARKER_BUTTON_ID,
-    )
+    # the top of the OSD: up from the inline buttons (when no skip pill is visible) or skip pill closes it
+    OSD_TOP_IDS = OSD_BAR_BUTTON_IDS + (SeekDialog.SKIP_MARKER_BUTTON_ID,)
 
     BAR_X = 384
     # the bar's mouse area matching the inline bar's 990-1032 height (42px centred on the 1007-1015 seekbar)
@@ -461,10 +452,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     # Up/down are plain template navigation: up to the buttons (and on to the skip button), down
                     # to the chapter row.
 
-                # don't auto-apply the currently selected seek when moving off the timeline (up/down or
-                # left/right onto the inline bar buttons or card drawers): it's abandoned
-                elif action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN,
-                                xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT) \
+                # don't auto-apply the currently selected seek when moving off the timeline (up to the
+                # inline buttons or down to the card drawers): it's abandoned
+                elif action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) \
                         and self.previousFocusID == self.MAIN_BUTTON_ID and self._seeking:
                     self.resetSeeking()
 
@@ -1893,5 +1883,5 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             xbmc.executebuiltin('Action(Info)')
 
         if focusButton:
-            # the timeline: OK there plays/pauses, left/right seek, down reaches the buttons
+            # the timeline: OK there plays/pauses, left/right seek, up reaches the buttons, down opens chapters/queue
             self.setFocusId(self.MAIN_BUTTON_ID)

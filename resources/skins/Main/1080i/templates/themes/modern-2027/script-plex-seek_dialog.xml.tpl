@@ -383,8 +383,9 @@
     <!-- Single ultra-low inline bottom bar (x=60..1860, y=990..1032):
          [Prev] [Pause/Play] [Next]  24:37  ====o====  -1:27:31  [VS10] [CC] [Settings]
          All 6 buttons share theme.osd_row's uniform 42x42 box with 3px cluster spacing, borderless
-         idle state, and neutral translucent bordered focus pill. Left/Right chains across transport ->
-         timeline (100) -> utilities; Up reaches Skip pill (791) or closes OSD; Down opens Chapters (501). -->
+         idle state, and neutral translucent bordered focus pill. Left/Right chains across all 6 buttons
+         (hidden buttons skipped along their onleft/onright chain); Up reaches Skip pill (791) or closes
+         OSD; Down returns to timeline (100). -->
     <control type="group" id="400">
         <visible allowhiddenfocus="true">![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
         {% if core.panel_crossfade %}
@@ -405,9 +406,9 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft="noop" & onright=406 & onup=791 & ondown=501 %}
-            {% include "includes/osd_button.xml.tpl" with id=406 & icon="pause" & alt_icon="play" & usealt="Player.Paused | Player.Forwarding | Player.Rewinding" & icon_dir=theme.osd_row.transport_icon_path & prop="" & onleft=404 & onright=409 & onup=791 & ondown=501 %}
-            {% include "includes/osd_button.xml.tpl" with id=409 & icon="next" & prop="nav.next" & onleft=406 & onright=100 & onup=791 & ondown=501 %}
+            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft="noop" & onright=406 & onup=791 & ondown=100 %}
+            {% include "includes/osd_button.xml.tpl" with id=406 & icon="pause" & alt_icon="play" & usealt="Player.Paused | Player.Forwarding | Player.Rewinding" & icon_dir=theme.osd_row.transport_icon_path & prop="" & onleft=404 & onright=409 & onup=791 & ondown=100 %}
+            {% include "includes/osd_button.xml.tpl" with id=409 & icon="next" & prop="nav.next" & onleft=406 & onright=413 & onup=791 & ondown=100 %}
         </control>
         <control type="grouplist" id="460">
             <defaultcontrol>403</defaultcontrol>
@@ -419,15 +420,15 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 100, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, "noop")) %}
-            {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=501 %}
+            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 409, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, "noop")) %}
+            {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=100 %}
             {% endfor %}
         </control>
     </control>
 
     <!-- Timeline focus target over the 384..1536 seekbar (Modern2027SeekDialog.BAR_X/BAR_RIGHT/BAR_Y/BAR_BOTTOM).
-         Left/Right traverses transport <-> timeline <-> utilities at rest, and locks onto the timeline while
-         actively seeking (button.seek). Up reaches Skip pill (791) or closes OSD; Down opens Chapters (501). -->
+         Left/Right stays on the timeline unconditionally so D-pad seeking and hold-to-scan always work;
+         Up enters the inline button row (Settings 403); Down opens Chapters (501) in 1 press. -->
     <control type="group">
         <posx>384</posx>
         <posy>{{ vscale(73) }}r</posy>
@@ -437,23 +438,21 @@
             <posy>0</posy>
             <width>1152</width>
             <height>{{ vscale(8) }}</height>
-            <onup>791</onup>
+            <onup>403</onup>
             <ondown>501</ondown>
-            <onleft condition="!String.IsEmpty(Window.Property(button.seek))">noop</onleft>
-            <onleft>409</onleft>
-            <onright condition="!String.IsEmpty(Window.Property(button.seek))">noop</onright>
-            <onright>413</onright>
+            <onleft>noop</onleft>
+            <onright>noop</onright>
             <texturefocus>-</texturefocus>
             <texturenofocus>-</texturenofocus>
         </control>
     </control>
 
-    <!-- 1-press slide-up card drawers (Chapters 501, Up Next 511) - see includes/osd_card_row.xml.tpl. -->
+    <!-- 1-press slide-up card drawers (Chapters 501, Play queue 511) - see includes/osd_card_row.xml.tpl. -->
     {% include "includes/osd_card_row.xml.tpl" with group_id=500 & list_id=501 & label_prop="chapters.label" & enable_prop="has.chapters" & onup=100 & ondown=511 & letterbox=True %}
     {% include "includes/osd_card_row.xml.tpl" with group_id=510 & list_id=511 & label_prop="queue.label" & enable_prop="has.queue" & onup=501 & ondown="noop" & letterbox=False %}
 
     <!-- Centered skinny 22px bordered pills directly below the inline bar (y=1044..1066),
-         conditionally shown for Chapters (has.chapters) and Up Next (has.queue). -->
+         conditionally shown for Chapters (has.chapters) and Play queue (has.queue). -->
     <control type="group" id="520">
         <visible>![Control.HasFocus(501) | Control.HasFocus(511)] + !Control.HasFocus(800) + [!String.IsEmpty(Window.Property(has.chapters)) | !String.IsEmpty(Window.Property(has.queue))]</visible>
         {% if core.panel_crossfade %}
@@ -470,12 +469,12 @@
             <orientation>horizontal</orientation>
             <control type="group">
                 <visible>!String.IsEmpty(Window.Property(has.chapters))</visible>
-                <width>116</width>
+                <width>124</width>
                 <height>{{ vscale(22) }}</height>
                 <control type="image">
                     <posx>0</posx>
                     <posy>0</posy>
-                    <width>116</width>
+                    <width>124</width>
                     <height>{{ vscale(22) }}</height>
                     <texture border="10">script.plex/menu/row-focus-10.png</texture>
                     <colordiffuse>CC242426</colordiffuse>
@@ -483,31 +482,32 @@
                 <control type="image">
                     <posx>0</posx>
                     <posy>0</posy>
-                    <width>116</width>
+                    <width>124</width>
                     <height>{{ vscale(22) }}</height>
                     <texture border="10">script.plex/menu/row-border-10.png</texture>
                     <colordiffuse>26FFFFFF</colordiffuse>
                 </control>
                 <control type="label">
-                    <posx>0</posx>
+                    <posx>8</posx>
                     <posy>0</posy>
-                    <width>116</width>
+                    <width>108</width>
                     <height>{{ vscale(22) }}</height>
                     <font>font8</font>
                     <align>center</align>
                     <aligny>center</aligny>
+                    <scroll>true</scroll>
                     <textcolor>CCE9E6E7</textcolor>
-                    <label>Chapters</label>
+                    <label>$INFO[Window.Property(chapters.label)]</label>
                 </control>
             </control>
             <control type="group">
                 <visible>!String.IsEmpty(Window.Property(has.queue))</visible>
-                <width>104</width>
+                <width>124</width>
                 <height>{{ vscale(22) }}</height>
                 <control type="image">
                     <posx>0</posx>
                     <posy>0</posy>
-                    <width>104</width>
+                    <width>124</width>
                     <height>{{ vscale(22) }}</height>
                     <texture border="10">script.plex/menu/row-focus-10.png</texture>
                     <colordiffuse>CC242426</colordiffuse>
@@ -515,21 +515,22 @@
                 <control type="image">
                     <posx>0</posx>
                     <posy>0</posy>
-                    <width>104</width>
+                    <width>124</width>
                     <height>{{ vscale(22) }}</height>
                     <texture border="10">script.plex/menu/row-border-10.png</texture>
                     <colordiffuse>26FFFFFF</colordiffuse>
                 </control>
                 <control type="label">
-                    <posx>0</posx>
+                    <posx>8</posx>
                     <posy>0</posy>
-                    <width>104</width>
+                    <width>108</width>
                     <height>{{ vscale(22) }}</height>
                     <font>font8</font>
                     <align>center</align>
                     <aligny>center</aligny>
+                    <scroll>true</scroll>
                     <textcolor>CCE9E6E7</textcolor>
-                    <label>Up Next</label>
+                    <label>$INFO[Window.Property(queue.label)]</label>
                 </control>
             </control>
         </control>
