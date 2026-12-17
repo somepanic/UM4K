@@ -1356,3 +1356,59 @@ class PickerTest(KodiTestCase):
         self.assertEqual(rows[1][3].get('divider'), '1')
         self.assertIn('1080p \u00b7 TV HD', rows[1][1][0])
         self.assertIn('4K \u00b7 TV 4K', rows[2][1][0])
+
+    def test_version_show_separates_unqualified_source_after_extended_edition(self):
+        from plexnet import versions
+
+        from lib.windows import dialog, version_show
+
+        show_ext = video.Show(
+            ET.Element(
+                'Directory',
+                type='show',
+                guid='plex://show/g',
+                ratingKey='a',
+                librarySectionID='a',
+                librarySectionTitle='TV 4K',
+                editionTitle='Extended',
+            ),
+            server=self.server,
+        )
+        show_plain = video.Show(
+            ET.Element(
+                'Directory',
+                type='show',
+                guid='plex://show/g',
+                ratingKey='b',
+                librarySectionID='b',
+                librarySectionTitle='TV HD',
+            ),
+            server=self.server,
+        )
+        ep_ext = self.episode('11', 'a', '4k')
+        ep_plain = self.episode('21', 'b', '1080')
+        entries = [(show_ext, [ep_ext]), (show_plain, [ep_plain])]
+        window = mock.Mock(mediaItem=show_ext, showVersions=(versions.scope(show_ext), entries, False))
+        window.subItemListControl.getSelectedItem.return_value = None
+
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=None) as dlg:
+            version_show.choose(window)
+
+        rows = dlg.call_args.args[1]
+        self.assertNotIn('Unlabelled', str(rows))
+        # Unqualified source comes before the Extended edition group so it is never nested under Extended
+        self.assertEqual(rows[0][0], ('auto', '*'))
+        self.assertEqual(rows[1][0], 0)
+        self.assertIn('1080p \u00b7 TV HD', rows[1][1][0])
+        self.assertEqual(rows[1][3].get('divider'), '1')
+        self.assertEqual(rows[1][3].get('radio'), '1')
+        self.assertIs(rows[2][0], dialog.GROUP)
+        self.assertEqual(rows[2][1], 'Extended')
+        self.assertEqual(rows[3][0], 1)
+        self.assertIn('4K \u00b7 TV 4K', rows[3][1][0])
+        self.assertEqual(rows[3][3].get('radio'), '1')
+
+        # Selecting the unqualified row (key 0) opens the unqualified show cleanly
+        with mock.patch.object(version_show, 'showOptionsDialog', return_value=0):
+            version_show.choose(window)
+        window.openItem.assert_called_once_with(item=show_plain)

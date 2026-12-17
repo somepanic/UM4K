@@ -93,6 +93,12 @@ def options(entries, number):
     return result
 
 
+def _qualifier(candidate):
+    edition = str(candidate.get('editionTitle') or '')
+    ordering = str(candidate.get('episodeOrdering') or '')
+    return ' \u00b7 '.join(part for part in (edition, ordering) if part)
+
+
 def choose(window, anchor=None):
     if not getattr(window, 'showVersions', None):
         return
@@ -113,19 +119,21 @@ def choose(window, anchor=None):
         if sec_idx > 0 and rows:
             auto_props['divider'] = '1'
         rows.append((('auto', number), (T(35531, 'Automatic'), label), not saved, auto_props))
+        section_options = [
+            (_qualifier(candidate), candidate, description, wanted)
+            for candidate, description, wanted in options(entries, number)
+        ]
+        # Order unqualified sources before named edition/ordering groups so an unqualified source
+        # never appears visually nested under a preceding edition heading.
+        section_options.sort(key=lambda item: bool(item[0]))
         previous = ''
         first_in_section = True
-        for candidate, description, wanted in options(entries, number):
-            edition = str(candidate.get('editionTitle') or '')
-            ordering = str(candidate.get('episodeOrdering') or '')
-            qualifier = ' \u00b7 '.join(part for part in (edition, ordering) if part)
+        for qualifier, candidate, description, wanted in section_options:
             if qualifier and qualifier != previous:
                 heading = f'{label} \u00b7 {qualifier}' if len(sections) > 1 else qualifier
                 rows.append(optionGroup(heading))
                 previous = qualifier
                 first_in_section = False
-            elif not qualifier and previous:
-                previous = ''
             props = {'radio': '1'}
             if first_in_section:
                 props['divider'] = '1'

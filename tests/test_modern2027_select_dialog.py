@@ -441,3 +441,85 @@ class Modern2027SelectDialogTest(KodiTestCase):
         self.assertIn('$INFO[Window.Property(detail.title)]', xml)
         self.assertIn('$INFO[Window.Property(detail.tech)]', xml)
         self.assertIn('$INFO[Window.Property(detail.file)]', xml)
+
+    def test_scrolling_picker_positions_detail_card_after_selecting_row_beyond_page_one(self):
+        def make_options(prefix):
+            rows = []
+            for i in range(20):
+                rows.append(
+                    (
+                        i,
+                        (f'{prefix} {i}', 'HDR10'),
+                        i == 15,
+                        {
+                            'radio': '1',
+                            'detail.title': f'{prefix} Detail {i}',
+                            'detail.tech': '40 Mbps',
+                            'detail.file': f'{prefix}.{i}.mkv',
+                        },
+                    )
+                )
+            return rows
+
+        # 1) onFirstInit() with selected_idx=15: Container(100).Position only becomes '7' after selectItem(15)
+        state = {'vis': '0'}
+        w = dialog.SelectDialog(
+            'script-plex-settings_select_dialog.xml', '', 'Main', '1080i',
+            heading='Versions', options=make_options('Init'),
+            non_playback=True, selected_idx=15, anchor=(250, 120, 'top-left'),
+        )
+        props = {}
+        w.setProperty = lambda key, value: props.__setitem__(key, value)
+        w.getProperty = lambda key: props.get(key, '')
+        w.setFocusId = mock.Mock()
+
+        native = mock.Mock()
+        native.size.return_value = 0
+
+        def on_select_init(idx):
+            state['vis'] = '7' if idx == 15 else '0'
+
+        native.selectItem.side_effect = on_select_init
+        controls = {cid: mock.Mock() for cid in (200, 201, 202, 203, 320, 321, 322, 323, 324)}
+        controls[100] = native
+        w.getControl = lambda cid: controls[cid]
+
+        def info_label(expr):
+            if expr == f'Container({dialog.SelectDialog.OPTIONS_LIST_ID}).Position':
+                return state['vis']
+            return ''
+
+        with (
+            mock.patch.object(util, 'CRON', mock.Mock()),
+            mock.patch.object(dialog.xbmc, 'getInfoLabel', side_effect=info_label),
+        ):
+            w.onFirstInit()
+
+        expected_y = w._listTop + 7 * dialog.SelectDialog.ROW_HEIGHT
+        _, init_y = controls[320].setPosition.call_args[0]
+        self.assertEqual(init_y, expected_y)
+        self.assertEqual(w.getProperty('detail.title'), 'Init Detail 15')
+
+        # 2) on_choice refresh returning 20 options with selected_idx=15
+        refreshed_options = make_options('Next')
+        state['vis'] = '0'
+        w2, controls2 = picker(
+            [('ed', 'Extended', True, {'more': '1'})],
+            non_playback=True,
+            anchor=(250, 120, 'top-left'),
+            on_choice=lambda key: (refreshed_options, 15, 'Extended'),
+        )
+        for cid in (320, 321, 322, 323, 324):
+            controls2[cid] = mock.Mock()
+        w2.optionsList.reset.side_effect = lambda: state.__setitem__('vis', '0')
+        w2.optionsList.selectItem.side_effect = lambda idx: state.__setitem__('vis', '7' if idx == 15 else '0')
+        w2.optionsList.getSelectedItem.return_value = kodigui.ManagedListItem('Extended', data_source='ed')
+        w2.optionsList.getSelectedPosition.return_value = 0
+
+        with mock.patch.object(dialog.xbmc, 'getInfoLabel', side_effect=info_label):
+            w2.setChoice()
+
+        expected_y2 = w2._listTop + 7 * dialog.SelectDialog.ROW_HEIGHT
+        _, refresh_y = controls2[320].setPosition.call_args[0]
+        self.assertEqual(refresh_y, expected_y2)
+        self.assertEqual(w2.getProperty('detail.title'), 'Next Detail 15')

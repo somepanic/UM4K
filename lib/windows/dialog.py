@@ -428,12 +428,16 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
             refreshed = self.onChoice(choice)
             if refreshed is not None:
                 self._applyRefreshed(refreshed)
-                self.showOptions()
-                if (is_toggle
-                        and 0 <= prev_pos < len(self.options)
-                        and self.options[prev_pos][0] == choice):
+                restore_toggle = (
+                    is_toggle
+                    and 0 <= prev_pos < len(self.options)
+                    and self.options[prev_pos][0] == choice
+                )
+                self.showOptions(focus=not restore_toggle)
+                if restore_toggle:
                     self.optionsList.setSelectedItemByPos(prev_pos)
                     self.lastSelectedItem = prev_pos
+                    self.setFocusId(self.OPTIONS_LIST_ID)
                     self.fitDetailCard()
                 return
 
@@ -450,7 +454,6 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
             self.lastSelectedItem = self.selectedIdx
         elif not isinstance(getattr(self, 'lastSelectedItem', None), int) or self.lastSelectedItem >= len(self.options):
             self.lastSelectedItem = 0
-        self.fitDetailCard()
         if focus:
             self.selectOption()
 
@@ -459,6 +462,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
             self.optionsList.selectItem(self.selectedIdx)
 
         self.setFocusId(self.OPTIONS_LIST_ID)
+        self.fitDetailCard()
 
     def optionItems(self):
         """The options' rows. An option is (choice, title or (title, value)[, ticked[, its row's own properties - the
