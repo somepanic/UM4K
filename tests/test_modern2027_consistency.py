@@ -580,6 +580,31 @@ class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
             self.assertIn("$INFO[Window.Property(menu.accent_focus)]", xml, name)
             self.assertNotIn("E60A0F0D", xml, name)
 
+    def test_narrow_group_auto_width_buttons_declare_min_and_max(self):
+        """Auto-width buttons inside narrow <group> wrappers must set min/max.
+
+        Without an explicit max attribute, Kodi clamps <width>auto</width> on a
+        button to its parent <group>'s width (e.g. 20px), collapsing pill badges.
+        """
+        broken = []
+        for name, root in sorted(self.trees.items()):
+            parent_map = {child: parent for parent in root.iter() for child in parent}
+            for ctrl in root.iter("control"):
+                if ctrl.attrib.get("type") != "button":
+                    continue
+                width_el = ctrl.find("width")
+                if width_el is None or (width_el.text or "").strip() != "auto":
+                    continue
+                parent = parent_map.get(ctrl)
+                if parent is None or parent.attrib.get("type") != "group":
+                    continue
+                parent_width = (parent.findtext("width") or "").strip()
+                if not parent_width.isdigit() or int(parent_width) >= 100:
+                    continue
+                if "min" not in width_el.attrib or "max" not in width_el.attrib:
+                    broken.append((name, parent_width, ctrl.findtext("label", "")))
+        self.assertEqual([], broken)
+
 
 class Modern2027PaletteAuditTest(KodiTestCase):
     """Rule C: Modern (2027) dialog classes call menu_colors.apply_palette() in onFirstInit()."""

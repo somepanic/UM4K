@@ -12,7 +12,7 @@
         <height>{{ vscale(30) }}</height>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -26,7 +26,7 @@
         </control>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -40,7 +40,7 @@
         </control>
     </control>
     <control type="label">
-        <width>auto</width>
+        <width min="12" max="400">auto</width>
         <height>{{ vscale(30) }}</height>
         <font>font20</font>
         <textcolor>00000000</textcolor>
@@ -62,7 +62,7 @@
         <height>{{ vscale(30) }}</height>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -77,7 +77,7 @@
         </control>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -92,7 +92,7 @@
         </control>
     </control>
     <control type="label">
-        <width>auto</width>
+        <width min="12" max="400">auto</width>
         <height>{{ vscale(30) }}</height>
         <font>font20</font>
         <textcolor>00000000</textcolor>
@@ -112,7 +112,7 @@
         <height>{{ vscale(30) }}</height>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -126,7 +126,7 @@
         </control>
         <control type="button">
             <enable>false</enable>
-            <width>auto</width>
+            <width min="32" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
             <align>center</align>
@@ -140,7 +140,7 @@
         </control>
     </control>
     <control type="label">
-        <width>auto</width>
+        <width min="12" max="400">auto</width>
         <height>{{ vscale(30) }}</height>
         <font>font20</font>
         <textcolor>00000000</textcolor>
