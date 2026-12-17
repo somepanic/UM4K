@@ -6,7 +6,7 @@ import datetime
 from kodi_six import xbmcgui
 from plexnet.video import Episode, Movie, Clip
 
-from lib import util
+from lib import menu_colors, util
 from lib.util import T
 from . import kodigui
 from . import windowutils
@@ -212,6 +212,7 @@ class MediaDetailsDialog(kodigui.BaseDialog):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
         self.setProperty('heading', T(35059, 'File info'))
         self.setProperty('info', formatMediaDetails(self.video, hide_chapter_names=self.hideChapterNames))
         # the text box isn't in Kodi's focus chain, its scrollbar (101) is: focused, so a long one scrolls
@@ -248,6 +249,7 @@ class SummaryDialog(kodigui.BaseDialog):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFirstInit(self):
+        menu_colors.apply_palette(self, neutral=False)
         self.setProperty('title', self.title or '')
         self.setProperty('subtitle', self.subtitle or '')
         self.setProperty('info', util.widenParagraphBreaks(self.info) if self.info else '')
