@@ -73,43 +73,10 @@ KNOWN_MISSING_FRAME0_GUARD: frozenset[str] = frozenset()
 # Shrinking baseline of legacy hardcoded fills in compiled modern-2027 XML.
 # Wave 1 PRs (PR-2, PR-4, PR-5) must remove cleaned files/counts as they land.
 LEGACY_CHROME_ALLOWLIST = {
-    "album": {"33FFFFFF": 6},
-    "ar16x9": {"33FFFFFF": 6, "40000000": 1},
-    "artist": {"33FFFFFF": 5},
-    "artist_info_dialog": {"40000000": 2, "4D000000": 1, "F2111111": 1},
-    "collection": {"33FFFFFF": 4},
-    "episodes": {"33FFFFFF": 7},
-    "filmography": {"33FFFFFF": 4},
-    "genres": {"33FFFFFF": 3},
-    "home": {"33FFFFFF": 4},
     "info": {"40000000": 1},
-    "listview-16x9": {"33FFFFFF": 6, "40000000": 4},
-    "listview-square": {"33FFFFFF": 6, "40000000": 4},
-    "listview-tracks": {"33FFFFFF": 7, "40000000": 1},
-    "media_details_dialog": {"40000000": 1, "4D000000": 1, "F2111111": 1},
-    "music_current_playlist": {"33FFFFFF": 1, "40000000": 1, "4D000000": 1},
-    "music_player": {"4D000000": 1},
-    "options_dialog": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
-    "options_dialog_big": {"4D000000": 1, "99111111": 3, "F2111111": 1, "FF414141": 3},
-    "person": {"33FFFFFF": 4},
-    "playlist": {"33FFFFFF": 5},
-    "posters": {"33FFFFFF": 6, "40000000": 1},
-    "posters-compact": {"33FFFFFF": 6, "40000000": 1},
-    "posters-small": {"33FFFFFF": 6, "40000000": 1},
-    "posters-small-compact": {"33FFFFFF": 6, "40000000": 1},
-    "pre_play": {"33FFFFFF": 13},
-    "pre_play-wl": {"33FFFFFF": 13},
-    "search": {"33FFFFFF": 3},
-    "seasons": {"33FFFFFF": 7},
-    "see_more_ar16x9": {"33FFFFFF": 3},
-    "see_more_credits": {"33FFFFFF": 5},
-    "see_more_poster": {"33FFFFFF": 3},
-    "see_more_poster3": {"33FFFFFF": 3},
-    "see_more_square": {"33FFFFFF": 3},
+    "listview-16x9": {"40000000": 3},
+    "listview-square": {"40000000": 3},
     "seek_dialog": {"4DFFFFFF": 7},
-    "squares": {"33FFFFFF": 6, "40000000": 1},
-    "subdir": {"33FFFFFF": 3},
-    "subdir-ar16x9": {"33FFFFFF": 3},
     "video_current_playlist": {"40000000": 3},
 }
 
@@ -124,15 +91,8 @@ AUDITED_DIALOG_CLASSES = {
     "OptionsDialog": os.path.join("lib", "windows", "optionsdialog.py"),
 }
 
-# PR-4 (BUG-09 / BUG-10) wires menu_colors.apply_palette() into these dialogs
-# and empties this set.
-KNOWN_MISSING_PALETTE_DIALOGS = frozenset(
-    {
-        "MediaDetailsDialog",
-        "SummaryDialog",
-        "OptionsDialog",
-    }
-)
+# All audited Modern (2027) dialogs now apply menu_colors.apply_palette() in onFirstInit().
+KNOWN_MISSING_PALETTE_DIALOGS: frozenset[str] = frozenset()
 
 
 def compile_modern2027_templates():

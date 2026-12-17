@@ -201,6 +201,22 @@ class HomeSidebarTest(KodiTestCase):
                 # Search's row at the same height everywhere: Home's Search is a button above its list
                 self.assertEqual(lists[0].findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
 
+    def test_sidebar_omits_legacy_server_iconmod_badges(self):
+        # BUG-16: Home and all subscreens show the same clean server icon without 14x12 LAN/secure badges.
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        checked = 0
+        for name in ('script-plex-home.xml', 'script-plex-pre_play.xml', 'script-plex-posters.xml'):
+            with open(os.path.join(target, name), 'r', encoding='utf-8') as fp:
+                xml_text = fp.read()
+            self.assertNotIn('server.iconmod', xml_text, name)
+            self.assertNotIn('server.iconmod2', xml_text, name)
+            self.assertIn('menu.trigger', xml_text, name)
+            self.assertIn('menu.accent_focus', xml_text, name)
+            checked += 1
+        self.assertEqual(checked, 3)
+
     def test_short_home_sidebar_has_only_selectable_sections(self):
         win = home.HomeWindow.__new__(home.HomeWindow)
         win.hasRail = True

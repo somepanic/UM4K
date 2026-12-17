@@ -173,5 +173,4 @@
     <posy>0</posy>
 {% include "includes/music_seek_bubble.xml.tpl" %}
 </control>
-{% include "includes/dialog_gap_dim.xml.tpl" %}
 {% endblock controls %}
