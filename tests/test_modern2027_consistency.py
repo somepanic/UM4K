@@ -76,7 +76,6 @@ LEGACY_CHROME_ALLOWLIST = {
     "info": {"40000000": 1},
     "listview-16x9": {"40000000": 3},
     "listview-square": {"40000000": 3},
-    "seek_dialog": {"4DFFFFFF": 7},
     "video_current_playlist": {"40000000": 3},
 }
 

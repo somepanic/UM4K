@@ -24,15 +24,22 @@
      Uses: group_id, list_id, label_prop (the header's window property), enable_prop (set while the row has items),
      onup, ondown, letterbox. -->
 <control type="group" id="{{ group_id }}">
-    <animation effect="fade" start="100" end="0" time="200" reversible="true" condition="!Control.HasFocus({{ list_id }})">Conditional</animation>
+    {% if core.panel_crossfade %}
+    <animation type="Conditional" condition="!Control.HasFocus({{ list_id }})" reversible="true">
+        <effect type="fade" start="100" end="0" time="180" />
+        <effect type="slide" start="0,0" end="0,{{ vscale(301) }}" time="180" tween="cubic" easing="out" />
+    </animation>
+    {% else %}
+    <animation effect="fade" start="100" end="0" time="0" reversible="true" condition="!Control.HasFocus({{ list_id }})">Conditional</animation>
+    {% endif %}
     <posx>0</posx>
     <posy>{{ vscale(779) }}</posy>
-    <!-- The header. A 30 box at -5 keeps the text's centre where an older 20 box at 0 had it, the 25 font growing
-         round it rather than down into the row. -->
+    <width>1920</width>
+    <!-- Header aligned to the 60px safe-zone grid, paired with right-aligned drawer tab pills. -->
     <control type="label">
-        <posx>40</posx>
+        <posx>60</posx>
         <posy>{{ vscale(-5) }}</posy>
-        <width>1800</width>
+        <width>1400</width>
         <height>{{ vscale(30) }}</height>
         <font>font25_title</font>
         <align>left</align>
@@ -41,6 +48,82 @@
         <!-- the row titles' shadow elsewhere (Recommended's, album_track_row.xml.tpl's) -->
         <shadowcolor>66000000</shadowcolor>
         <label>$INFO[Window.Property({{ label_prop }})]</label>
+    </control>
+    <!-- Right-aligned localized drawer tab pills at right=60, highlighting the active drawer. -->
+    <control type="grouplist">
+        <right>60</right>
+        <posy>{{ vscale(-6) }}</posy>
+        <width>400</width>
+        <height>{{ vscale(32) }}</height>
+        <align>right</align>
+        <orientation>horizontal</orientation>
+        <itemgap>8</itemgap>
+        <control type="group">
+            <visible>!String.IsEmpty(Window.Property(has.chapters))</visible>
+            <width>124</width>
+            <height>{{ vscale(32) }}</height>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>124</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-focus-10.png</texture>
+                <colordiffuse>{% if list_id == 501 %}E03A3A40{% else %}CC242426{% endif %}</colordiffuse>
+            </control>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>124</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-border-10.png</texture>
+                <colordiffuse>{% if list_id == 501 %}3DFFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
+            </control>
+            <control type="label">
+                <posx>8</posx>
+                <posy>0</posy>
+                <width>108</width>
+                <height>{{ vscale(32) }}</height>
+                <font>font8</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <scroll>true</scroll>
+                <textcolor>{% if list_id == 501 %}FFE5A00D{% else %}99E9E6E7{% endif %}</textcolor>
+                <label>$INFO[Window.Property(chapters.label)]</label>
+            </control>
+        </control>
+        <control type="group">
+            <visible>!String.IsEmpty(Window.Property(has.queue))</visible>
+            <width>124</width>
+            <height>{{ vscale(32) }}</height>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>124</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-focus-10.png</texture>
+                <colordiffuse>{% if list_id == 511 %}E03A3A40{% else %}CC242426{% endif %}</colordiffuse>
+            </control>
+            <control type="image">
+                <posx>0</posx>
+                <posy>0</posy>
+                <width>124</width>
+                <height>{{ vscale(32) }}</height>
+                <texture border="10">script.plex/menu/row-border-10.png</texture>
+                <colordiffuse>{% if list_id == 511 %}3DFFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
+            </control>
+            <control type="label">
+                <posx>8</posx>
+                <posy>0</posy>
+                <width>108</width>
+                <height>{{ vscale(32) }}</height>
+                <font>font8</font>
+                <align>center</align>
+                <aligny>center</aligny>
+                <scroll>true</scroll>
+                <textcolor>{% if list_id == 511 %}FFE5A00D{% else %}99E9E6E7{% endif %}</textcolor>
+                <label>$INFO[Window.Property(queue.label)]</label>
+            </control>
+        </control>
     </control>
     <control type="fixedlist" id="{{ list_id }}">
         <enable>!String.IsEmpty(Window.Property({{ enable_prop }}))</enable>

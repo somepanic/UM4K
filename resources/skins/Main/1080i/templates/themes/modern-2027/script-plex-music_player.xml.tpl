@@ -13,7 +13,7 @@
      verbatim - these two windows have no header, so it's declared here to keep it where every
      other screen has it. -->
 <control type="label">
-    {% include "includes/clock_fields.xml.tpl" with dx=0 & dy=0 %}
+    {% include "includes/clock_fields.xml.tpl" with dx=115 & dy=0 %}
     <textcolor>FFFFFFFF</textcolor>
 </control>
 
