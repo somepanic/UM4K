@@ -28,7 +28,7 @@ from lib.windows import home, kodigui, see_more, settings
 
 from . import REPO_ROOT, jellynet_items, silonet_items
 from .base import LANGUAGE_DIR, KodiTestCase, make_engine
-from .home_fixture import HOME, Hub, Item, RowsTestCase, Value, film, rows
+from .home_fixture import FILMS, HOME, Hub, Item, RowsTestCase, Value, film, rows
 from .test_modern2027_see_more import gridWindow
 
 
@@ -259,6 +259,61 @@ class ContinueWatchingPostersDisplayTest(RowsTestCase):
                 self.assertFalse(self.win._redrawRowStyleOnReinit)
                 self.assertEqual(self.win.props["hub.display.400"], "poster")
                 self.assertEqual(self.fetches(), [])
+
+    def test_changing_cw_use_posters_redraws_library_with_imported_home_continue_row(
+        self,
+    ):
+        util.setSetting("cw_use_posters", False)
+        util.setSetting("row_style", "server")
+        self.win._shuttingDown = self.win._closing = self.win._ignoreReInit = False
+        self.win._goRootHoldUntil = 0
+        self.win._applyTheme = False
+        self.win._reloadOnReinit = False
+        self.win._odHubsDirty = False
+        self.win._redrawRowStyleOnReinit = False
+        self.win.go_root = False
+        self.win.lastSection = FILMS
+        self.win.lastFocusID = 400
+        self.win.hubFocusIndexes = (0, 1, 2)
+        self.win.storeLastBG = mock.Mock()
+
+        native_recent = Hub(
+            "movie.recentlyadded", "Recently Added", [_movie_with_art(2)]
+        )
+        native_recent.type = "movie"
+        self.win.sectionHubs[None] = rows(self._plex_home_continue_hub())
+        self.win.sectionHubs[FILMS.key] = rows(native_recent, identifier=FILMS.key)
+        self.win.hubSettings = {
+            FILMS.key: {
+                "custom": True,
+                "hubs": [
+                    {"catalog_id": "home.continue"},
+                    {"catalog_id": f"{FILMS.key}:movie.recentlyadded"},
+                ],
+            }
+        }
+        self.win.showHubs(FILMS)
+
+        self.assertEqual(self.win.props["hub.display.400"], "ar16x9")
+        self.assertEqual(self.win.props["hub.display.401"], "poster")
+
+        # Inactive Home: defers redraw via _redrawRowStyleOnReinit, then redraws imported CW row on reinit
+        util.setSetting("cw_use_posters", True)
+        with mock.patch.object(kodigui.BaseFunctions, "lastWinID", 13002):
+            self.win.onRowStyleChanged()
+
+        self.assertTrue(self.win._redrawRowStyleOnReinit)
+        self.assertEqual(self.win.props["hub.display.400"], "ar16x9")
+
+        with mock.patch.object(
+            home.player, "PLAYER", SimpleNamespace(bgmPlaying=False)
+        ):
+            self.win.onReInit()
+
+        self.assertFalse(self.win._redrawRowStyleOnReinit)
+        self.assertEqual(self.win.props["hub.display.400"], "poster")
+        self.assertEqual(self.win.props["hub.display.401"], "poster")
+        self.assertEqual(self.fetches(), [])
 
     def test_cw_use_posters_signal_is_hooked_and_unhooked(self):
         emitter = SimpleNamespace(on=mock.Mock(), off=mock.Mock())
@@ -527,8 +582,9 @@ class Ar16x9CardArtTemplateLayeringTest(KodiTestCase):
             elif text == "$INFO[ListItem.Thumb]":
                 if tex.get("fallback"):
                     primary_with_fb_idx = idx
-                    self.assertIn(
-                        "String.IsEmpty(ListItem.Property(thumb.poster_fallback))", vis
+                    self.assertEqual(
+                        vis,
+                        "String.IsEmpty(ListItem.Property(thumb.poster_fallback))",
                     )
                 else:
                     primary_plain_idx = idx

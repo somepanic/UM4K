@@ -3535,8 +3535,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
     def _redrawRowStyle(self):
         section = self.lastSection
         held = self.sectionHubs.get(section.key) if section is not None else None
-        if not held or not any(
-            getattr(hub, 'cardShape', None) or self._isContinueWatchingHub(hub) for hub in held
+        if not held:
+            return
+        displayed = self.getCombinedHubsForSection(section, fetch_missing=False)
+        hubs = displayed if displayed else held
+        if not any(
+            getattr(hub, 'cardShape', None) or self._isContinueWatchingHub(hub) for hub in hubs
         ):
             return
         try:
