@@ -245,10 +245,41 @@ class SiloStartupTest(KodiTestCase):
 
         signIn.assert_called_once()
 
-    def test_no_server_entered_ends_start_up(self):
-        ENV.dialog_answers = deque([""])
+    def test_change_closed_by_signal_ends_start_up_without_reentering_sign_in(self):
+        ENV.settings[silo.SERVERS_SETTING] = json.dumps([STORED])
+        window = self.connectCard(lambda w: w.onCloseSignal())
 
-        self.assertFalse(silo.init(session=FakeSession()))
+        with (
+            mock.patch.object(signin.PinLoginWindow, "create", return_value=window),
+            mock.patch.object(silo, "signIn", side_effect=[silo.CHANGE]) as signIn,
+        ):
+            self.assertFalse(silo.init(session=FakeSession()))
+
+        signIn.assert_called_once()
+        self.assertTrue(window.closed)
+
+    def test_no_server_entered_ends_start_up(self):
+        ENV.current_window_id = 13001
+        ENV.dialog_answers = deque([""])
+        errors_seen = []
+        window = self.connectCard(
+            lambda w: w.onClick(w.ADDRESS_ID),
+            lambda w: w.onClick(w.CONNECT_ID),
+            lambda w: errors_seen.append(
+                (w.closed, ENV.window_props[w.windowId].get("error"))
+            ),
+            lambda w: setattr(w, "abort", True),
+        )
+
+        with mock.patch.object(signin.PinLoginWindow, "create", return_value=window):
+            self.assertFalse(silo.init(session=FakeSession()))
+
+        self.assertEqual(len(ENV.dialog_answers), 0)
+        self.assertEqual(
+            errors_seen, [(False, "Enter the address of your Silo server.")]
+        )
+        self.assertEqual(silo.SERVERS.all(), [])
+        self.assertTrue(window.closed)
 
     def test_unreachable_server_shows_the_card_with_change(self):
         ENV.settings[silo.SERVERS_SETTING] = json.dumps([STORED])

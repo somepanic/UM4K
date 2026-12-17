@@ -85,6 +85,14 @@ def pickServer(device, session=None, dialog_props=None):
     )
 
 
+def _windowClosed(window):
+    return (
+        not getattr(window, "isOpen", True)
+        or (callable(getattr(window, "closing", None)) and window.closing())
+        or getattr(window, "_closeSignalled", False)
+    )
+
+
 def addServerDialog(
     device,
     session=None,
@@ -129,12 +137,8 @@ def addServerDialog(
     if ownsWindow:
         window.modal()
     else:
-        while (
-            getattr(window, "isOpen", True)
-            and not window.closing()
-            and not (
-                window.stored or window.cancelled or window.abort or window.changeType
-            )
+        while not _windowClosed(window) and not (
+            window.stored or window.cancelled or window.abort or window.changeType
         ):
             if util.MONITOR.waitForAbort(WAIT_STEP):
                 break
@@ -187,10 +191,13 @@ def signIn(client, address, reachable=True, window=None):
                 window.abort
                 or window.change
                 or window.changeType
+                or _windowClosed(window)
                 or util.MONITOR.waitForAbort(WAIT_STEP)
             ):
                 return False
-        return not (window.abort or window.change or window.changeType)
+        return not (
+            window.abort or window.change or window.changeType or _windowClosed(window)
+        )
 
     try:
         if reachable:
@@ -361,7 +368,7 @@ def init(session=None):
                         )
                         if changed is not None:
                             stored = changed
-                        elif window.abort:
+                        elif window.abort or _windowClosed(window):
                             return False
                         continue
                     if result is None:
@@ -414,7 +421,7 @@ def init(session=None):
                     )
                     if changed is not None:
                         stored = changed
-                    elif window.abort:
+                    elif window.abort or _windowClosed(window):
                         return False
                     continue
                 return False

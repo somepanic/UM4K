@@ -46,8 +46,10 @@ def pinWindow():
     window.closed = False
     window.setFocusId = lambda controlID: setattr(window, "focused", controlID)
 
-    def doClose():
+    def doClose(**kw):
         window.closed = True
+        window._closing = True
+        window.isOpen = False
 
     window.doClose = doClose
     return window
@@ -324,6 +326,72 @@ class SiloSignInTest(KodiTestCase):
             self.signIn(session, window)
 
         self.assertIn("Too many sign-in attempts", ENV.window_props[13001].get("error"))
+
+    def test_close_signal_stops_sign_in_polling_immediately(self):
+        window = pinWindow()
+        window.isOpen = True
+        orig_setCode = window.setCode
+
+        def close_on_code(code):
+            orig_setCode(code)
+            window.onCloseSignal()
+
+        window.setCode = close_on_code
+        session = FakeSession(
+            *OPTIONS, started(), FakeResponse(200, {"status": "canceled"})
+        )
+
+        self.assertIsNone(self.signIn(session, window))
+
+        self.assertTrue(window.abort)
+        self.assertTrue(window.closed)
+        self.assertEqual(ENV.waits, [])
+        self.assertFalse(
+            any(c["url"].endswith("/api/v2/auth/device/poll") for c in session.calls)
+        )
+        self.assertTrue(session.calls[-1]["url"].endswith("/api/v2/auth/device/cancel"))
+
+    def test_do_close_without_abort_stops_sign_in_polling_immediately(self):
+        window = pinWindow()
+        window.isOpen = True
+        orig_setCode = window.setCode
+
+        def close_on_code(code):
+            orig_setCode(code)
+            window.doClose()
+
+        window.setCode = close_on_code
+        session = FakeSession(
+            *OPTIONS, started(), FakeResponse(200, {"status": "canceled"})
+        )
+
+        self.assertIsNone(self.signIn(session, window))
+
+        self.assertFalse(window.abort)
+        self.assertTrue(window.closed)
+        self.assertEqual(ENV.waits, [])
+        self.assertFalse(
+            any(c["url"].endswith("/api/v2/auth/device/poll") for c in session.calls)
+        )
+        self.assertTrue(session.calls[-1]["url"].endswith("/api/v2/auth/device/cancel"))
+
+    def test_set_options_clears_previous_device_code_and_qr(self):
+        from silonet.server_info import LoginOptions
+
+        window = pinWindow()
+        window.setCode(auth.DeviceCode(started().json()))
+        props = ENV.window_props[13001]
+        self.assertTrue(props.get("pin"))
+        self.assertTrue(props.get("qr"))
+        self.assertTrue(props.get("instructions"))
+
+        window.setOptions(
+            LoginOptions("Other Silo", "", False), "http://other.lan:8090", ""
+        )
+
+        self.assertEqual(props.get("pin"), "")
+        self.assertEqual(props.get("qr"), "")
+        self.assertEqual(props.get("instructions"), "")
 
 
 def probeAnswers(server_id="srv-1", name="Silo"):

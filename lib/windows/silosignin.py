@@ -157,6 +157,9 @@ class PinLoginWindow(kodigui.BaseWindow):
         self.setProperty("mode", self.MODE_SIGNIN)
         self.setProperty("error", "")
         self.setProperty("password", "")
+        self.setProperty("pin", "")
+        self.setProperty("qr", "")
+        self.setProperty("instructions", "")
         self.setProperty("server.name", options.name or util.T(32460, "Sign In"))
         self.setProperty("subtitle", options.subtitle)
         self.setProperty("address", address)
@@ -240,6 +243,10 @@ class PinLoginWindow(kodigui.BaseWindow):
             self.cancelled = True
             if self.closeOnConnect:
                 self.doClose()
+
+    def onCloseSignal(self, *args, **kwargs):
+        self.abort = True
+        kodigui.BaseWindow.onCloseSignal(self, *args, **kwargs)
 
     def onAction(self, action):
         try:
