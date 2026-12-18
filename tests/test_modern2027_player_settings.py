@@ -203,7 +203,7 @@ class Modern2027OsdSettingsTest(KodiTestCase):
 
     def test_osd_defaults_to_bottom_right_anchor_and_emits_more_and_sliders(self):
         dlg = self.make_dialog(parent=FakeModernOsd(shuffled=False, showing_ppi=False))
-        self.assertEqual(dlg.anchor, (1860, 978, 'bottom-right'))
+        self.assertEqual(dlg.anchor, (1904, 976, 'bottom-right'))
         for key in ('vs10', 'audio', 'subs', 'quality', 'repeat', 'kodi'):
             self.assertEqual(self.row(dlg, key).getProperty('more'), '1', key)
 

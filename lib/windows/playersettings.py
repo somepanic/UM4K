@@ -14,7 +14,7 @@ from . import kodigui
 from .dialog import showOptionsDialog
 from .mixins.subtitledl import PlexSubtitleDownloadMixin
 
-OSD_MENU_ANCHOR = (1860, 978, 'bottom-right')
+OSD_MENU_ANCHOR = (1904, 976, 'bottom-right')
 
 
 class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDownloadMixin, dialog.FloatingMenuFrameMixin):

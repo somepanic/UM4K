@@ -252,15 +252,15 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         clock = next(lbl for lbl in labels if lbl.findtext('label') == '$INFO[System.Time]')
         ends_at = [lbl for lbl in labels if 'Window.Property(time.ends_label)' in (lbl.findtext('label') or '')]
 
-        self.assertEqual(title.findtext('posx'), '60')
-        self.assertEqual(subtitle.findtext('posx'), '60')
-        self.assertEqual(clock.findtext('right'), '60')
-        # Title is at posy=12 inside posy=40 group (y=52); clock aligns directly with title top.
-        self.assertEqual(clock.findtext('posy'), '52')
+        # 4K OLED-safe corner grid: 32px 4K (16 XML) side margins, 28px 4K (14 XML) top margin.
+        self.assertEqual(title.findtext('posx'), '16')
+        self.assertEqual(subtitle.findtext('posx'), '16')
+        self.assertEqual(clock.findtext('right'), '16')
+        self.assertEqual(clock.findtext('posy'), '14')
         self.assertEqual(len(ends_at), 3)
         for lbl in ends_at:
-            self.assertEqual(lbl.findtext('right'), '60')
-            self.assertEqual(lbl.findtext('posy'), '89')
+            self.assertEqual(lbl.findtext('right'), '16')
+            self.assertEqual(lbl.findtext('posy'), '51')
             self.assertIsNone(lbl.find('posx'))
 
     def test_music_now_playing_clock_matches_60px_safe_zone(self):
@@ -274,23 +274,36 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
     def test_inline_bar_geometry_matches_python_constants_and_menu_anchor(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
         cls = seekdialog_modern2027.Modern2027SeekDialog
-        self.assertEqual((cls.BAR_X, cls.BAR_RIGHT, cls.SEEK_IMAGE_WIDTH), (286, 1614, 1328))
-        self.assertEqual((cls.BAR_Y, cls.BAR_BOTTOM), (994, 1036))
-        self.assertEqual(playersettings.OSD_MENU_ANCHOR, (1860, 978, 'bottom-right'))
+        self.assertEqual((cls.BAR_X, cls.BAR_RIGHT, cls.SEEK_IMAGE_WIDTH), (250, 1654, 1404))
+        self.assertEqual((cls.BAR_Y, cls.BAR_BOTTOM), (992, 1034))
+        self.assertEqual(playersettings.OSD_MENU_ANCHOR, (1904, 976, 'bottom-right'))
 
-        # Left transport cluster aligns right so single-button movies stay beside elapsed time
+        # Corner clusters hug 16px (32px 4K) margins; left cluster aligns left so hidden buttons shrink inward
         left_cluster = root.find(".//control[@id='450']")
-        self.assertEqual(left_cluster.findtext('align'), 'right')
+        right_cluster = root.find(".//control[@id='460']")
+        self.assertEqual((left_cluster.findtext('posx'), left_cluster.findtext('align')), ('16', 'left'))
+        self.assertEqual((right_cluster.findtext('right'), right_cluster.findtext('align')), ('16', 'right'))
 
-        # Seekbar progress controls match SEEK_IMAGE_WIDTH and use 1328 mask
+        # Seekbar progress controls match default SEEK_IMAGE_WIDTH and use the 1496 midpoint mask
         for cid in ('200', '201', '206'):
             ctrl = root.find(".//control[@id='{}']".format(cid))
-            self.assertEqual(ctrl.findtext('width'), '1328', cid)
-            self.assertEqual(ctrl.find('midtexture').get('diffuse'), 'script.plex/masks/seekbar-mask-1328.png', cid)
+            self.assertEqual(ctrl.findtext('width'), '1404', cid)
+            self.assertEqual(ctrl.find('midtexture').get('diffuse'), 'script.plex/masks/seekbar-mask-1496.png', cid)
 
-        # BIF preview sits cleanly above the 994px inline bar top
+        # Track image uses border="4" 9-slice so rounded caps never distort across dynamic widths
+        track = root.find(".//control[@id='209']")
+        self.assertIsNotNone(track)
+        self.assertEqual(track.findtext('width'), '1404')
+        self.assertEqual(track.find('texture').get('border'), '4')
+
+        # Timeline button 100 has full 42px height without static hitrect so setWidth() expands click area
+        timeline_btn = root.find(".//control[@id='100']")
+        self.assertEqual((timeline_btn.findtext('width'), timeline_btn.findtext('height')), ('1404', '42'))
+        self.assertIsNone(timeline_btn.find('hitrect'))
+
+        # BIF preview sits cleanly above the 992px inline bar top
         bif = root.find(".//control[@id='300']")
-        self.assertEqual(bif.findtext('posy'), '806')
+        self.assertEqual(bif.findtext('posy'), '804')
 
         # Skip pill is neutral translucent dark bordered with gold skip icon and crisp white text
         skip = root.find(".//control[@id='791']")
@@ -330,7 +343,23 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertIn('[UPPERCASE]$ADDON[script.plexmod 35222][/UPPERCASE]', xml_text)
         self.assertNotIn('<label>NOW</label>', xml_text)
 
-        # Multipart remaining-time labels with time.add enable scroll so suffixes do not truncate
+        # Multipart remaining-time labels with time.add enable scroll so suffixes do not truncate,
+        # and all elapsed (211) and remaining (212) time labels are wide enough for 3+ hour H:MM:SS
+        # durations even when font8 falls back to 23px font10 (e.g. "-3:48:25").
+        elapsed_labels = [
+            ctrl
+            for ctrl in root.find(".//control[@id='211']").findall("control[@type='label']")
+            if 'PlaySpeed' not in (ctrl.findtext('label') or '')
+        ]
+        self.assertEqual(len(elapsed_labels), 4)
+        for lbl in elapsed_labels:
+            self.assertGreaterEqual(int(lbl.findtext('width')), 116)
+
+        remaining_labels = root.find(".//control[@id='212']").findall("control[@type='label']")
+        self.assertEqual(len(remaining_labels), 4)
+        for lbl in remaining_labels:
+            self.assertGreaterEqual(int(lbl.findtext('width')), 128)
+
         time_add_labels = [
             ctrl
             for ctrl in root.iter('control')
@@ -430,12 +459,31 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         chapters_prop = '$INFO[Window.Property(chapters.label)]'
         queue_prop = '$INFO[Window.Property(queue.label)]'
 
-        # Centered skinny 26px bordered pills with downward chevron below inline bar
+        # Centered skinny 26px bordered pills with downward chevron below inline bar (12 XML / 24px 4K bottom margin)
         pills_group = animated.find(".//control[@id='520']")
         self.assertIsNotNone(pills_group)
         pill_list = pills_group.find("control[@type='grouplist']")
         self.assertEqual(pill_list.findtext('align'), 'center')
+        self.assertEqual(pill_list.findtext('posy'), '38r')
         self.assertEqual(pill_list.findtext('height'), '26')
+
+        # Matching upward-chevron pills sit under left (521) and right (522) clusters on the same bottom hint strip,
+        # visible only while timeline 100 has focus.
+        for cid, default_x in (('521', '61'), ('522', '1817')):
+            up_pill = animated.find(".//control[@id='{}']".format(cid))
+            self.assertIsNotNone(up_pill, cid)
+            self.assertEqual(up_pill.findtext('posx'), default_x, cid)
+            self.assertEqual(up_pill.findtext('posy'), '38r', cid)
+            self.assertEqual((up_pill.findtext('width'), up_pill.findtext('height')), ('42', '26'), cid)
+            self.assertIn('Control.HasFocus(100)', up_pill.findtext('visible') or '', cid)
+            chevrons = [
+                img
+                for img in up_pill.iter('control')
+                if img.get('type') == 'image'
+                and img.findtext('texture') == 'script.plex/indicators/angle-small-down.png'
+            ]
+            self.assertEqual(len(chevrons), 1, cid)
+            self.assertEqual(chevrons[0].find('texture').get('flipy'), 'true', cid)
         pill_labels = [
             (grp.findtext('visible'), grp.find(".//control[@type='label']/label").text)
             for grp in pill_list.findall("control[@type='group']")
@@ -505,3 +553,94 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         win.onClick(win.PLAY_PAUSE_BUTTON_ID)
         self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
         self.assertIsNotNone(win._playPauseInputAt)
+
+    def test_dynamic_inline_layout_expands_seekbar_and_centers_up_pills(self):
+        from .modern2027_osd_fixture import Control
+
+        win = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
+        props = {}
+        win.getProperty = lambda k: props.get(k, '')
+        controls = {
+            cid: Control(y=cid)
+            for cid in (
+                win.ELAPSED_GROUP_ID,
+                win.REMAINING_GROUP_ID,
+                win.SEEKBAR_GROUP_ID,
+                win.SEEKBAR_TRACK_ID,
+                win.TIMELINE_GROUP_ID,
+                win.MAIN_BUTTON_ID,
+                win.SEEK_IMAGE_ID,
+                win.POSITION_IMAGE_ID,
+                win.CACHE_IMAGE_ID,
+                win.LEFT_UP_PILL_ID,
+                win.RIGHT_UP_PILL_ID,
+            )
+        }
+        win.seekbarControl = controls[win.SEEK_IMAGE_ID]
+        win.positionControl = controls[win.POSITION_IMAGE_ID]
+        win.cacheControl = controls[win.CACHE_IMAGE_ID]
+        win._barWidths = {win.positionControl: 100}
+        win._layoutControls = {
+            'elapsed': (controls[win.ELAPSED_GROUP_ID], 1000),
+            'remaining': (controls[win.REMAINING_GROUP_ID], 1000),
+            'seekbar': (controls[win.SEEKBAR_GROUP_ID], 1009),
+            'track': controls[win.SEEKBAR_TRACK_ID],
+            'timeline_group': (controls[win.TIMELINE_GROUP_ID], 1009),
+            'timeline_btn': controls[win.MAIN_BUTTON_ID],
+            'left_up': (controls[win.LEFT_UP_PILL_ID], 1042),
+            'right_up': (controls[win.RIGHT_UP_PILL_ID], 1042),
+        }
+
+        cases = [
+            # (prev, next, vs10, subs) -> (bar_x, bar_right, bar_w, elapsed_x, remaining_x, left_up_x, right_up_x)
+            (('1', '1', '1', '1'), (250, 1654, 1404, 236, 1668, 61, 1817)),
+            (('', '1', '', '1'), (205, 1699, 1494, 191, 1713, 38, 1839)),
+            (('', '', '', ''), (160, 1744, 1584, 146, 1758, 16, 1862)),
+            (('1', '1', '', ''), (250, 1744, 1494, 236, 1758, 61, 1862)),
+            (('', '', '1', '1'), (160, 1654, 1494, 146, 1668, 16, 1817)),
+        ]
+        for flags, expected in cases:
+            with self.subTest(flags=flags):
+                props['nav.previous'], props['nav.next'], props['nav.vs10'], props['nav.quick_subtitles'] = flags
+                win._barWidths[win.positionControl] = 100
+                win.updateInlineLayout()
+                bar_x, bar_right, bar_w, elapsed_x, remaining_x, left_up_x, right_up_x = expected
+                self.assertEqual((win.BAR_X, win.BAR_RIGHT, win.SEEK_IMAGE_WIDTH), (bar_x, bar_right, bar_w))
+                self.assertEqual(controls[win.ELAPSED_GROUP_ID].position, (elapsed_x, 1000))
+                self.assertEqual(controls[win.REMAINING_GROUP_ID].position, (remaining_x, 1000))
+                self.assertEqual(controls[win.SEEKBAR_GROUP_ID].position, (bar_x, 1009))
+                self.assertEqual(controls[win.TIMELINE_GROUP_ID].position, (bar_x, 1009))
+                for cid in (
+                    win.SEEKBAR_TRACK_ID,
+                    win.MAIN_BUTTON_ID,
+                    win.SEEK_IMAGE_ID,
+                    win.POSITION_IMAGE_ID,
+                    win.CACHE_IMAGE_ID,
+                ):
+                    self.assertEqual(controls[cid].width, bar_w, cid)
+                self.assertEqual(controls[win.LEFT_UP_PILL_ID].position, (left_up_x, 1042))
+                self.assertEqual(controls[win.RIGHT_UP_PILL_ID].position, (right_up_x, 1042))
+                self.assertEqual(win._barWidths, {})
+
+        # 3-hour movie (duration >= 1h) or multipart time.add widens elapsed/remaining slots to 116/128
+        # so "-3:48:25" and "3:48:25" never collide with the corner buttons or truncate.
+        long_cases = [
+            (('1', '1', '1', '1'), 3 * 3600 * 1000, '', (290, 1618, 1328, 276, 1632)),
+            (('', '', '1', '1'), 3 * 3600 * 1000, '', (200, 1618, 1418, 186, 1632)),
+            (('', '', '', ''), 3 * 3600 * 1000, '', (200, 1708, 1508, 186, 1722)),
+            (('1', '1', '1', '1'), 48 * 60 * 1000, ' (+45m)', (290, 1618, 1328, 276, 1632)),
+        ]
+        for flags, duration_ms, time_add, expected in long_cases:
+            with self.subTest(flags=flags, duration_ms=duration_ms, time_add=time_add):
+                props['nav.previous'], props['nav.next'], props['nav.vs10'], props['nav.quick_subtitles'] = flags
+                props['time.add'] = time_add
+                win._duration = duration_ms
+                win._barWidths[win.positionControl] = 100
+                win.updateInlineLayout()
+                bar_x, bar_right, bar_w, elapsed_x, remaining_x = expected
+                self.assertEqual((win.BAR_X, win.BAR_RIGHT, win.SEEK_IMAGE_WIDTH), (bar_x, bar_right, bar_w))
+                self.assertEqual(controls[win.ELAPSED_GROUP_ID].position, (elapsed_x, 1000))
+                self.assertEqual(controls[win.REMAINING_GROUP_ID].position, (remaining_x, 1000))
+                self.assertEqual(controls[win.SEEKBAR_GROUP_ID].position, (bar_x, 1009))
+                self.assertEqual(controls[win.SEEKBAR_TRACK_ID].width, bar_w)
+                self.assertEqual(win._barWidths, {})

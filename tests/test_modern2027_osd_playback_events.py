@@ -241,11 +241,11 @@ class TickTest(PlaybackTestCase):
         self.assertEqual((self.dialog.offset, self.dialog.idleTime), (120_500, None))
 
     def test_the_bar_shows_played_and_buffered(self):
-        self.dialog.tick()  # 100s of 1600s played: 83px of the 1328px bar; 12% buffered: 159px
+        self.dialog.tick()  # 100s of 1600s played: 87px of the 1404px bar; 12% buffered: 168px
 
         played, buffered = self.dialog.positionControl, self.dialog.cacheControl
-        self.assertEqual((played.percents[-1], buffered.percents[-1]), (79 * 100 / 1328, 155 * 100 / 1328))
-        self.assertEqual(self.dialog._barCaps[buffered].position, (155, 0))  # a rounded end, 4px
+        self.assertEqual((played.percents[-1], buffered.percents[-1]), (83 * 100 / 1404, 164 * 100 / 1404))
+        self.assertEqual(self.dialog._barCaps[buffered].position, (164, 0))  # a rounded end, 4px
 
     def test_not_before_its_shown_nor_for_an_external_player(self):
         for setup in (
