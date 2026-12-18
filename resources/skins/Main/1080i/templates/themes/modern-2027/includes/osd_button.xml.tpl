@@ -34,7 +34,7 @@
         <width>{{ theme.osd_row.pill.w }}</width>
         <height>{{ theme.osd_row.pill.h|vscale }}</height>
         <texture border="10">script.plex/menu/row-border-10.png</texture>
-        <colordiffuse>3DFFFFFF</colordiffuse>
+        <colordiffuse>55FFFFFF</colordiffuse>
     </control>
     {% if alt_icon %}
     <control type="togglebutton" id="{{ id }}">
@@ -49,11 +49,11 @@
         <ondown>{{ ondown }}</ondown>
         <onleft>{{ onleft }}</onleft>
         <onright>{{ onright }}</onright>
-        <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ folder }}{{ icon }}.png</texturefocus>
-        <texturenofocus colordiffuse="CCE9E6E7">{{ folder }}{{ icon }}.png</texturenofocus>
+        <texturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ icon }}.png</texturefocus>
+        <texturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
         <usealttexture>{{ usealt }}</usealttexture>
-        <alttexturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ folder }}{{ alt_icon }}.png</alttexturefocus>
-        <alttexturenofocus colordiffuse="CCE9E6E7">{{ folder }}{{ alt_icon }}.png</alttexturenofocus>
+        <alttexturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ alt_icon }}.png</alttexturefocus>
+        <alttexturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ alt_icon }}.png</alttexturenofocus>
         <label> </label>
     </control>
     {% else %}
@@ -69,8 +69,8 @@
         <ondown>{{ ondown }}</ondown>
         <onleft>{{ onleft }}</onleft>
         <onright>{{ onright }}</onright>
-        <texturefocus{% if theme.buttons.useFocusColor %} colordiffuse="{{ theme.buttons.focusColor|default("FFE5A00D") }}"{% endif %}>{{ folder }}{{ icon }}.png</texturefocus>
-        <texturenofocus colordiffuse="CCE9E6E7">{{ folder }}{{ icon }}.png</texturenofocus>
+        <texturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ icon }}.png</texturefocus>
+        <texturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
         <label> </label>
     </control>
     {% endif %}

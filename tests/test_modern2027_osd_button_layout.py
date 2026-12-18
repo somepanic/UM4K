@@ -103,7 +103,10 @@ class OsdButtonLayoutTest(unittest.TestCase):
                         self.assertEqual(pills[0][3], 'E03A3A40')
                         self.assertEqual(pills[1][0], focus_cond)
                         self.assertEqual(pills[1][2], 'script.plex/menu/row-border-10.png')
-                        self.assertEqual(pills[1][3], '3DFFFFFF')
+                        self.assertEqual(pills[1][3], '55FFFFFF')
+                        btn = osd.find(".//control[@id='{}']".format(control_id))
+                        self.assertEqual(btn.find('texturefocus').get('colordiffuse'), 'FFFFFFFF', control_id)
+                        self.assertEqual(btn.find('texturenofocus').get('colordiffuse'), 'E6FFFFFF', control_id)
 
     def test_buttons_pills_and_spacing_follow_the_theme(self):
         for theme in THEMES:

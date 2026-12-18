@@ -222,7 +222,7 @@ TEMPLATE_CONTEXTS = {
             # 3px cluster spacing, borderless idle state, and a bordered translucent focus pill.
             "osd_row": {
                 "icon_path": "script.plex/modern-2027/buttons/player/osd/",
-                "transport_icon_path": "script.plex/modern-2027/buttons/player/modern/",
+                "transport_icon_path": "script.plex/modern-2027/buttons/player/osd/",
                 "buttons": {"width": 42, "height": 42},
                 "hitrect": {"x": 0, "y": 0, "w": 42, "h": 42},
                 "pill": {"x": 0, "y": 0, "w": 42, "h": 42},
