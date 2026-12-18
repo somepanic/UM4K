@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.1"
+       version="2.1.2"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,8 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Sidebar: Reset the rail cursor to the first item when wrapping down from Search/User, fixing the loop that skipped Home and earlier libraries.
+- Home bind: Dispatch the mapped Home button before window-specific handlers across all screens (including keyboard Home on Home rows and detail screens), route Modern (2027) HomeWindow.goHome() cleanly through go_root, unwind Modern Settings pickers back to Home, and fix mouse-move / Select handling in key capture.
 - Add-on ID restored to script.plexmod in preparation for the PM4K mergeback.
 - Modern (2027): Unified palette-matched floating menus (64px rows, 96% opacity, zero frame-0 flash, no sidebar bleed), right-edge File Info and Summary drawers, readable clock-icon remaining-time pill, and refreshed Now Playing video OSD.
 - Versions: 2-line radio picker with edition drill-in, row-tracking File details card, and Jellyfin MediaStreams hydration.
