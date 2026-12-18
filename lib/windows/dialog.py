@@ -186,6 +186,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         self.radio = bool(kwargs.get('radio'))
         neutral = kwargs.get('neutral')
         self.neutralPalette = (not self.nonPlayback) if neutral is None else bool(neutral)
+        if self.neutralPalette and kodigui.themeShipsTemplates():
+            self.applyMenuPalette(neutral=True)
         self._detailKey = None
         self._detailPos = None
         self._detailSize = None

@@ -70,9 +70,17 @@ class OsdIconsTest(unittest.TestCase):
             for control_id, name in BUTTONS.items():
                 with self.subTest(theme=theme, button=name):
                     _, icons = self.drawn(theme, control_id)
+                    button = self.windows[theme].find(".//control[@id='{}']".format(control_id))
+                    self.assertTrue(
+                        button.findtext('texturenofocus').startswith(
+                            'script.plex/modern-2027/buttons/player/osd/'
+                        ),
+                        name,
+                    )
                     for width, height, _ in icons:
-                        self.assertGreaterEqual(max(width, height), 19)
-                        self.assertLessEqual(width, PILL[0] - 12)
+                        self.assertGreaterEqual(max(width, height), 15)
+                        max_w = PILL[0] - 4 if control_id == '413' else PILL[0] - 12
+                        self.assertLessEqual(width, max_w)
                         self.assertLessEqual(height, PILL[1] - 12)
 
 

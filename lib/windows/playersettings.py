@@ -33,6 +33,8 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.video = kwargs.get('video')
         self.viaOSD = kwargs.get('via_osd')
         self.nonPlayback = kwargs.get('non_playback')
+        if not self.nonPlayback and kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=True)
         self.anchor = kwargs.get('anchor')
         if self.viaOSD and not self.anchor:
             self.anchor = OSD_MENU_ANCHOR

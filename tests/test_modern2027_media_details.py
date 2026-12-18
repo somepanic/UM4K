@@ -58,10 +58,11 @@ class DetailsTest(KodiTestCase):
         applied.assert_called_once_with(dlg, neutral=False)
         for key in menu_colors.KEYS:
             self.assertIn(key, dlg.props)
+        self.assertEqual(dlg.props.get('initialized'), '1')
         self.assertTrue(dlg.props['info'].startswith('Media'))
         dlg.setFocusId.assert_called_once_with(101)
 
-    def test_left_slide_out_drawer_template(self):
+    def test_right_slide_out_drawer_template(self):
         import os
 
         for crossfade in (True, False):
@@ -75,7 +76,12 @@ class DetailsTest(KodiTestCase):
             controls = root.find('controls')
             drawer = controls.find("control[@type='group']")
             self.assertIsNotNone(drawer)
-            self.assertEqual(drawer.findtext('posx'), '0')
+            self.assertEqual(drawer.get('id'), '200')
+            self.assertEqual(
+                drawer.findtext('visible'),
+                '!String.IsEmpty(Window.Property(initialized))',
+            )
+            self.assertEqual(drawer.findtext('posx'), '1280')
             self.assertEqual(drawer.findtext('posy'), '0')
             self.assertEqual(drawer.findtext('width'), '640')
             self.assertEqual(drawer.findtext('height'), '1080')
@@ -85,10 +91,18 @@ class DetailsTest(KodiTestCase):
             if crossfade:
                 self.assertEqual(
                     [(a.text.strip(), a.get('start'), a.get('end')) for a in slides],
-                    [('WindowOpen', '-640,0', '0,0'), ('WindowClose', '0,0', '-640,0')],
+                    [('Visible', '640,0', '0,0'), ('WindowClose', '0,0', '640,0')],
                 )
             else:
                 self.assertEqual(slides, [])
+            border_imgs = [
+                img
+                for img in drawer.findall("control[@type='image']")
+                if img.findtext('colordiffuse') == '$INFO[Window.Property(menu.border)]'
+            ]
+            self.assertEqual(len(border_imgs), 1)
+            self.assertEqual(border_imgs[0].findtext('posx'), '0')
+            self.assertEqual(border_imgs[0].findtext('width'), '1')
             diffuses = [el.text for el in drawer.iter('colordiffuse')]
             self.assertIn('$INFO[Window.Property(menu.surface)]', diffuses)
             self.assertIn('$INFO[Window.Property(menu.border)]', diffuses)

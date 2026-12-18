@@ -438,6 +438,34 @@ class Modern2027FrameZeroGuardTest(_Modern2027CompiledBase):
             )
         )
 
+    def test_settings_picker_side_cards_and_floating_dialogs_fade_smoothly_on_visible(
+        self,
+    ):
+        picker = self.trees["settings_picker"]
+        for gid in ("300", "310"):
+            grp = picker.find(f".//control[@id='{gid}']")
+            self.assertIsNotNone(grp, gid)
+            self.assertIn(
+                "!String.IsEmpty(Window.Property(initialized))",
+                grp.findtext("visible") or "",
+                gid,
+            )
+
+        for name, gid in (
+            ("settings_select_dialog", "200"),
+            ("video_settings_dialog", "200"),
+            ("dropdown", "100"),
+            ("options_dialog", "200"),
+        ):
+            grp = self.trees[name].find(f".//control[@id='{gid}']")
+            self.assertIsNotNone(grp, name)
+            vis_fades = [
+                a
+                for a in grp.findall("animation")
+                if (a.text or "").strip() == "Visible" and a.get("effect") == "fade"
+            ]
+            self.assertTrue(vis_fades, f"{name} group {gid} missing Visible fade-in")
+
 
 class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
     """Rule B: No new/unlisted legacy hardcoded fills in compiled Modern (2027) XML."""
@@ -617,3 +645,56 @@ class Modern2027PaletteAuditTest(KodiTestCase):
         self.assertTrue(
             class_applies_palette_in_on_first_init(helper_src, "DummyDialog")
         )
+
+    def test_dialogs_preseed_menu_palette_before_show_to_prevent_white_flash(self):
+        """BaseDialog/SelectDialog/VideoSettingsDialog must populate menu.* in __init__ before doModal()."""
+        from unittest import mock
+
+        from lib import menu_colors
+        from lib.windows import dialog, info, kodigui, optionsdialog
+
+        with mock.patch.object(
+            kodigui, "themeShipsTemplates", return_value=True
+        ), mock.patch.object(
+            kodigui,
+            "activePanelColors",
+            return_value=("#1c3b5a", "#1c3b5a", "#12243a", "#12243a"),
+        ):
+            fi = info.MediaDetailsDialog(
+                "script-plex-media_details_dialog.xml", "", "Main", "1080i"
+            )
+            self.assertTrue(fi.getProperty("menu.surface").startswith("E6"))
+            self.assertTrue(fi.getProperty("menu.chip").startswith("CC"))
+            self.assertNotEqual(
+                fi.getProperty("menu.surface"),
+                menu_colors.NEUTRAL_PALETTE["menu.surface"],
+            )
+
+            opt = optionsdialog.OptionsDialog(
+                "script-plex-options_dialog.xml", "", "Main", "1080i"
+            )
+            self.assertTrue(opt.getProperty("menu.surface").startswith("E6"))
+
+            osd_sel = dialog.SelectDialog(
+                "script-plex-settings_select_dialog.xml",
+                "",
+                "Main",
+                "1080i",
+                non_playback=False,
+            )
+            self.assertEqual(
+                osd_sel.getProperty("menu.surface"),
+                menu_colors.NEUTRAL_PALETTE["menu.surface"],
+            )
+
+            browse_sel = dialog.SelectDialog(
+                "script-plex-settings_select_dialog.xml",
+                "",
+                "Main",
+                "1080i",
+                non_playback=True,
+            )
+            self.assertNotEqual(
+                browse_sel.getProperty("menu.surface"),
+                menu_colors.NEUTRAL_PALETTE["menu.surface"],
+            )

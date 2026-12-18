@@ -13,6 +13,9 @@
          positioned on frame 0 so slower devices never flash at the right edge first. -->
     <animation effect="slide" end="{{ 337 - frame_x }},0" time="0" condition="!String.IsEmpty(Window.Property(beside_sidebar))">Conditional</animation>
     {% endif %}
+    {% if core.panel_crossfade %}
+    <animation effect="fade" start="0" end="100" time="90">Visible</animation>
+    {% endif %}
     <posx>{{ frame_x }}</posx>
     <posy>{{ frame_y|vscale }}</posy>
     <control type="image" id="202">

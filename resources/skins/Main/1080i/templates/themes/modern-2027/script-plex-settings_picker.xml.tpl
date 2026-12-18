@@ -13,7 +13,7 @@
      positions the card before the text arrives: a textbox lays out its lines when its text changes, so a box resized
      after that showed the previous row's number of lines. -->
 <control type="group" id="300">
-    <visible>!String.IsEmpty(Window.Property(description)) + String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + !String.IsEmpty(Window.Property(description)) + String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
     <animation effect="fade" start="0" end="100" time="150">Visible</animation>
     <animation effect="fade" start="100" end="0" time="150">Hidden</animation>
     <posx>769</posx>
@@ -40,7 +40,7 @@
     </control>
 </control>
 <control type="group" id="310">
-    <visible>!String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + !String.IsEmpty(Window.Property(about.value)) + String.IsEmpty(Window.Property(covered))</visible>
     <animation effect="fade" start="0" end="100" time="150">Visible</animation>
     <posx>769</posx>
     <posy>{{ vscale(103) }}</posy>

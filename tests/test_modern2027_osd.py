@@ -273,26 +273,40 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
     def test_inline_bar_geometry_matches_python_constants_and_menu_anchor(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
         cls = seekdialog_modern2027.Modern2027SeekDialog
-        self.assertEqual((cls.BAR_X, cls.BAR_RIGHT, cls.SEEK_IMAGE_WIDTH), (384, 1536, 1152))
-        self.assertEqual((cls.BAR_Y, cls.BAR_BOTTOM), (990, 1032))
+        self.assertEqual((cls.BAR_X, cls.BAR_RIGHT, cls.SEEK_IMAGE_WIDTH), (286, 1614, 1328))
+        self.assertEqual((cls.BAR_Y, cls.BAR_BOTTOM), (994, 1036))
         self.assertEqual(playersettings.OSD_MENU_ANCHOR, (1860, 978, 'bottom-right'))
 
-        # Seekbar progress controls match SEEK_IMAGE_WIDTH and use 1152 mask
+        # Left transport cluster aligns right so single-button movies stay beside elapsed time
+        left_cluster = root.find(".//control[@id='450']")
+        self.assertEqual(left_cluster.findtext('align'), 'right')
+
+        # Seekbar progress controls match SEEK_IMAGE_WIDTH and use 1328 mask
         for cid in ('200', '201', '206'):
             ctrl = root.find(".//control[@id='{}']".format(cid))
-            self.assertEqual(ctrl.findtext('width'), '1152', cid)
-            self.assertEqual(ctrl.find('midtexture').get('diffuse'), 'script.plex/masks/seekbar-mask-1152.png', cid)
+            self.assertEqual(ctrl.findtext('width'), '1328', cid)
+            self.assertEqual(ctrl.find('midtexture').get('diffuse'), 'script.plex/masks/seekbar-mask-1328.png', cid)
 
-        # BIF preview sits cleanly above the 990px inline bar top
+        # BIF preview sits cleanly above the 994px inline bar top
         bif = root.find(".//control[@id='300']")
-        self.assertEqual(bif.findtext('posy'), '802')
+        self.assertEqual(bif.findtext('posy'), '806')
 
-        # Skip pill is neutral translucent dark bordered, height=40, right=60, zero 4DFFFFFF
+        # Skip pill is neutral translucent dark bordered with gold skip icon and crisp white text
         skip = root.find(".//control[@id='791']")
-        self.assertEqual(skip.findtext('height'), '40')
+        self.assertEqual(skip.findtext('height'), '38')
         self.assertEqual(skip.find('texturefocus').get('colordiffuse'), 'E03A3A40')
-        self.assertEqual(skip.find('texturenofocus').get('colordiffuse'), 'CC242426')
+        self.assertEqual(skip.find('texturenofocus').get('colordiffuse'), 'CC1E1E22')
+        self.assertEqual(skip.findtext('textcolor'), 'FFFFFFFF')
+        self.assertEqual(skip.findtext('focusedcolor'), 'FFFFFFFF')
         self.assertEqual(skip.findtext('ondown'), '403')
+        skip_icons = [
+            img
+            for img in root.iter('control')
+            if img.get('type') == 'image'
+            and img.findtext('texture') == 'script.plex/modern-2027/buttons/player/osd/skip-marker.png'
+        ]
+        self.assertTrue(skip_icons)
+        self.assertEqual(skip_icons[0].findtext('colordiffuse'), 'FFE5A00D')
 
     def test_dpad_focus_chain_across_inline_bar_skip_and_drawers(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
@@ -377,12 +391,12 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         chapters_prop = '$INFO[Window.Property(chapters.label)]'
         queue_prop = '$INFO[Window.Property(queue.label)]'
 
-        # Centered skinny 22px bordered pills below inline bar gated on has.chapters / has.queue
+        # Centered skinny 26px bordered pills with downward chevron below inline bar
         pills_group = animated.find(".//control[@id='520']")
         self.assertIsNotNone(pills_group)
         pill_list = pills_group.find("control[@type='grouplist']")
         self.assertEqual(pill_list.findtext('align'), 'center')
-        self.assertEqual(pill_list.findtext('height'), '22')
+        self.assertEqual(pill_list.findtext('height'), '26')
         pill_labels = [
             (grp.findtext('visible'), grp.find(".//control[@type='label']/label").text)
             for grp in pill_list.findall("control[@type='group']")
@@ -394,6 +408,14 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 ('!String.IsEmpty(Window.Property(has.queue))', queue_prop),
             ],
         )
+        for grp in pill_list.findall("control[@type='group']"):
+            chevrons = [
+                img
+                for img in grp.iter('control')
+                if img.get('type') == 'image'
+                and img.findtext('texture') == 'script.plex/indicators/angle-small-down.png'
+            ]
+            self.assertEqual(len(chevrons), 1)
 
         # 1-press Down slide-up animation (time=180) enabled by default, disabled when ui_no_crossfade is on
         for group_id, active_label in (('500', chapters_prop), ('510', queue_prop)):
@@ -405,7 +427,14 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             self.assertEqual(slide.get('time'), '180')
             self.assertEqual(slide.get('end'), '0,301')
 
-            # Active drawer highlights its matching localized right-aligned tab pill
+            # Drawer cards align to 60px safe-zone grid with left-aligned captions and NOW badge
+            card_list = grp_anim.find("control[@type='fixedlist']")
+            first_card_img = card_list.find("itemlayout/control/control[@type='image']")
+            self.assertEqual(first_card_img.findtext('posx'), '60', group_id)
+            first_card_lbl = card_list.find("itemlayout/control/control[@type='label']")
+            self.assertEqual(first_card_lbl.findtext('align'), 'left', group_id)
+
+            # Active drawer highlights its matching right-aligned tab pill with white label + gold dot
             tabs_gl = grp_anim.find("control[@type='grouplist']")
             self.assertEqual(tabs_gl.findtext('right'), '60')
             tab_colors = {
@@ -413,7 +442,7 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 for tab in tabs_gl.findall("control[@type='group']")
             }
             self.assertEqual(set(tab_colors.keys()), {chapters_prop, queue_prop})
-            self.assertEqual(tab_colors[active_label], 'FFE5A00D')
+            self.assertEqual(tab_colors[active_label], 'FFFFFFFF')
 
             grp_static = static.find(".//control[@id='{}']".format(group_id))
             self.assertIsNone(grp_static.find(".//effect[@type='slide']"))

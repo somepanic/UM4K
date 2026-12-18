@@ -2,11 +2,12 @@
 {% block window_animation %}{% include "includes/dialog_close_fade.xml.tpl" %}{% endblock %}
 {% block backgroundcolor %}{% endblock %}
 {% block controls %}
-<!-- Full-height left-edge translucent slide-out drawer for SummaryDialog (info.py).
+<!-- Full-height right-edge translucent slide-out drawer for SummaryDialog (info.py).
      Matches File info (script-plex-media_details_dialog.xml.tpl): active host menu.* palette
-     (menu.surface fill, 1px right-edge menu.border hairline, right-edge drop shadow), zero
-     full-screen dim, and WindowOpen/WindowClose slide animations gated on core.panel_crossfade. -->
-<control type="group">
+     (menu.surface fill, 1px left-edge menu.border hairline, left-edge drop shadow), zero
+     full-screen dim, gated on initialized, and Visible/WindowClose slide animations gated on
+     core.panel_crossfade. -->
+<control type="group" id="200">
 {% include "includes/drawer_panel.xml.tpl" %}
     {% include "includes/dlg_title.xml.tpl" with prop="title" %}
     <control type="label">
