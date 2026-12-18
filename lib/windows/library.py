@@ -716,6 +716,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
             player.PLAYER.stopAndWait(fade=util.addonSettings.themeMusicFade, deferred=True)
 
     def onAction(self, action):
+        if self.goHomeAction(action):
+            return
         if self.backFromSidebar(action):
             return
         try:

@@ -1607,7 +1607,10 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
             return
         if hasattr(setting, "value_setter"):
             result = setting.value_setter()
-            if result is not None:
+            if result == -1:
+                setting.set(None)
+                mli.setLabel2(T(32447, "None"))
+            elif result is not None:
                 setting.set(result.code)
                 mli.setLabel2(str(result))
             return
@@ -1665,8 +1668,10 @@ class SchnorchelDialog(xbmcgui.WindowXMLDialog):
             pass
 
     def onAction(self, action):
-        code = action.getButtonCode()
         action_id = action.getId()
+        if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+            return
+        code = action.getButtonCode()
         self.key = None
         if action_id not in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
             self.key = None if code == 0 else actions.ActionKey(code)
@@ -1812,6 +1817,16 @@ class SettingsPickerDialog(dialog.SelectDialog):
 
     # the pickers open now, the topmost last: each hides the panel of the one under it, whose place its own takes
     _open = []
+    # mutable cell (Kodi 22's SWIG window metatype forbids assigning class attributes on WindowXMLDialog subclasses)
+    _goHomeState = [False]
+
+    def goHome(self, **kwargs):
+        self._goHomeState[0] = True
+        open_dialogs = list(reversed(self._open))
+        if self not in open_dialogs:
+            open_dialogs.insert(0, self)
+        for dlg in open_dialogs:
+            dlg.doClose()
 
     def __init__(self, *args, **kwargs):
         dialog.SelectDialog.__init__(self, *args, **kwargs)
@@ -1967,16 +1982,21 @@ class SettingsPickers(object):
                                         cls=SettingsPickerDialog, **kwargs)
 
     def show(self):
-        hidden = providers.active().hiddenSections
-        sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
-        sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
+        SettingsPickerDialog._goHomeState[0] = False
+        try:
+            hidden = providers.active().hiddenSections
+            sectionIDs = [sectionID for sectionID in self.settings.SECTION_IDS if sectionID not in hidden]
+            sections = [(sectionID, self.settings[sectionID][0], False, {'more': '1'}) for sectionID in sectionIDs]
 
-        def onSection(sectionID):
-            if self.showSection(sectionID):
-                return None  # Close the section picker before Home recompiles its XML.
-            return sections, sectionIDs.index(sectionID)
+            def onSection(sectionID):
+                if self.showSection(sectionID) or SettingsPickerDialog._goHomeState[0]:
+                    return None  # Close the section picker before Home recompiles its XML or returns Home.
+                return sections, sectionIDs.index(sectionID)
 
-        self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+            self.picker(T(32343, 'Settings'), sections, on_choice=onSection, menu=True)
+            return 'HOME' if SettingsPickerDialog._goHomeState[0] else None
+        finally:
+            SettingsPickerDialog._goHomeState[0] = False
 
     def showSection(self, sectionID):
         label, settings = self.settings[sectionID]
@@ -1992,6 +2012,8 @@ class SettingsPickers(object):
         def onSetting(setting):
             previous_theme = setting.get() if setting.ID == 'theme' else None
             self.editSetting(setting)
+            if SettingsPickerDialog._goHomeState[0]:
+                return None
             if setting.ID == 'theme' and setting.get() != previous_theme:
                 return None
             return refreshed(setting)
@@ -2106,7 +2128,9 @@ class SettingsPickers(object):
             return
         if hasattr(setting, "value_setter"):
             result = setting.value_setter()
-            if result is not None:
+            if result == -1:
+                setting.set(None)
+            elif result is not None:
                 setting.set(result.code)
             return
         result = xbmcgui.Dialog().input(T(32417, 'Enter Port Number'), str(setting.get()), xbmcgui.INPUT_STRING)
@@ -2121,7 +2145,6 @@ class SettingsPickers(object):
 def openWindow():
     if kodigui.themeShipsTemplates():
         # the Modern (2027) theme's settings pickers, beside the sidebar
-        SettingsPickers().show()
-        return
+        return SettingsPickers().show()
     w = SettingsWindow.open()
     del w

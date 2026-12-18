@@ -987,6 +987,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self._redrawRowStyleOnReinit = False
 
         if self.go_root:
+            self._previousSidebarFocus = None
             self.setHubFocus('')
             # cancel any pending async section change so the focus call below doesn't trigger a redundant reload
             self.cancelSectionChange()
@@ -3392,12 +3393,19 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return year and str(year) or ''
 
     def goHome(self, **kwargs):
+        if self.hasRail:
+            self._previousSidebarFocus = None
+            self.go_root = True
+            self._goRootHoldUntil = 0
+            self.onReInit()
+            return
+        self.cancelSectionChange()
         self.setHubFocus('')
-        self.setFocusId(self.SECTION_LIST_ID)
-        self.sectionList.setSelectedItemByPos(0)
         # set lastSection here already, otherwise tick() might interfere
         # fixme: Might still happen in a race condition, check later
         self.lastSection = home_section
+        self.sectionList.setSelectedItemByPos(0)
+        self.setFocusId(self.SECTION_LIST_ID)
         self.showHubs(home_section)
         return
 
@@ -6393,10 +6401,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if option == 'settings':
             from . import settings
-            settings.openWindow()
+            go_home = settings.openWindow() == 'HOME'
             # The Modern settings dialogs leave Home active, so Kodi needn't call onReInit.
             if self.hasRail and self._applyTheme and not self._closing:
                 self.closeWRecompileTpls()
+            elif self.hasRail and go_home and not self._closing:
+                self.goHome(with_root=True)
             elif self.hasRail and not self._closing:
                 reloaded = self.applyPendingReload()
                 if self._redrawRowStyleOnReinit:

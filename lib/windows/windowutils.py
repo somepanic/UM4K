@@ -218,8 +218,8 @@ class SidebarMixin(object):
             return
         if choice == 'settings':
             from . import settings
-            settings.openWindow()
-            if HOME._applyTheme:
+            go_home = settings.openWindow() == 'HOME'
+            if HOME._applyTheme or go_home:
                 # a new theme: Home draws the screens again in it (HomeWindow.onReInit())
                 self.goHomeRoot()
         elif choice == 'refresh_users':

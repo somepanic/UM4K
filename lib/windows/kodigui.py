@@ -594,6 +594,22 @@ def applyCarriedProps(window, props):
 ACTION_BUILT_IN_FUNCTION = getattr(xbmcgui, 'ACTION_BUILT_IN_FUNCTION', 122)
 
 
+def _matchesHomeButton(action):
+    mapped = util.HOME_BUTTON_MAPPED
+    if mapped is None:
+        return False
+    getId = getattr(action, 'getId', None)
+    if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
+        return False
+    getButtonCode = getattr(action, 'getButtonCode', None)
+    if getButtonCode is None:
+        return False
+    try:
+        return getButtonCode() == int(mapped)
+    except (TypeError, ValueError):
+        return False
+
+
 def _skippingBuiltins(onAction):
     """onAction, minus builtin actions (_WindowType.__new__(), MultiWindowView). Live-caught 2026-10-03 on
     the AM6B: the power key on an Episodes screen froze Kodi. Its onAction() asked the episode list
@@ -607,6 +623,14 @@ def _skippingBuiltins(onAction):
         # getattr: our own code passes a bare action ID now and then (EpisodesWindow)
         getId = getattr(action, 'getId', None)
         if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
+            return
+        if (isinstance(self, XMLBase)
+                and not getattr(self, '_ignoreInput', False)
+                and not getattr(self, '_shuttingDown', False)
+                and not getattr(self, '_skipNextAction', False)
+                and not getattr(self, 'movingSection', None)
+                and not getattr(self, 'changingServer', False)
+                and XMLBase.goHomeAction(self, action)):
             return
         return onAction(self, action)
     onActionSkippingBuiltins._skipsBuiltins = True
@@ -735,8 +759,7 @@ class XMLBase(object, metaclass=_WindowType):
         return xbmc.getInfoLabel('Container({0}).NumItems'.format(self.SKIN_RELOAD_MARKER_ID)) == '0'
 
     def goHomeAction(self, action):
-        if (util.HOME_BUTTON_MAPPED is not None
-                and action.getButtonCode() == int(util.HOME_BUTTON_MAPPED) and hasattr(self, "goHome")):
+        if _matchesHomeButton(action) and hasattr(self, "goHome"):
             util.DEBUG_LOG("Kodigui: Going home action")
             self.goHome(with_root=True)
             return True
@@ -2103,8 +2126,7 @@ class MultiWindow(object):
         self._current.doClose()
 
     def goHomeAction(self, action):
-        if (util.HOME_BUTTON_MAPPED is not None
-                and action.getButtonCode() == int(util.HOME_BUTTON_MAPPED) and hasattr(self, "goHome")):
+        if _matchesHomeButton(action) and hasattr(self, "goHome"):
             util.DEBUG_LOG("MultiWindow: Going home action")
             self.goHome(with_root=True)
             return True
