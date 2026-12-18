@@ -1658,12 +1658,17 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         has_custom_config = section_config.get('custom', False)
         configured_hubs = section_config.get('hubs', []) if has_custom_config else []
 
-        # Normalize CW identifiers in config to match the current mode, so Manage Hubs shows
+        # Normalize CW identifiers in config to match the current Plex mode, so Manage Hubs shows
         # the correct enabled state and _moveHubToPosition can find entries by catalog_id.
+        # Guard against availableHubs so Silo/Jellyfin (which always emit 'continueWatching' and never
+        # 'home.continue'/'home.ondeck') do not get 'continueWatching' replaced by ghost split entries.
         if section_key is None and has_custom_config and configured_hubs:
             use_new_continue_watching = util.getSetting('hubs_use_new_continue_watching', False)
             configured_ids = {h.get('catalog_id', h.get('identifier')) for h in configured_hubs}
-            if use_new_continue_watching and ('home.continue' in configured_ids or 'home.ondeck' in configured_ids) \
+            has_split_available = 'home.continue' in self.availableHubs or 'home.ondeck' in self.availableHubs
+            has_combined_available = 'continueWatching' in self.availableHubs
+            if use_new_continue_watching and has_combined_available \
+                    and ('home.continue' in configured_ids or 'home.ondeck' in configured_ids) \
                     and 'continueWatching' not in configured_ids:
                 # Old-style split hubs in config but new CW mode active: collapse to continueWatching
                 old_entries = [h for h in configured_hubs
@@ -1677,7 +1682,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     h['order'] = i
                 section_config['hubs'] = new_hubs
                 self.saveHubSettings()
-            elif not use_new_continue_watching and 'continueWatching' in configured_ids \
+            elif not use_new_continue_watching and has_split_available and not has_combined_available \
+                    and 'continueWatching' in configured_ids \
                     and 'home.continue' not in configured_ids and 'home.ondeck' not in configured_ids:
                 # Combined hub in config but old CW mode active: expand to split hubs
                 cw_entry = next(h for h in configured_hubs if h.get('catalog_id') == 'continueWatching')
@@ -1783,7 +1789,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # If hub is currently enabled, show Move/Disable sub-menu
         if is_currently_enabled:
             # Ensure custom config exists before any move/disable action
-            config_created = self._ensureCustomConfigExists(section_key)
+            config_created = self._ensureCustomConfigExists(section_key, optionsList=optionsList)
             if config_created:
                 self._refreshHubSettingsDialog(optionsList, section_key)
 
@@ -1898,8 +1904,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             # Don't clear references - more moves may follow
             return
         elif action == 'confirm':
-            # Finalize the move - save settings and refresh display
+            # Finalize the move - sync config from live list order when dialog moved mli, save, and refresh display
             if optionsList:
+                if mli is not None and new_pos is not None:
+                    self._syncHubOrderFromOptionsList(section_key, optionsList)
                 self._refreshHubSettingsDialog(optionsList, section_key)
             self.saveHubSettings()
             self._hubsSettingsChanged = True
@@ -1914,12 +1922,55 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self._movingHubSectionKey = None
         self._movingHubOptionsList = None
 
-    def _moveHubToPosition(self, catalog_id, section_key, from_visual_pos, to_visual_pos, optionsList):
-        """Move a hub from one visual position to another in the settings.
+    def _syncHubOrderFromOptionsList(self, section_key, optionsList):
+        """Reorder section_config['hubs'] to match the live enabled rows shown in optionsList.
 
-        The visual position directly maps to the config index for enabled hubs since
-        both lists have enabled hubs in order starting from position 0.
+        Preserves any non-displayed entries (e.g. temporarily empty hubs) after the visible rows
+        so stale/hidden entries never cause visual-index drift during Move.
         """
+        if not self.hubSettings or not optionsList:
+            return False
+        config_key = str(section_key) if section_key is not None else None
+        section_config = self.hubSettings.get(config_key)
+        if not section_config or not section_config.get('custom'):
+            return False
+
+        hubs = section_config.get('hubs', [])
+        by_id = {}
+        for hub_config in hubs:
+            cat_id = hub_config.get('catalog_id', hub_config.get('identifier'))
+            if cat_id and cat_id not in by_id:
+                by_id[cat_id] = hub_config
+
+        visible_order = []
+        seen = set()
+        for mli in optionsList:
+            ds = getattr(mli, 'dataSource', None)
+            if not ds or ds.get('key') != 'toggle_hub':
+                continue
+            cat_id = ds.get('catalog_id', ds.get('identifier'))
+            if not cat_id or cat_id in seen:
+                continue
+            if ds.get('enabled') or (ds.get('enabled') is None and cat_id in by_id):
+                entry = by_id.get(cat_id)
+                if entry is None:
+                    hub_info = ds.get('hub_info') or {}
+                    entry = {'catalog_id': cat_id, 'identifier': hub_info.get('identifier', cat_id), 'order': 0}
+                visible_order.append(entry)
+                seen.add(cat_id)
+
+        if not visible_order:
+            return False
+
+        remaining = [h for h in hubs if h.get('catalog_id', h.get('identifier')) not in seen]
+        rebuilt = visible_order + remaining
+        for idx, hub_config in enumerate(rebuilt):
+            hub_config['order'] = idx
+        section_config['hubs'] = rebuilt
+        return True
+
+    def _moveHubToPosition(self, catalog_id, section_key, from_visual_pos, to_visual_pos, optionsList):
+        """Move a hub from one visual position to another in the settings."""
         if not self.hubSettings or from_visual_pos == to_visual_pos:
             return
 
@@ -1928,9 +1979,21 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if not section_config or not section_config.get('custom'):
             return
 
+        # When the live optionsList is present and has already been reordered by moveItem(),
+        # sync directly from its enabled items so stale/non-displayed config entries never shift indices.
+        if optionsList is not None:
+            moved_in_list = None
+            for idx, mli in enumerate(optionsList):
+                ds = getattr(mli, 'dataSource', None)
+                if ds and ds.get('catalog_id', ds.get('identifier')) == catalog_id:
+                    moved_in_list = idx
+                    break
+            if moved_in_list == to_visual_pos and self._syncHubOrderFromOptionsList(section_key, optionsList):
+                return
+
         hubs = section_config.get('hubs', [])
 
-        # Visual position maps directly to config index for enabled hubs
+        # Visual position maps to config index when optionsList isn't driving the reorder
         from_idx = from_visual_pos
         to_idx = to_visual_pos
 
@@ -1977,7 +2040,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         self.saveHubSettings()
 
-    def _ensureCustomConfigExists(self, section_key):
+    def _ensureCustomConfigExists(self, section_key, optionsList=None):
         """Ensure custom hub config exists for a section, initializing with defaults if needed.
         Returns True if config was just created, False if it already existed."""
         if not self.hubSettings:
@@ -1999,7 +2062,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         # Build config in SCREEN ORDER (from sectionHubs) to match what user sees
         is_home = config_key is None
-        cached_hubs = self.sectionHubs.get(section_key, [])
+        cached_hubs = self.sectionHubs.get(section_key) or []
+        seen_ids = set()
 
         # Add all native hubs in screen order (same logic for Home and libraries)
         for hub in cached_hubs:
@@ -2008,6 +2072,9 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 cat_id = hub_identifier
             else:
                 cat_id = '{}:{}'.format(section_key, hub_identifier)
+            if cat_id in seen_ids:
+                continue
+            seen_ids.add(cat_id)
 
             section_config['hubs'].append({
                 'catalog_id': cat_id,
@@ -2036,6 +2103,39 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     'native_display': self.TYPE_TO_DISPLAY.get(hub.items[0].type, 'poster') if hub.items else 'poster',
                     'item_count': len(hub.items) if hub.items else 0,
                 }
+
+        # Fallback when Manage Hubs is opened for a library before visiting it (sectionHubs not loaded yet):
+        # initialize from the enabled rows in optionsList (or native hubs in availableHubs) so Move works immediately.
+        if not section_config['hubs'] and optionsList:
+            for mli in optionsList:
+                ds = getattr(mli, 'dataSource', None)
+                if not ds or ds.get('key') != 'toggle_hub':
+                    continue
+                if ds.get('enabled') is False:
+                    continue
+                cat_id = ds.get('catalog_id', ds.get('identifier'))
+                if not cat_id or cat_id in seen_ids:
+                    continue
+                seen_ids.add(cat_id)
+                hub_info = ds.get('hub_info') or {}
+                section_config['hubs'].append({
+                    'catalog_id': cat_id,
+                    'identifier': hub_info.get('identifier', cat_id),
+                    'order': len(section_config['hubs']),
+                })
+        if not section_config['hubs'] and self.availableHubs:
+            for cat_id, hub_info in self.availableHubs.items():
+                hub_source_key = hub_info.get('source_section_key')
+                is_native = (hub_source_key is None) if is_home else (
+                    hub_source_key is not None and str(hub_source_key) == str(section_key)
+                )
+                if is_native and cat_id not in seen_ids:
+                    seen_ids.add(cat_id)
+                    section_config['hubs'].append({
+                        'catalog_id': cat_id,
+                        'identifier': hub_info.get('identifier', cat_id),
+                        'order': len(section_config['hubs']),
+                    })
 
         self.saveHubSettings()
         self._hubsSettingsChanged = True

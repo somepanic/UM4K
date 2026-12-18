@@ -65,6 +65,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.moveModeCallback = kwargs.get('move_mode_callback')  # Callback for move operations
         self.moveUpperBound = None  # First position that can't be moved to (separator boundary)
         self._justEnteredMoveMode = False  # Flag to skip the SELECT that entered move mode
+        self._moveEnteredAt = 0.0
         self._adjustedX = None  # Actual x position used after viewport clamping (set in onFirstInit)
         self._adjustedY = None  # Actual y position used after overflow adjustment (set in onFirstInit)
         self._lastMoveTime = 0  # Timestamp of last UP/DOWN action for wrap debounce
@@ -195,11 +196,13 @@ class DropdownDialog(kodigui.BaseDialog):
             if action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN):
                 self._handleMoveAction(action)
                 return
-            elif action == xbmcgui.ACTION_SELECT_ITEM:
-                # Skip the SELECT that triggered entering move mode (onClick and onAction both fire)
+            elif action in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_MOUSE_LEFT_CLICK):
+                # Skip the trailing SELECT/click from the same press that entered move mode (only within 0.5s and
+                # before any Up/Down move). Never swallow a real confirm press.
                 if self._justEnteredMoveMode:
                     self._justEnteredMoveMode = False
-                    return
+                    if (time.monotonic() - getattr(self, '_moveEnteredAt', 0.0)) < 0.5:
+                        return
                 self._confirmMove()
                 return
             elif action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
@@ -301,6 +304,7 @@ class DropdownDialog(kodigui.BaseDialog):
         self.movingItem = mli
         self.initialMovingPos = pos
         self._justEnteredMoveMode = skip_first_select  # Skip SELECT only for direct clicks (not sub-menu)
+        self._moveEnteredAt = time.monotonic()
         mli.setProperty('moving', '1')
         self.setProperty('moving', '1')
         return True
@@ -309,6 +313,8 @@ class DropdownDialog(kodigui.BaseDialog):
         """Handle Up/Down arrow keys while in moving mode."""
         if not self.movingItem:
             return
+        # Once the user starts moving the row, the opening select press has already passed.
+        self._justEnteredMoveMode = False
 
         current_pos = self.optionsList.getManagedItemPosition(self.movingItem)
         if current_pos is None:
@@ -325,8 +331,10 @@ class DropdownDialog(kodigui.BaseDialog):
         if target_pos is None or target_pos == current_pos:
             return
 
-        # Move the item
+        # Move the item (keep self.options in sync with self.optionsList)
         self.optionsList.moveItem(self.movingItem, target_pos)
+        if self.options and 0 <= current_pos < len(self.options) and 0 <= target_pos < len(self.options):
+            self.options.insert(target_pos, self.options.pop(current_pos))
         self.optionsList.selectItem(target_pos)
 
         # Notify callback of move (for live position updates)
@@ -378,7 +386,10 @@ class DropdownDialog(kodigui.BaseDialog):
 
         # Restore original position
         if old_pos is not None:
+            cur_pos = self.optionsList.getManagedItemPosition(mli)
             self.optionsList.moveItem(mli, old_pos)
+            if self.options and cur_pos is not None and 0 <= cur_pos < len(self.options) and 0 <= old_pos < len(self.options):
+                self.options.insert(old_pos, self.options.pop(cur_pos))
             self.optionsList.selectItem(old_pos)
 
         # Clear moving state
