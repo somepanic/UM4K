@@ -175,6 +175,8 @@ class InfoWindow(kodigui.ControlledWindow, windowutils.UtilMixin):
         details = formatMediaDetails(self.video, leading_newlines=4, split_at=74)
         return "".join([self.info, details]) if details else self.info
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=False)
         self.setProperty('is.poster', self.isPoster and '1' or '')
         self.setProperty('is.square', self.isSquare and '1' or '')
         self.setProperty('is.16x9', self.is16x9 and '1' or '')
