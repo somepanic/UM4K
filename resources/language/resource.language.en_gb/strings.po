@@ -5253,3 +5253,19 @@ msgstr ""
 msgctxt "#35644"
 msgid "Connect to your Silo server to get started."
 msgstr ""
+
+msgctxt "#35645"
+msgid "Submenu style"
+msgstr ""
+
+msgctxt "#35646"
+msgid "Replace"
+msgstr ""
+
+msgctxt "#35647"
+msgid "Cascade"
+msgstr ""
+
+msgctxt "#35648"
+msgid "How nested menus open. Replace hides the previous menu cleanly and shows the next one in its place. Cascade opens each submenu outward beside the previous menu."
+msgstr ""

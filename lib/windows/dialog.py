@@ -27,6 +27,87 @@ anchorAboveControl = kodigui.anchorAboveControl
 # Modern (2027) server choice dialog anchored bottom-left beside the bottom sidebar server logo button (x=325, y=1056)
 SERVER_MENU_ANCHOR = (325, 1056, 'bottom-left')
 
+SUBMENU_REPLACE = 'replace'
+SUBMENU_CASCADE = 'cascade'
+CASCADE_GAP = 16
+# Active Modern (2027) floating menus in open order (bottom -> top) so nested menus consistently
+# either hide their parent cleanly (replace) or fan outward beside it (cascade).
+OPEN_FLOATING_MENUS = []
+
+
+def submenuStyle():
+    """Configured Modern (2027) nested submenu behavior: 'replace' (default) or 'cascade'."""
+    style = util.getSetting('submenu_style', SUBMENU_REPLACE)
+    return SUBMENU_CASCADE if style == SUBMENU_CASCADE else SUBMENU_REPLACE
+
+
+def _parentFloatingMenu(window):
+    """The open floating menu immediately beneath window, or None if window is top-level."""
+    if window in OPEN_FLOATING_MENUS:
+        idx = OPEN_FLOATING_MENUS.index(window)
+        return OPEN_FLOATING_MENUS[idx - 1] if idx > 0 else None
+    return OPEN_FLOATING_MENUS[-1] if OPEN_FLOATING_MENUS else None
+
+
+def registerFloatingMenu(window):
+    """Push window onto OPEN_FLOATING_MENUS and mark its parent covered (and hidden in replace mode)."""
+    if window in OPEN_FLOATING_MENUS:
+        OPEN_FLOATING_MENUS.remove(window)
+    parent = OPEN_FLOATING_MENUS[-1] if OPEN_FLOATING_MENUS else None
+    OPEN_FLOATING_MENUS.append(window)
+    if parent is not None:
+        parent.setProperty('covered', '1')
+        if submenuStyle() == SUBMENU_REPLACE:
+            parent.setProperty('submenu.hidden', '1')
+
+
+def unregisterFloatingMenu(window):
+    """Pop window from OPEN_FLOATING_MENUS and restore the newly exposed top menu."""
+    if window in OPEN_FLOATING_MENUS:
+        OPEN_FLOATING_MENUS.remove(window)
+    if OPEN_FLOATING_MENUS:
+        top = OPEN_FLOATING_MENUS[-1]
+        top.setProperty('covered', '')
+        top.setProperty('submenu.hidden', '')
+
+
+def closeAllFloatingMenus(extra=None):
+    """Close every open floating menu from top to bottom (e.g. mapped Home button unwind)."""
+    dialogs = list(reversed(OPEN_FLOATING_MENUS))
+    if extra is not None and extra not in dialogs:
+        dialogs.insert(0, extra)
+    for dlg in dialogs:
+        dlg.doClose()
+
+
+def _cascadedPanelOrigin(parent, panel_w, panel_h):
+    """Compute viewport-clamped (x, y, direction) placing a child menu outward beside parent."""
+    px, py, pw, ph = parent._frameRect
+    cascade_dir = getattr(parent, '_cascadeDir', None)
+    if cascade_dir not in ('left', 'right'):
+        cascade_dir = 'left' if (px + pw / 2.0) > 960 else 'right'
+
+    if cascade_dir == 'left':
+        raw_x = px - CASCADE_GAP - panel_w
+    else:
+        raw_x = px + pw + CASCADE_GAP
+
+    parent_anchor = getattr(parent, 'anchor', None)
+    bottom_aligned = (
+        isinstance(parent_anchor, (tuple, list))
+        and len(parent_anchor) >= 3
+        and parent_anchor[2] in ('bottom-left', 'bottom-right')
+    )
+    if bottom_aligned:
+        raw_y = py + ph - panel_h
+    elif hasattr(parent, '_focusedDetailRowY') and isinstance(getattr(parent, 'lastSelectedItem', None), int):
+        raw_y = parent._focusedDetailRowY(parent.lastSelectedItem)
+    else:
+        raw_y = py
+
+    clamped_x, clamped_y = kodigui.clampMenuRect(raw_x, raw_y, panel_w, panel_h)
+    return clamped_x, clamped_y, cascade_dir
+
 
 def _anchoredPanelOrigin(anchor, panel_w, panel_h):
     """Resolve an anchor tuple (x, y) or (x, y, align) into a viewport-clamped (x, y) panel top-left."""
@@ -85,16 +166,27 @@ def fitFloatingFrame(window, rows, list_control, has_heading=True):
             border.setPosition(-window.PAD_X, -top_pad)
         shadow.setPosition(-(window.PAD_X + 40), -top_pad - util.vscalei(40))
 
-    anchor = getattr(window, 'anchor', None)
-    if anchor:
-        clamped_x, clamped_y = _anchoredPanelOrigin(anchor, window.PANEL_WIDTH, panel_height)
+    parent = _parentFloatingMenu(window)
+    if submenuStyle() == SUBMENU_CASCADE and parent is not None and getattr(parent, '_frameRect', None):
+        clamped_x, clamped_y, cascade_dir = _cascadedPanelOrigin(parent, window.PANEL_WIDTH, panel_height)
+        window._cascadeDir = cascade_dir
+        if getattr(window, '_besideSidebar', False):
+            window._besideSidebar = False
+            window.setProperty('beside_sidebar', '')
         group_x = clamped_x + window.PAD_X
         group_y = clamped_y + top_pad
         panel_x = clamped_x
     else:
-        group_x = window.FRAME_X
-        group_y = util.vscalei(window.FRAME_TOP) + top_pad
-        panel_x = 325 if getattr(window, '_besideSidebar', False) else (group_x - window.PAD_X)
+        anchor = getattr(window, 'anchor', None)
+        if anchor:
+            clamped_x, clamped_y = _anchoredPanelOrigin(anchor, window.PANEL_WIDTH, panel_height)
+            group_x = clamped_x + window.PAD_X
+            group_y = clamped_y + top_pad
+            panel_x = clamped_x
+        else:
+            group_x = window.FRAME_X
+            group_y = util.vscalei(window.FRAME_TOP) + top_pad
+            panel_x = 325 if getattr(window, '_besideSidebar', False) else (group_x - window.PAD_X)
 
     window._frameRect = (panel_x, group_y - top_pad, window.PANEL_WIDTH, panel_height)
     window._listTop = group_y
@@ -205,6 +297,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         return menu_colors.apply_palette(self, neutral=use_neutral)
 
     def onFirstInit(self):
+        registerFloatingMenu(self)
         self.optionsList = kodigui.ManagedControlList(self, self.OPTIONS_LIST_ID, 8)
         self.applyMenuPalette()
         self.setProperty('heading', self.heading or '')
@@ -278,6 +371,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
             self.setChoice()
 
     def onClosed(self):
+        unregisterFloatingMenu(self)
         util.CRON.cancelReceiver(self)
 
     def tick(self):
@@ -558,7 +652,10 @@ def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, t
                  trim=trim, on_choice=on_choice, on_back=on_back, menu=menu, nested=nested,
                  beside_sidebar=beside_sidebar, hold_dim=hold_dim, anchor=anchor, radio=radio,
                  neutral=neutral, **kwargs)
-    choice = w.choice
+    try:
+        choice = w.choice
+    finally:
+        unregisterFloatingMenu(w)
     del w
     util.garbageCollect()
     return choice

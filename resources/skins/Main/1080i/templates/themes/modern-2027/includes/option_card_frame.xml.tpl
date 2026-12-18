@@ -5,10 +5,10 @@
      SettingsPickerDialog, and VideoSettingsDialog. -->
 <control type="group" id="200">
     {% if osd_settings %}
-    <visible>!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + String.IsEmpty(Window.Property(submenu.hidden)) + !Window.IsVisible(sliderdialog) + !Window.IsVisible(osdvideosettings) + !Window.IsVisible(osdaudiosettings) + !Window.IsVisible(osdsubtitlesettings) + !Window.IsVisible(subtitlesearch) + !Window.IsActive(selectdialog) + !Window.IsVisible(osdcmssettings)</visible>
     {% else %}
     <!-- out of the way of what its choices open: Kodi's subtitle search and the delay slider -->
-    <visible>!String.IsEmpty(Window.Property(initialized)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + String.IsEmpty(Window.Property(submenu.hidden)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
     <!-- A sidebar section's menu (SelectDialog's beside_sidebar): panel left edge at 325, list at 337,
          positioned on frame 0 so slower devices never flash at the right edge first. -->
     <animation effect="slide" end="{{ 337 - frame_x }},0" time="0" condition="!String.IsEmpty(Window.Property(beside_sidebar))">Conditional</animation>

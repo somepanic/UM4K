@@ -59,6 +59,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             playerObject.build()
 
     def onFirstInit(self):
+        dialog.registerFloatingMenu(self)
         self.settingsList = kodigui.ManagedControlList(self, self.SETTINGS_LIST_ID, 6)
         menu_colors.apply_palette(self, neutral=not self.nonPlayback)
         if kodigui.themeShipsTemplates():
@@ -109,6 +110,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
             self.editSetting()
 
     def onClosed(self):
+        dialog.unregisterFloatingMenu(self)
         util.CRON.cancelReceiver(self)
 
     def tick(self):

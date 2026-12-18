@@ -6383,12 +6383,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         return items
 
     USER_MENU_SUBMENUS = ('settings', 'switch', 'watch_together', 'local_users')
+    USER_MENU_CASCADE_OPTIONS = ('settings', 'watch_together', 'local_users')
     USER_MENU_EXIT_GROUP = ('go_local', 'go_online', 'signin', 'signout', 'minimize', 'exit')
 
-    def pickUserOption(self):
-        """The Modern (2027) theme's user menu: the option picked, or None. Its own dialog beside the sidebar, where PM4K's
-        Home has an in-screen dropdown; Home's user button opens it, and the other screens' sidebars over themselves
-        (windowutils.SidebarMixin.showSidebarUserMenu())."""
+    def _userMenuRows(self):
         items = self.userMenuItems()
         rows = []
         divided = False
@@ -6401,13 +6399,40 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 props['divider'] = '1'
                 divided = True
             rows.append((key, mli.getLabel(), False, props) if props else (key, mli.getLabel()))
+        return rows
+
+    def pickUserOption(self, on_choice=None):
+        """The Modern (2027) theme's user menu: the option picked, or None. Its own dialog beside the sidebar, where PM4K's
+        Home has an in-screen dropdown; Home's user button opens it, and the other screens' sidebars over themselves
+        (windowutils.SidebarMixin.showSidebarUserMenu())."""
+        rows = self._userMenuRows()
+        kwargs = {'menu': True, 'user_menu': True, 'hold_dim': True, 'non_playback': True}
+        if on_choice is not None:
+            kwargs['on_choice'] = on_choice
         # non_playback: it stays open whether anything plays or not, where a playback picker closes once nothing does
-        return dialog.showOptionsDialog('', rows, menu=True, user_menu=True, hold_dim=True, non_playback=True)
+        return dialog.showOptionsDialog('', rows, **kwargs)
 
     def showUserMenu(self, mouse=False):
         if self.hasRail:
-            choice = self.pickUserOption()
-            if choice:
+            on_choice = None
+            handled_in_cascade = []
+            if dialog.submenuStyle() == dialog.SUBMENU_CASCADE:
+                def on_cascade_choice(option):
+                    if option not in self.USER_MENU_CASCADE_OPTIONS:
+                        return None
+                    handled_in_cascade.append(option)
+                    self.doUserOption(force_option=option)
+                    if getattr(self, 'closeOption', None) or getattr(self, '_shuttingDown', False):
+                        return None
+                    if dialog.submenuStyle() != dialog.SUBMENU_CASCADE:
+                        return None
+                    refreshed = self._userMenuRows()
+                    idx = next((i for i, r in enumerate(refreshed) if r[0] == option), 0)
+                    return refreshed, idx
+
+                on_choice = on_cascade_choice
+            choice = self.pickUserOption(on_choice=on_choice)
+            if choice and choice not in handled_in_cascade:
                 self.doUserOption(force_option=choice)
             return
 

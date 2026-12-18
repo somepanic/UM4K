@@ -814,6 +814,18 @@ class Settings(object):
                              "OLED screens. Pick Custom hex code to type any colour as RRGGBB, for example 101820. "
                              "Needs an addon restart.")
                 ),
+                OptionsSetting(
+                    'submenu_style',
+                    T(35645, 'Submenu style'),
+                    'replace',
+                    (('replace', T(35646, 'Replace')), ('cascade', T(35647, 'Cascade'))),
+                ).description(
+                    T(
+                        35648,
+                        'How nested menus open. Replace hides the previous menu cleanly and shows the next one in its '
+                        'place. Cascade opens each submenu outward beside the previous menu.',
+                    )
+                ),
                 BoolSetting(
                     'ui_no_crossfade', T(35424, 'Increase responsiveness: no crossfade'), False, theme_relevant=True
                 ).description(
@@ -1815,18 +1827,14 @@ class SettingsPickerDialog(dialog.SelectDialog):
     PAD = 20
     MAX_LINES = 29
 
-    # the pickers open now, the topmost last: each hides the panel of the one under it, whose place its own takes
-    _open = []
+    # shared open floating-menu stack (alias for dialog.OPEN_FLOATING_MENUS)
+    _open = dialog.OPEN_FLOATING_MENUS
     # mutable cell (Kodi 22's SWIG window metatype forbids assigning class attributes on WindowXMLDialog subclasses)
     _goHomeState = [False]
 
     def goHome(self, **kwargs):
         self._goHomeState[0] = True
-        open_dialogs = list(reversed(self._open))
-        if self not in open_dialogs:
-            open_dialogs.insert(0, self)
-        for dlg in open_dialogs:
-            dlg.doClose()
+        dialog.closeAllFloatingMenus(extra=self)
 
     def __init__(self, *args, **kwargs):
         dialog.SelectDialog.__init__(self, *args, **kwargs)
@@ -1838,16 +1846,9 @@ class SettingsPickerDialog(dialog.SelectDialog):
         self._aboutPos = None
 
     def onFirstInit(self):
-        if self._open:
-            self._open[-1].setProperty('covered', '1')
-        self._open.append(self)
         dialog.SelectDialog.onFirstInit(self)
 
     def onClosed(self):
-        if self in self._open:
-            self._open.remove(self)
-        if self._open:
-            self._open[-1].setProperty('covered', '')
         dialog.SelectDialog.onClosed(self)
 
     def onAction(self, action):
@@ -1884,8 +1885,10 @@ class SettingsPickerDialog(dialog.SelectDialog):
         self.fitDescription()
 
     def _focusedRowY(self, pos):
-        top_pad = util.vscalei(self.HEADER_HEIGHT if getattr(self, 'heading', None) else self.PAD_Y)
-        list_top = util.vscalei(self.FRAME_TOP) + top_pad
+        list_top = getattr(self, '_listTop', None)
+        if list_top is None:
+            top_pad = util.vscalei(self.HEADER_HEIGHT if getattr(self, 'heading', None) else self.PAD_Y)
+            list_top = util.vscalei(self.FRAME_TOP) + top_pad
         row_offset = max(0, pos)
         if len(self.options) > self.MAX_ROWS:
             if pos <= 0:
@@ -1905,9 +1908,15 @@ class SettingsPickerDialog(dialog.SelectDialog):
             row_offset = min(row_offset, max(0, len(self.options) - 1))
         return list_top + row_offset * self.ROW_HEIGHT
 
+    def _companionX(self):
+        rect = getattr(self, '_frameRect', None)
+        if rect:
+            return rect[0] + rect[2] + 20
+        return self.DESC_X
+
     def _positionCompanion(self, control_id, attr, pos, card_height):
         target_y = self._focusedRowY(pos)
-        clamped = kodigui.clampMenuRect(self.DESC_X, target_y, self.DESC_WIDTH, util.vscalei(card_height))
+        clamped = kodigui.clampMenuRect(self._companionX(), target_y, self.DESC_WIDTH, util.vscalei(card_height))
         if clamped == getattr(self, attr, None):
             return
         setattr(self, attr, clamped)

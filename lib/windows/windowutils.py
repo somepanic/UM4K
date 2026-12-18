@@ -210,7 +210,38 @@ class SidebarMixin(object):
     def showSidebarUserMenu(self):
         """The user button: Home's user menu, the options of the server type on, over this screen. Back from it leaves
         the screen as it was; an option of USER_OPTIONS_IN_PLACE runs here, the rest on Home ('HOME:@user:<option>')."""
-        choice = HOME.pickUserOption()
+        from . import dialog
+
+        handled_in_cascade = []
+        if dialog.submenuStyle() == dialog.SUBMENU_CASCADE:
+            def on_cascade_choice(option):
+                if option not in ('settings', 'local_users'):
+                    return None
+                if option == 'settings':
+                    from . import settings
+                    go_home = settings.openWindow() == 'HOME'
+                    if HOME._applyTheme or go_home:
+                        handled_in_cascade.append('go_home')
+                        return None
+                else:
+                    from lib import localmode
+                    localmode.seedUsersFromServer(reselect=True)
+                if dialog.submenuStyle() != dialog.SUBMENU_CASCADE:
+                    handled_in_cascade.append('done')
+                    return None
+                rows = HOME._userMenuRows()
+                idx = next((i for i, r in enumerate(rows) if r[0] == option), 0)
+                return rows, idx
+
+            choice = HOME.pickUserOption(on_choice=on_cascade_choice)
+            if 'go_home' in handled_in_cascade:
+                self.goHomeRoot()
+                return
+            if 'done' in handled_in_cascade:
+                return
+        else:
+            choice = HOME.pickUserOption()
+
         if not choice:
             return
         if choice not in USER_OPTIONS_IN_PLACE:

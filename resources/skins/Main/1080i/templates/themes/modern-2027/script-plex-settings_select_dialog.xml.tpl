@@ -12,7 +12,7 @@
      gated on initialized + non-empty detail.title, positioned beside the focused row by
      SelectDialog.fitDetailCard() before properties arrive. -->
 <control type="group" id="320">
-    <visible>!String.IsEmpty(Window.Property(initialized)) + !String.IsEmpty(Window.Property(detail.title)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
+    <visible>!String.IsEmpty(Window.Property(initialized)) + !String.IsEmpty(Window.Property(detail.title)) + String.IsEmpty(Window.Property(covered)) + !Window.IsVisible(subtitlesearch) + !Window.IsVisible(sliderdialog)</visible>
     <animation effect="fade" start="0" end="100" time="150">Visible</animation>
     <animation effect="fade" start="100" end="0" time="150">Hidden</animation>
     <posx>1016</posx>
