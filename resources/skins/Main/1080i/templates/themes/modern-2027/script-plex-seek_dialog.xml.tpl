@@ -175,6 +175,7 @@
             <align>left</align>
             <aligny>center</aligny>
             <textcolor>E6FFFFFF</textcolor>
+            <scroll>true</scroll>
             <label>$INFO[Window.Property(time.seek.left),-]$INFO[Window.Property(time.add)]</label>
         </control>
         <control type="grouplist">
@@ -234,6 +235,7 @@
             <align>left</align>
             <aligny>center</aligny>
             <textcolor>E6FFFFFF</textcolor>
+            <scroll>true</scroll>
             <label>-$INFO[Player.TimeRemaining(m)]:$INFO[Player.TimeRemaining(ss)]$INFO[Window.Property(time.add)]</label>
         </control>
         <control type="label">
@@ -246,6 +248,7 @@
             <align>left</align>
             <aligny>center</aligny>
             <textcolor>E6FFFFFF</textcolor>
+            <scroll>true</scroll>
             <label>$INFO[Player.TimeRemaining(h:mm:ss),-]$INFO[Window.Property(time.add)]</label>
         </control>
         <control type="label">

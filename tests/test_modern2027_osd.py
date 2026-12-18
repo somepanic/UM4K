@@ -330,6 +330,16 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertIn('[UPPERCASE]$ADDON[script.plexmod 35222][/UPPERCASE]', xml_text)
         self.assertNotIn('<label>NOW</label>', xml_text)
 
+        # Multipart remaining-time labels with time.add enable scroll so suffixes do not truncate
+        time_add_labels = [
+            ctrl
+            for ctrl in root.iter('control')
+            if ctrl.get('type') == 'label' and 'time.add' in (ctrl.findtext('label') or '')
+        ]
+        self.assertEqual(len(time_add_labels), 3)
+        for lbl in time_add_labels:
+            self.assertEqual(lbl.findtext('scroll'), 'true')
+
     def test_dpad_focus_chain_across_inline_bar_skip_and_drawers(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
 
