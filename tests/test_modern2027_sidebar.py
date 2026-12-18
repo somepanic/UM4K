@@ -144,6 +144,25 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         screen.getFocusId = lambda: 302
         self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
 
+    def test_down_from_user_selects_the_first_row_while_left_from_content_keeps_selection(self):
+        screen = Screen(section_key='1')
+        screen.setupSidebar()
+        select = screen.sidebarList.control.selectItem
+        select.reset_mock()
+
+        # Wrapping down past Server -> User -> sidebar list lands on the top item (0, Search)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_USER_BUTTON_ID)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_called_once_with(0)
+
+        # Entering the sidebar from screen content keeps the list's current selection
+        select.reset_mock()
+        screen.trackSidebarFocus(302)
+        screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
+        select.assert_not_called()
+        windowutils.setSidebarFocus('')
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):

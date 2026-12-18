@@ -266,8 +266,11 @@ class SidebarMixin(object):
         if controlID == SIDEBAR_LIST_ID:
             if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
                 self.buildSidebar()
-            if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID and self.sidebarList:
-                self.sidebarList.selectItem(self.sidebarList.size() - 1)
+            if self.sidebarList:
+                if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
+                    self.sidebarList.selectItem(self.sidebarList.size() - 1)
+                elif self._previousSidebarFocus == SIDEBAR_USER_BUTTON_ID:
+                    self.sidebarList.selectItem(0)
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')

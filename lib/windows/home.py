@@ -3080,8 +3080,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self.hasRail:
             from . import windowutils
             windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
-            if controlID == self.SECTION_LIST_ID and self._previousSidebarFocus == self.SERVER_BUTTON_ID and self.sectionList:
-                self.sectionList.selectItem(self.bottomItem)
+            if controlID == self.SECTION_LIST_ID and getattr(self, 'sectionList', None):
+                if self._previousSidebarFocus == self.SERVER_BUTTON_ID:
+                    self.sectionList.selectItem(self.bottomItem)
+                elif self._previousSidebarFocus in (self.SEARCH_BUTTON_ID, self.USER_BUTTON_ID):
+                    self.sectionList.selectItem(0)
             self._previousSidebarFocus = controlID
             windowutils.setSidebarFocus('list' if controlID == self.SECTION_LIST_ID else
                                         'other' if controlID in self.RAIL_BUTTON_IDS else '')
