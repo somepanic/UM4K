@@ -87,6 +87,19 @@ class SectionInfoTest(KodiTestCase):
         orphan.librarySectionID = '999'
         self.assertEqual(orphan.getLibrarySectionTitle(), '')
 
+    def test_section_getters_handle_failed_library_list_without_crashing(self):
+        detail_movie = dict(movie(1, '1917'), versions=[])
+        server, _ = make_server({
+            'GET /api/v2/user/libraries': problem(503, 'unavailable'),
+            'GET /api/v2/catalog/items/movie-1': detail_movie,
+        })
+
+        item = server.getObject('/library/metadata/movie-1')
+        item.librarySectionID = '2'
+
+        self.assertEqual(item.getLibrarySectionTitle(), '')
+        self.assertEqual(item.getLibrarySectionType(), '')
+
     def test_more_menu_omits_blank_go_to_section_and_shows_resolved_title(self):
         from types import SimpleNamespace
         from unittest import mock
