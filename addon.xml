@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.unimod"
        name="Pendulum"
-       version="2.1.0~rc1"
+       version="2.1.0~rc2"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,10 +35,10 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
-- Browse alternate copies and editions and choose which version to play.
-- Automatic playback skips copies the server could not read.
-- Next Up shows one episode per show across library copies.
-- Modern (2027) shares more layouts across Home, libraries, dialogs, and playback controls.
+- Modern (2027): Unified palette-matched menus, pills, drawers, sidebar, and compact video playback OSD with zero frame-0 flash and live button anchoring.
+- Versions: Redesigned 2-line radio picker with edition drill-in, row-tracking File details card, and Jellyfin MediaStreams hydration.
+- Home: Graceful poster fallback for broken Continue Watching artwork plus optional Continue Watching cover art toggle.
+- Silo: Skinned in-app Server Connect screen with automatic LAN server discovery.
         </news>
         <assets>
             <icon>pendulum-soft-tips.png</icon>
