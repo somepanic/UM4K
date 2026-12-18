@@ -704,9 +704,10 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
         # if False:
         #     options.append({'key': 'add_to_playlist', 'display': 'Add To Playlist'})
 
-        options.append(dropdown.SEPARATOR)
-
-        options.append({'key': 'to_section', 'display': u'Go to {0}'.format(self.mediaItem.getLibrarySectionTitle())})
+        section_title = self.mediaItem.getLibrarySectionTitle()
+        if section_title:
+            options.append(dropdown.SEPARATOR)
+            options.append({'key': 'to_section', 'display': u'Go to {0}'.format(section_title)})
 
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})

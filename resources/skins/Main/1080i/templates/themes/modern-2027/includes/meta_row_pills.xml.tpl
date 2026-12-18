@@ -52,47 +52,65 @@
     <visible>!String.IsEmpty({{ source }}(remainingTime)) + String.IsEmpty({{ source }}(unavailable))</visible>
     <!-- The fields' own 23px gap (the inner grouplist's itemgap above). -->
     <posx>23</posx>
-    <posy>{{ vscale(2) }}</posy>
+    <posy>0</posy>
     <width>900</width>
     <height>{{ vscale(30) }}</height>
     <itemgap>0</itemgap>
     <orientation>horizontal</orientation>
     <control type="group">
-        <width>20</width>
+        <width>42</width>
         <height>{{ vscale(30) }}</height>
         <control type="button">
             <enable>false</enable>
-            <width min="32" max="420">auto</width>
+            <width min="43" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
-            <align>center</align>
-            <aligny>top</aligny>
-            <textoffsety>{{ vscale(-2) }}</textoffsety>
+            <align>left</align>
+            <aligny>center</aligny>
             <disabledcolor>00000000</disabledcolor>
             <shadowcolor>00000000</shadowcolor>
-            <textoffsetx>10</textoffsetx>
+            <textoffsetx>21</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.focus)]">script.plex/menu/row-focus-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
             <label>$INFO[{{ source }}(remainingTime)]</label>
         </control>
         <control type="button">
             <enable>false</enable>
-            <width min="32" max="420">auto</width>
+            <width min="43" max="420">auto</width>
             <height>{{ vscale(30) }}</height>
             <font>font20</font>
-            <align>center</align>
-            <aligny>top</aligny>
-            <textoffsety>{{ vscale(-2) }}</textoffsety>
-            <disabledcolor>$INFO[Window.Property(menu.accent_focus)]</disabledcolor>
+            <align>left</align>
+            <aligny>center</aligny>
+            <disabledcolor>00000000</disabledcolor>
             <shadowcolor>00000000</shadowcolor>
-            <textoffsetx>10</textoffsetx>
+            <textoffsetx>21</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.accent_focus)]">script.plex/menu/row-border-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.trigger_border)]">script.plex/menu/row-border-10.png</texturenofocus>
+            <label>$INFO[{{ source }}(remainingTime)]</label>
+        </control>
+        <control type="image">
+            <posx>10</posx>
+            <posy>{{ vscale(7) }}</posy>
+            <width>16</width>
+            <height>{{ vscale(16) }}</height>
+            <aspectratio>keep</aspectratio>
+            <texture colordiffuse="E6FFFFFF">script.plex/media_info_pills/clock.png</texture>
+        </control>
+        <control type="label">
+            <posx>32</posx>
+            <posy>0</posy>
+            <width min="12" max="378">auto</width>
+            <height>{{ vscale(30) }}</height>
+            <font>font20</font>
+            <align>left</align>
+            <aligny>center</aligny>
+            <textcolor>FFF2F2F4</textcolor>
+            <shadowcolor>00000000</shadowcolor>
             <label>$INFO[{{ source }}(remainingTime)]</label>
         </control>
     </control>
     <control type="label">
-        <width min="12" max="400">auto</width>
+        <width min="12" max="378">auto</width>
         <height>{{ vscale(30) }}</height>
         <font>font20</font>
         <textcolor>00000000</textcolor>

@@ -38,6 +38,9 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         self.anchor = kwargs.get('anchor')
         if self.viaOSD and not self.anchor:
             self.anchor = OSD_MENU_ANCHOR
+        if self.anchor:
+            from . import windowutils
+            windowutils.setSidebarFocus('')
         self.parent = kwargs.get('parent')
         self.sessionID = None
         if self.parent and self.parent.player:

@@ -1681,8 +1681,9 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
             options.append(dropdown.SEPARATOR)
 
         options.append({'key': 'to_show', 'display': T(32323, 'Go To Show')})
-        options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(
-            self.show_.getLibrarySectionTitle())})
+        section_title = self.show_.getLibrarySectionTitle() if self.show_ else ''
+        if section_title:
+            options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(section_title)})
 
         if 'items' in util.getSetting('cache_requests'):
             options.append({'key': 'cache_reset', 'display': T(33728, "Clear cache for item")})

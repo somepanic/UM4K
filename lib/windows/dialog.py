@@ -183,6 +183,9 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         # on_back(): new (options, selected_idx[, heading]) to return to a parent level, or None to close
         self.onBack = kwargs.get('on_back')
         self.anchor = kwargs.get('anchor')
+        if self.anchor and not kwargs.get('beside_sidebar'):
+            from . import windowutils
+            windowutils.setSidebarFocus('')
         self.radio = bool(kwargs.get('radio'))
         neutral = kwargs.get('neutral')
         self.neutralPalette = (not self.nonPlayback) if neutral is None else bool(neutral)

@@ -58,6 +58,36 @@ class UnmappedTest(KodiTestCase):
         self.assertEqual((logged('not mapped yet: /library/onDeck'), session.calls), (1, []))
 
 
+class SectionInfoTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+
+    def test_section_info_route_resolves_library_title_and_type(self):
+        libs = {'items': [{'id': '2', 'name': '2160p Movies', 'type': 'movies'}]}
+        server, _ = make_server({'GET /api/v2/user/libraries': libs})
+
+        root = server.query('/library/sections/2')
+
+        self.assertEqual((root.attrib.get('title1'), root.attrib.get('type')), ('2160p Movies', 'movie'))
+
+    def test_get_library_section_title_resolves_or_returns_empty_string_never_none(self):
+        libs = {'items': [{'id': '2', 'name': '2160p Movies', 'type': 'movies'}]}
+        detail_movie = dict(movie(1, '1917'), versions=[])
+        server, _ = make_server({
+            'GET /api/v2/user/libraries': libs,
+            'GET /api/v2/catalog/items/movie-1': detail_movie,
+        })
+
+        item = server.getObject('/library/metadata/movie-1')
+        item.librarySectionID = '2'
+        self.assertEqual(item.getLibrarySectionTitle(), '2160p Movies')
+
+        orphan = server.getObject('/library/metadata/movie-1')
+        orphan.librarySectionID = '999'
+        self.assertEqual(orphan.getLibrarySectionTitle(), '')
+
+
 class GetObjectTest(KodiTestCase):
     def setUp(self):
         super().setUp()
