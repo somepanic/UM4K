@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="script.unimod"
+<addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.0~rc2"
+       version="2.1.1"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,10 +35,11 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
-- Modern (2027): Unified palette-matched menus, pills, drawers, sidebar, and compact video playback OSD with zero frame-0 flash and live button anchoring.
-- Versions: Redesigned 2-line radio picker with edition drill-in, row-tracking File details card, and Jellyfin MediaStreams hydration.
+- Add-on ID restored to script.plexmod in preparation for the PM4K mergeback.
+- Modern (2027): Unified palette-matched floating menus (64px rows, 96% opacity, zero frame-0 flash, no sidebar bleed), right-edge File Info and Summary drawers, readable clock-icon remaining-time pill, and refreshed Now Playing video OSD.
+- Versions: 2-line radio picker with edition drill-in, row-tracking File details card, and Jellyfin MediaStreams hydration.
+- Silo: Skinned Server Connect screen with LAN discovery, Home hero descriptions and ratings, and resolved library titles in More menus.
 - Home: Graceful poster fallback for broken Continue Watching artwork plus optional Continue Watching cover art toggle.
-- Silo: Skinned in-app Server Connect screen with automatic LAN server discovery.
         </news>
         <assets>
             <icon>pendulum-soft-tips.png</icon>

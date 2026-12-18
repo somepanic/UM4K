@@ -73,15 +73,14 @@ class AddonIdTest(unittest.TestCase):
         finally:
             shutil.rmtree(target, ignore_errors=True)
 
-    def test_addon_installs_under_its_own_id_beside_pm4k(self):
+    def test_addon_installs_under_pm4k_stock_id(self):
         """
-        Kodi keys an add-on by its ID. Shipped as "script.plexmod", UM4K would replace PM4K on install and PM4K's
-        updates would replace UM4K, so the two could never sit side by side.
+        Pendulum ships under PM4K's stock add-on ID ("script.plexmod") for the PM4K mergeback.
         """
         with open(os.path.join(REPO_ROOT, "addon.xml"), encoding="utf-8") as fp:
             match = re.search(r'<addon\s+id="([^"]+)"', fp.read())
         self.assertIsNotNone(match)
-        self.assertEqual(match.group(1), "script.unimod")
+        self.assertEqual(match.group(1), "script.plexmod")
 
 
 class LogPrefixTest(KodiTestCase):
@@ -101,11 +100,10 @@ class LogPrefixTest(KodiTestCase):
             log_error("probe three")
         service_log("probe four")
 
-        self.assertTrue(ENV.logged("script.unimod: probe one"))
-        self.assertTrue(ENV.logged("script.unimod: ERROR: probe two - boom"))
-        self.assertTrue(ENV.logged("script.unimod: ERROR: probe three"))
-        self.assertTrue(ENV.logged("script.unimod/Updater: probe four"))
-        self.assertEqual([msg for msg, _level in ENV.log_lines if "script.plexmod" in msg], [])
+        self.assertTrue(ENV.logged("script.plexmod: probe one"))
+        self.assertTrue(ENV.logged("script.plexmod: ERROR: probe two - boom"))
+        self.assertTrue(ENV.logged("script.plexmod: ERROR: probe three"))
+        self.assertTrue(ENV.logged("script.plexmod/Updater: probe four"))
 
     def test_no_log_message_names_the_stock_addon(self):
         found = []
