@@ -388,7 +388,7 @@ class PlexObject(Checks):
                 title = data.attrib.get('title1')
                 if title:
                     self.librarySectionTitle = title
-        return str(title)
+        return str(title or '')
 
     def getLibrarySectionType(self):
         type_ = self.get('librarySectionType')
