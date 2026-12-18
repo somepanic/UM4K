@@ -70,14 +70,8 @@ FLOATING_DIALOG_NAME_TOKENS = ("dialog", "dropdown", "menu", "picker", "card_lis
 # All Modern (2027) floating dialog templates carry a frame-0 initialized guard.
 KNOWN_MISSING_FRAME0_GUARD: frozenset[str] = frozenset()
 
-# Shrinking baseline of legacy hardcoded fills in compiled modern-2027 XML.
-# Wave 1 PRs (PR-2, PR-4, PR-5) must remove cleaned files/counts as they land.
-LEGACY_CHROME_ALLOWLIST = {
-    "info": {"40000000": 1},
-    "listview-16x9": {"40000000": 3},
-    "listview-square": {"40000000": 3},
-    "video_current_playlist": {"40000000": 3},
-}
+# All compiled Modern (2027) XML templates are free of legacy hardcoded fills.
+LEGACY_CHROME_ALLOWLIST: dict[str, dict[str, int]] = {}
 
 # Modern (2027) dialog classes required to call menu_colors.apply_palette()
 # in onFirstInit(): class_name -> relative path under REPO_ROOT.
@@ -87,7 +81,9 @@ AUDITED_DIALOG_CLASSES = {
     "DropdownDialog": os.path.join("lib", "windows", "dropdown.py"),
     "MediaDetailsDialog": os.path.join("lib", "windows", "info.py"),
     "SummaryDialog": os.path.join("lib", "windows", "info.py"),
+    "InfoWindow": os.path.join("lib", "windows", "info.py"),
     "OptionsDialog": os.path.join("lib", "windows", "optionsdialog.py"),
+    "PlaylistDialog": os.path.join("lib", "windows", "seekdialog.py"),
 }
 
 # All audited Modern (2027) dialogs now apply menu_colors.apply_palette() in onFirstInit().

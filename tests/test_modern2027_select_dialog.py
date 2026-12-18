@@ -523,3 +523,35 @@ class Modern2027SelectDialogTest(KodiTestCase):
         _, refresh_y = controls2[320].setPosition.call_args[0]
         self.assertEqual(refresh_y, expected_y2)
         self.assertEqual(w2.getProperty('detail.title'), 'Next Detail 15')
+
+    def test_detail_card_scales_height_for_taller_fallback_skin_fonts(self):
+        long_name = (
+            'Eragon (2006) [imdbid-tt0449010] - '
+            '{UNRATED} [MA][WEBDL-1080p][EAC3 5.1][x264 8bit]-IndianaJones.mkv'
+        )
+        opts = [
+            (
+                0,
+                ('1080p', 'SDR · EAC3 5.1'),
+                True,
+                {
+                    'radio': '1',
+                    'detail.title': '1080p',
+                    'detail.tech': '8.179 Mbps · 7.4 GB · h264 · 2h0m',
+                    'detail.file': long_name,
+                },
+            ),
+        ]
+        w, controls = picker(opts, non_playback=True, anchor=(250, 560, 'top-left'))
+        for cid in (320, 321, 322, 323, 324):
+            controls[cid] = mock.Mock()
+
+        with mock.patch.object(dialog.skin_fonts, 'line_height', return_value=30.0) as lh_mock:
+            w.showOptions()
+
+        lh_mock.assert_called_with('font8', dialog.SelectDialog.DETAIL_LINE_HEIGHT)
+        file_h = controls[323].setHeight.call_args[0][0]
+        backdrop_h = controls[321].setHeight.call_args[0][0]
+        # 3 wrapped lines at 30px + 8px padding = 98px minimum so line 2/3 never clip
+        self.assertGreaterEqual(file_h, 98)
+        self.assertGreaterEqual(backdrop_h, 72 + file_h + 18)

@@ -16,7 +16,7 @@ from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_AT
 from six.moves import range
 
 import lib.cache
-from lib import util
+from lib import menu_colors, util
 from lib.kodijsonrpc import builtin
 from lib.util import T
 from lib.language_util import getNativeLanguages
@@ -3094,6 +3094,8 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
         self.playlist = self.handler.playlist
 
     def onFirstInit(self):
+        if kodigui.themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=True)
         self.handler.player.on('playlist.changed', self.playQueueCallback)
         self.handler.player.on('session.ended', self.sessionEnded)
         self.playlistListControl = kodigui.ManagedControlList(self, self.PLAYLIST_LIST_ID, 6)
