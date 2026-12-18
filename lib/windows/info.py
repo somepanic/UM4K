@@ -217,6 +217,7 @@ class MediaDetailsDialog(kodigui.BaseDialog):
         menu_colors.apply_palette(self, neutral=False)
         self.setProperty('heading', T(35059, 'File info'))
         self.setProperty('info', formatMediaDetails(self.video, hide_chapter_names=self.hideChapterNames))
+        self.setProperty('initialized', '1')
         # the text box isn't in Kodi's focus chain, its scrollbar (101) is: focused, so a long one scrolls
         self.setFocusId(101)
 
@@ -255,6 +256,7 @@ class SummaryDialog(kodigui.BaseDialog):
         self.setProperty('title', self.title or '')
         self.setProperty('subtitle', self.subtitle or '')
         self.setProperty('info', util.widenParagraphBreaks(self.info) if self.info else '')
+        self.setProperty('initialized', '1')
         # the summary's scrollbar takes focus so a long one scrolls: under a one- or two-line heading (101 with a
         # subtitle, 102 without), shown by the subtitle property just set - focus is refused until it shows
         scrollbar = 101 if self.subtitle else 102

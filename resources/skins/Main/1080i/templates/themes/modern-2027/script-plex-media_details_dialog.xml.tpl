@@ -2,11 +2,11 @@
 {% block window_animation %}{% include "includes/dialog_close_fade.xml.tpl" %}{% endblock %}
 {% block backgroundcolor %}{% endblock %}
 {% block controls %}
-<!-- Full-height left-edge translucent slide-out drawer for MediaDetailsDialog (info.py).
-     Uses the active host menu.* palette (menu.surface fill, 1px right-edge menu.border hairline,
-     right-edge drop shadow) with zero full-screen dim, and WindowOpen/WindowClose slide animations
-     gated on core.panel_crossfade. -->
-<control type="group">
+<!-- Full-height right-edge translucent slide-out drawer for MediaDetailsDialog (info.py).
+     Uses the active host menu.* palette (menu.surface fill, 1px left-edge menu.border hairline,
+     left-edge drop shadow) with zero full-screen dim, gated on initialized, and Visible/WindowClose
+     slide animations gated on core.panel_crossfade. -->
+<control type="group" id="200">
 {% include "includes/drawer_panel.xml.tpl" %}
     {% include "includes/dlg_title.xml.tpl" with prop="heading" %}
     {% include "includes/menu_rule.xml.tpl" with visible="" & x=24 & y=vscale(66) & width=592 %}
