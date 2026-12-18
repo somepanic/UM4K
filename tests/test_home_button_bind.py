@@ -2,8 +2,9 @@
 """
 Mapped Home button (Settings -> UI -> Map key to home / util.HOME_BUTTON_MAPPED):
 - Works from any window regardless of the key's default Kodi action (keyboard Home / ACTION_FIRST_PAGE,
-  ACTION_CONTEXT_MENU, etc.), without first running the window's own action handler.
-- Skips builtin actions and busy/shutdown/section-reorder states.
+  ACTION_CONTEXT_MENU, or RunScript/ACTION_BUILT_IN_FUNCTION for the exact mapped button code), without
+  first running the window's own action handler.
+- Skips non-Home builtin actions (like ShutDown or longpress MODIFIER_LONG) and busy/shutdown/reorder states.
 - HomeWindow.goHome() on the Modern (2027) rail routes cleanly through go_root, cancelling pending section
   changes and clearing stale _previousSidebarFocus so focus lands on Home (0), not bottomItem.
 - Modern (2027) SettingsPickerDialog handles the bound Home key by closing nested pickers and returning to Home.
@@ -75,7 +76,7 @@ class MappedHomeDispatchTest(KodiTestCase):
         win.goHome.assert_called_once_with(with_root=True)
         win.hubMenu.assert_not_called()
 
-    def test_mapped_home_button_ignored_when_busy_or_reordering_or_builtin(self):
+    def test_mapped_home_button_ignored_when_busy_or_reordering(self):
         for attr, value in (('_ignoreInput', True), ('_shuttingDown', True),
                             ('movingSection', object()), ('changingServer', True)):
             with self.subTest(attr=attr):
@@ -84,9 +85,29 @@ class MappedHomeDispatchTest(KodiTestCase):
                 win.onAction(Act(xbmcgui.ACTION_FIRST_PAGE, HOME_KEY_CODE))
                 win.goHome.assert_not_called()
 
+    def test_builtin_action_triggers_go_home_only_for_exact_mapped_button_code(self):
+        # CoreELEC/Ugoos keymaps bind <browser_home> to RunScript(pm4k_home.py), which arrives
+        # as ACTION_BUILT_IN_FUNCTION with the key's button code (and MODIFIER_LONG on longpress).
         win = self._make_home()
         win.onAction(Act(kodigui.ACTION_BUILT_IN_FUNCTION, HOME_KEY_CODE))
-        win.goHome.assert_not_called()
+        win.goHome.assert_called_once_with(with_root=True)
+
+        # Long-press (MODIFIER_LONG) or another builtin (e.g. ShutDown on power key) must still be skipped
+        for button_code in (HOME_KEY_CODE | actions.MODIFIERS['MODIFIER_LONG'][0], 61999, 0):
+            with self.subTest(button_code=button_code):
+                win = self._make_home()
+                win.onAction(Act(kodigui.ACTION_BUILT_IN_FUNCTION, button_code))
+                win.goHome.assert_not_called()
+                win.checkHubItem.assert_not_called()
+
+        # Also works on MultiWindow (LibraryWindow) when mapped key arrives as ACTION_BUILT_IN_FUNCTION
+        lib_win = library.LibraryWindow.__new__(library.LibraryWindow)
+        lib_win.sidebarList = None
+        lib_win.dragging = False
+        lib_win.goHome = mock.Mock()
+        lib_win._currentOnAction = mock.Mock()
+        lib_win.onAction(Act(kodigui.ACTION_BUILT_IN_FUNCTION, HOME_KEY_CODE))
+        lib_win.goHome.assert_called_once_with(with_root=True)
 
     def test_keyboard_home_key_on_detail_screens_goes_home_without_calling_prev(self):
         for cls in (preplay.PrePlayWindow, episodes.EpisodesWindow, subitems.ShowWindow, tracks.AlbumWindow):

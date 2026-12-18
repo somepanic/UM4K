@@ -598,9 +598,6 @@ def _matchesHomeButton(action):
     mapped = util.HOME_BUTTON_MAPPED
     if mapped is None:
         return False
-    getId = getattr(action, 'getId', None)
-    if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
-        return False
     getButtonCode = getattr(action, 'getButtonCode', None)
     if getButtonCode is None:
         return False
@@ -617,13 +614,10 @@ def _skippingBuiltins(onAction):
     list call holds the GIL while it waits for Kodi's main thread (a control from getControl() has
     no language hook, so nothing releases it: Kodi's PythonSwig.cpp.template sets one up for
     constructors and module functions only), and Kodi's main thread waited for the GIL. Kodi
-    handles a builtin itself, and none of our windows act on one."""
+    handles a builtin itself, and none of our windows act on one, except a user's mapped Home
+    button (e.g. RunScript(pm4k_home.py)), whose exact button code is checked first."""
     @functools.wraps(onAction)
     def onActionSkippingBuiltins(self, action):
-        # getattr: our own code passes a bare action ID now and then (EpisodesWindow)
-        getId = getattr(action, 'getId', None)
-        if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
-            return
         if (isinstance(self, XMLBase)
                 and not getattr(self, '_ignoreInput', False)
                 and not getattr(self, '_shuttingDown', False)
@@ -631,6 +625,10 @@ def _skippingBuiltins(onAction):
                 and not getattr(self, 'movingSection', None)
                 and not getattr(self, 'changingServer', False)
                 and XMLBase.goHomeAction(self, action)):
+            return
+        # getattr: our own code passes a bare action ID now and then (EpisodesWindow)
+        getId = getattr(action, 'getId', None)
+        if getId is not None and getId() == ACTION_BUILT_IN_FUNCTION:
             return
         return onAction(self, action)
     onActionSkippingBuiltins._skipsBuiltins = True
