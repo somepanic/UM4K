@@ -1,7 +1,7 @@
 # coding=utf-8
 import threading
 
-from lib import util
+from lib import spoiler_blur, util
 from lib.data_cache import dcm
 from lib.genres import GENRES_TV_BY_SYN
 from plexnet import util as pnUtil
@@ -218,7 +218,11 @@ class SpoilersMixin(object):
                     return obj.get('grandparentArt') or obj.get('grandparentThumb'), {}
                 return obj.thumb, blur and {"blur": util.addonSettings.episodeNoSpoilerBlur} or {}
             if self.noImages and self.spoilerCovered(obj):
-                return getattr(obj, 'grandparentArt', None) or obj.defaultThumb, {}
+                safe = getattr(obj, 'grandparentArt', None) or obj.defaultThumb
+                ep_thumb = getattr(obj, 'thumb', None)
+                if safe and ep_thumb and safe == ep_thumb and not getattr(getattr(obj, 'server', None), 'blursImages', True):
+                    safe = self.spoilerFallbackArt(obj)
+                return safe, {}
         return obj.defaultArt or obj.defaultThumb, {}
 
     def wideArtPosterFallback(self, obj, selected_thumb, row_identifier=None):
@@ -270,6 +274,47 @@ class SpoilersMixin(object):
                 return None
 
         return poster
+
+    @staticmethod
+    def _attr(ep, name):
+        return ep.get(name) if hasattr(ep, 'get') else getattr(ep, name, None)
+
+    @classmethod
+    def spoilerFallbackArt(cls, ep):
+        """Spoiler-safe artwork for an unwatched episode (show backdrop or show/season poster, never its still)."""
+        return cls._attr(ep, 'grandparentArt') or cls._attr(ep, 'grandparentThumb') or cls._attr(ep, 'parentThumb')
+
+    def episodeThumbURL(self, ep, width, height, blur=0, on_blurred=None):
+        """Thumbnail URL for an episode, honoring spoiler blur across every backend.
+
+        Servers with blursImages=True (Plex, Jellyfin) apply blur server-side via getImageTranscodeURL().
+        Servers with blursImages=False (Silo) never return the raw unblurred episode still when blur is
+        requested: they return a cached local Pillow-blurred JPEG if present, otherwise return spoiler-safe
+        show artwork immediately and populate the blurred JPEG asynchronously via on_blurred(path).
+        """
+        thumb = self._attr(ep, 'thumb')
+        if not blur:
+            return thumb.asTranscodedImageURL(width, height) if thumb else ''
+        server = getattr(ep, 'server', None)
+        if getattr(server, 'blursImages', True):
+            return thumb.asTranscodedImageURL(width, height, blur=blur) if thumb else ''
+        raw_url = thumb.asTranscodedImageURL(width, height) if thumb else ''
+        if raw_url:
+            cached = spoiler_blur.cached_path(raw_url, width, height, blur)
+            if cached:
+                return cached
+            if on_blurred is not None:
+                delivered = []
+
+                def _deliver(path):
+                    delivered.append(path)
+                    on_blurred(path)
+
+                spoiler_blur.blur_async(raw_url, width, height, blur, _deliver, server=server)
+                if delivered:
+                    return delivered[0]
+        fallback = self.spoilerFallbackArt(ep)
+        return fallback.asTranscodedImageURL(width, height) if fallback else ''
 
     def getThumbnailOpts(self, ep, fully_watched=None, watched=None, hide_spoilers=None):
         if not self.noImages or self.getNoSpoilers(item=ep) == "off":

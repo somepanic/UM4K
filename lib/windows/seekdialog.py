@@ -3160,10 +3160,16 @@ class PlaylistDialog(kodigui.BaseDialog, SpoilersMixin):
                     title = T(33008, '')
                 thumbnail_opts = self.getThumbnailOpts(episode, hide_spoilers=hide_spoilers)
 
+        blur = thumbnail_opts.get('blur') or 0
+        deferred = []
+        thumb = self.episodeThumbURL(
+            episode, *self.LI_AR16X9_THUMB_DIM, blur=blur,
+            on_blurred=(lambda path, d=deferred: d[0].setThumbnailImage(path) if d and not getattr(self, '_closing', False) else None) if blur else None,
+        )
         mli = kodigui.ManagedListItem(title, label2,
-                                      thumbnailImage=episode.thumb.asTranscodedImageURL(*self.LI_AR16X9_THUMB_DIM,
-                                                                                        **thumbnail_opts),
+                                      thumbnailImage=thumb,
                                       data_source=episode)
+        deferred.append(mli)
         mli.setProperty('track.duration', util.durationToShortText(episode.duration.asInt()))
         mli.setProperty('video', '1')
         mli.setProperty('unwatched', not episode.isWatched and '1' or '')

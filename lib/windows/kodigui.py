@@ -953,7 +953,14 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         Checked one at a time: PlexObject.get() wraps a missing key's default in a PlexValue, and PlexValue(None)
         is the truthy string "None"."""
         art = None
-        for key in ('art', 'parentArt', 'grandparentArt'):
+        hide_ep_art = (
+            getattr(ds, 'TYPE', None) == 'episode'
+            and getattr(self, 'noImages', False)
+            and hasattr(self, 'spoilerCovered')
+            and self.spoilerCovered(ds)
+        )
+        keys = ('grandparentArt', 'parentArt') if hide_ep_art else ('art', 'parentArt', 'grandparentArt')
+        for key in keys:
             candidate = ds.get(key)
             if candidate:
                 art = candidate

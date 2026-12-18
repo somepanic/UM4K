@@ -1237,7 +1237,16 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     if self.noTitles:
                         title = T(33008, '')
                     thumbnailOpts = self.getThumbnailOpts(pi, hide_spoilers=hideSpoilers)
-            thumb = pi.thumb.asTranscodedImageURL(*self.CHAPTER_THUMB_DIM, **thumbnailOpts)
+            blur = thumbnailOpts.get('blur') or 0
+            deferred = []
+            thumb = self.episodeThumbURL(
+                pi, *self.CHAPTER_THUMB_DIM, blur=blur,
+                on_blurred=(lambda path, d=deferred: d[0].setThumbnailImage(path) if d and not getattr(self, '_closing', False) else None) if blur else None,
+            )
+            mli = kodigui.ManagedListItem(title, thumbnailImage=thumb, data_source=index,
+                                          properties={'sub': u' • '.join(part for part in sub if part)})
+            deferred.append(mli)
+            return mli
         elif pi.type in ('movie', 'clip'):
             title = pi.title
             sub = (pi.year and u'{0}'.format(pi.year) or '', duration)

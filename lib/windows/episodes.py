@@ -1964,13 +1964,18 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
                                          video.summary.strip().replace('\t', ' '))
 
             if "thumbnail" in types:
+                opts = self.getThumbnailOpts(video, fully_watched=fully_watched, watched=watched,
+                                             hide_spoilers=hide_spoilers)
+                blur = opts.get('blur') or 0
+
+                def _apply_blurred(path, mli=mli, video=video):
+                    if not getattr(self, 'closing', False) and self.spoilerScreenOpen() and mli.dataSource is video \
+                            and self.noImages and self.hideSpoilers(video):
+                        mli.setThumbnailImage(path)
+
                 methods.append(("setThumbnailImage",
-                                video.thumb.asTranscodedImageURL(
-                                    *self.THUMB_AR16X9_DIM,
-                                    **self.getThumbnailOpts(video, fully_watched=fully_watched, watched=watched,
-                                                            hide_spoilers=hide_spoilers)
-                                )
-                                ))
+                                self.episodeThumbURL(video, *self.THUMB_AR16X9_DIM, blur=blur,
+                                                     on_blurred=_apply_blurred if blur else None)))
 
         for property, value in properties.items():
             mli.setProperty(property, value)
@@ -1980,7 +1985,10 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
 
     def setItemInfo(self, video, mli):
         # video.reload(checkFiles=1)
-        mli.setProperty('background', util.backgroundFromArt(video.art, width=self.width, height=self.height))
+        bg_art = video.art
+        if self.noImages and self.noSpoilers != "off" and self.hideSpoilers(video):
+            bg_art = video.get('grandparentArt') or video.get('parentArt') or video.art
+        mli.setProperty('background', util.backgroundFromArt(bg_art, width=self.width, height=self.height))
         mli.setProperty('show.title', video.grandparentTitle or (self.show_.title if self.show_ else ''))
         mli.setProperty('duration', util.durationToText(video.duration.asInt()))
         mli.setProperty('video.rendering', video.videoCodecRendering)
