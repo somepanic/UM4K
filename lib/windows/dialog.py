@@ -100,8 +100,6 @@ def _cascadedPanelOrigin(parent, panel_w, panel_h):
     )
     if bottom_aligned:
         raw_y = py + ph - panel_h
-    elif hasattr(parent, '_focusedDetailRowY') and isinstance(getattr(parent, 'lastSelectedItem', None), int):
-        raw_y = parent._focusedDetailRowY(parent.lastSelectedItem)
     else:
         raw_y = py
 
@@ -391,8 +389,9 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         if kwargs.get('nested'):
             self.setProperty('nested', '1')
         if kwargs.get('beside_sidebar') and not kwargs.get('anchor'):
-            self._besideSidebar = True
-            self.setProperty('beside_sidebar', '1')
+            if not (submenuStyle() == SUBMENU_CASCADE and OPEN_FLOATING_MENUS):
+                self._besideSidebar = True
+                self.setProperty('beside_sidebar', '1')
 
     def fitFrame(self, rows):
         """Size and position the Modern (2027) floating frame to fit rows (up to MAX_ROWS, then it scrolls)."""

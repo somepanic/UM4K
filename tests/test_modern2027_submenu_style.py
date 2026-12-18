@@ -109,6 +109,7 @@ class SubmenuReplaceAndCascadeBehaviorTest(KodiTestCase):
             lvl1.onFirstInit()
             self.assertEqual((lvl1.getProperty('covered'), lvl1.getProperty('submenu.hidden')), ('', ''))
             self.assertEqual(lvl1._frameRect[0], 325)
+            self.assertEqual(lvl1._frameRect[1], dialog.UserMenuDialog.FRAME_TOP)
 
             lvl2, _ = _make_dialog(settings.SettingsPickerDialog, heading='User Interface', beside_sidebar=True)
             lvl2.onFirstInit()
@@ -138,33 +139,45 @@ class SubmenuReplaceAndCascadeBehaviorTest(KodiTestCase):
             mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
             mock.patch.object(util, 'CRON', mock.Mock()),
         ):
-            # Level 1: UserMenuDialog (325..649)
-            user_menu, _ = _make_dialog(dialog.UserMenuDialog, heading='')
+            # Level 1: UserMenuDialog (325..649, top at 42 aligned with sidebar user card)
+            user_menu, _ = _make_dialog(
+                dialog.UserMenuDialog,
+                heading='',
+                options=[('switch', 'Switch User'), ('wt', 'Watch together'), ('type', 'Change server type'), ('settings', 'Settings')],
+            )
             user_menu.onFirstInit()
+            user_menu.lastSelectedItem = 3  # 'Settings' row
             self.assertEqual(user_menu._frameRect[0], 325)
+            self.assertEqual(user_menu._frameRect[1], 42)
             self.assertEqual(user_menu._frameRect[2], 324)
 
-            # Level 2: Settings sections cascades right beside UserMenu (649 + 16 = 665)
+            # Level 2: Settings sections cascades right beside UserMenu (649 + 16 = 665), top-aligned at y=42
             lvl2, _ = _make_dialog(settings.SettingsPickerDialog, heading='Settings', beside_sidebar=True)
+            self.assertEqual(lvl2.getProperty('beside_sidebar'), '')
             lvl2.onFirstInit()
             self.assertEqual(user_menu.getProperty('covered'), '1')
             self.assertEqual(user_menu.getProperty('submenu.hidden'), '')
             self.assertEqual(lvl2.getProperty('beside_sidebar'), '')
             self.assertEqual(lvl2._frameRect[0], 665)
+            self.assertEqual(lvl2._frameRect[1], 42)
 
-            # Level 3: User Interface cascades right beside Settings (665 + 424 + 16 = 1105)
+            # Level 3: User Interface cascades right beside Settings (665 + 424 + 16 = 1105), still top-aligned at y=42
+            lvl2.lastSelectedItem = 1
             lvl3, _ = _make_dialog(settings.SettingsPickerDialog, heading='User Interface', beside_sidebar=True)
             lvl3.onFirstInit()
             self.assertEqual(lvl2.getProperty('covered'), '1')
             self.assertEqual(lvl2.getProperty('submenu.hidden'), '')
             self.assertEqual(lvl3._frameRect[0], 1105)
+            self.assertEqual(lvl3._frameRect[1], 42)
 
-            # Level 4: Theme value picker continues fanning right, clamped cleanly at 1896 - 424 = 1472
+            # Level 4: Theme value picker continues fanning right, clamped cleanly at 1896 - 424 = 1472, y=42
+            lvl3.lastSelectedItem = 2
             lvl4, _ = _make_dialog(settings.SettingsPickerDialog, heading='Theme', beside_sidebar=True)
             lvl4.onFirstInit()
             self.assertEqual(lvl3.getProperty('covered'), '1')
             self.assertEqual(lvl3.getProperty('submenu.hidden'), '')
             self.assertEqual(lvl4._frameRect[0], 1472)
+            self.assertEqual(lvl4._frameRect[1], 42)
 
             # Companion description card follows cascaded Settings frame rather than hardcoded DESC_X=769
             lvl4.onClosed()

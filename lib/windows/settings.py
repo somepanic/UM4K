@@ -1808,6 +1808,8 @@ class SettingsPickerDialog(dialog.SelectDialog):
     """
     xmlFile = 'script-plex-settings_picker.xml'
 
+    # Align panel top with the sidebar user card and UserMenuDialog (y=42)
+    FRAME_TOP = 42
     _aboutValue = ''
     _descPos = None
     _aboutPos = None
