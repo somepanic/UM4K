@@ -535,6 +535,23 @@ class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
             self.assertIn("$INFO[Window.Property(menu.accent_focus)]", xml, name)
             self.assertNotIn("E60A0F0D", xml, name)
 
+    def test_remaining_time_pill_uses_readable_chip_with_clock_icon(self):
+        for name in ("pre_play", "episodes", "home"):
+            root = self.trees[name]
+            rem_groups = [
+                ctrl
+                for ctrl in root.iter("control")
+                if ctrl.attrib.get("type") == "grouplist"
+                and "remainingTime" in (ctrl.findtext("visible") or "")
+            ]
+            self.assertTrue(rem_groups, f"{name} missing remainingTime pill grouplist")
+            for grp in rem_groups:
+                xml = ET.tostring(grp, encoding="unicode")
+                self.assertIn("menu.chip", xml, name)
+                self.assertNotIn("menu.focus", xml, name)
+                self.assertNotIn("menu.accent_focus", xml, name)
+                self.assertIn("script.plex/media_info_pills/clock.png", xml, name)
+
     def test_narrow_group_auto_width_buttons_declare_min_and_max(self):
         """Auto-width buttons inside narrow <group> wrappers must set min/max.
 
