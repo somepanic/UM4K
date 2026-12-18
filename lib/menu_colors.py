@@ -38,10 +38,10 @@ KEYS = (
     'menu.trigger_border',
 )
 
-# Zero-chroma neutral charcoal palette (~90% opaque E6 surface) for OLED black,
+# Zero-chroma neutral charcoal palette (~96% opaque F5 surface) for OLED black,
 # neutral gray static backgrounds, achromatic artwork, and all in-playback OSD menus.
 NEUTRAL_PALETTE = {
-    'menu.surface': 'E61E1E20',
+    'menu.surface': 'F51E1E20',
     'menu.border': '26FFFFFF',
     'menu.sheen': '14FFFFFF',
     'menu.focus': 'FF4B4B50',
@@ -183,7 +183,7 @@ def _build_tonal_palette(hue, sat):
     chevron_rgb = colorsys.hsv_to_rgb(hue, s_base * 0.40, 0.86)
 
     return {
-        'menu.surface': _argb(0xE6 / 255.0, surf_rgb),
+        'menu.surface': _argb(0xF5 / 255.0, surf_rgb),
         'menu.border': _argb(0x2E / 255.0, border_rgb),
         'menu.sheen': _argb(0x14 / 255.0, sheen_rgb),
         'menu.focus': _argb(1.0, focus_rgb),

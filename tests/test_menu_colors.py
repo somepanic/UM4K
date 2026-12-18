@@ -41,7 +41,7 @@ class MenuColorsTest(KodiTestCase):
         warm_corners = ('FF4B201A', 'FF3C1C1F', 'FF481F1B', 'FF351A22')
         pal = menu_colors.derive_palette(corners=warm_corners, dynamic=True, static_hex='ff352630', neutral=True)
         self.assertEqual(pal, menu_colors.NEUTRAL_PALETTE)
-        self.assertTrue(pal['menu.surface'].startswith('E6'))
+        self.assertTrue(pal['menu.surface'].startswith('F5'))
         for key in ('menu.surface', 'menu.focus', 'menu.text', 'menu.subtext', 'menu.chip', 'menu.trigger'):
             r, g, b = _rgb(pal[key])
             _, s, _ = colorsys.rgb_to_hsv(r, g, b)
@@ -76,7 +76,7 @@ class MenuColorsTest(KodiTestCase):
         for fmt in ('#352630', '352630', 'ff352630', '0xff352630'):
             pal = menu_colors.derive_palette(corners=(), dynamic=False, static_hex=fmt)
             self.assertNotEqual(pal, menu_colors.NEUTRAL_PALETTE)
-            self.assertTrue(pal['menu.surface'].startswith('E6'))
+            self.assertTrue(pal['menu.surface'].startswith('F5'))
             self.assertTrue(pal['menu.focus'].startswith('FF'))
             src_h, _, _ = colorsys.rgb_to_hsv(0x35 / 255.0, 0x26 / 255.0, 0x30 / 255.0)
             surf_h, surf_s, surf_v = colorsys.rgb_to_hsv(*_rgb(pal['menu.surface']))
@@ -96,7 +96,7 @@ class MenuColorsTest(KodiTestCase):
         for name, corners in cases:
             pal = menu_colors.derive_palette(corners=corners, dynamic=True)
             self.assertNotEqual(pal, menu_colors.NEUTRAL_PALETTE, name)
-            self.assertTrue(pal['menu.surface'].startswith('E6'))
+            self.assertTrue(pal['menu.surface'].startswith('F5'))
             hues[name] = colorsys.rgb_to_hsv(*_rgb(pal['menu.focus']))[0]
         self.assertGreater(_hue_dist(hues['jellyfin-blue'], hues['plex-warm']), 0.15)
         self.assertGreater(_hue_dist(hues['plex-warm'], hues['silo-teal']), 0.15)

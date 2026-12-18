@@ -105,7 +105,7 @@
          from the sidebar or over one that did: the pickers, the sidebar's menu, Settings and Kodi's number pad
          and yes/no box it opens, the card list, the confirm box, the user menu, the file browser. Not Map key to
          home's key capture (settings.SchnorchelDialog): it's DialogNotification.xml, the toasts' window too. -->
-    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-settings_select_dialog.xml) | Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
+    {% with sidebar_open = "[ControlGroup(9000).HasFocus(0) | [!String.IsEmpty(Window(10000).Property(script.plex.sidebar_focus)) + [Window.IsVisible(script-plex-card_list.xml) | Window.IsVisible(script-plex-options_dialog.xml) | Window.IsVisible(script-plex-user_menu.xml) | Window.IsVisible(script-plex-sidebar_menu.xml) | Window.IsVisible(script-plex-settings_picker.xml) | Window.IsVisible(filebrowser) | Window.IsVisible(numericinput) | Window.IsVisible(yesnodialog)]]]" %}
     {% if sidebar_search_id %}
     <!-- Search as a button of its own above the list (Home's 203), drawn like the list's rows: Home's section list
          holds its sections alone. -->

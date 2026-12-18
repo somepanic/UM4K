@@ -158,6 +158,44 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         screen.trackSidebarFocus(302)
         self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
 
+    def test_setup_sidebar_and_anchored_dialogs_clear_stale_sidebar_focus(self):
+        from lib.windows import dialog, playersettings
+
+        windowutils.setSidebarFocus('list')
+        screen = Screen()
+        screen.setupSidebar()
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+        windowutils.setSidebarFocus('list')
+        dialog.SelectDialog(
+            'script-plex-settings_select_dialog.xml', '', 'Main', '1080i',
+            heading='Choose action', options=[('a', 'A')], non_playback=True,
+            anchor=(315, 660, 'top-left'),
+        )
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+        windowutils.setSidebarFocus('list')
+        video = SimpleNamespace(mediaChoice=True)
+        playersettings.VideoSettingsDialog(
+            'script-plex-video_settings_dialog.xml', '', 'Main', '1080i',
+            video=video, non_playback=True, anchor=(175, 660, 'top-left'),
+        )
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), '')
+
+    def test_sidebar_does_not_open_for_anchored_select_dialogs(self):
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        for name in ('script-plex-home.xml', 'script-plex-pre_play.xml', 'script-plex-episodes.xml'):
+            with open(os.path.join(target, name), 'r', encoding='utf-8') as fp:
+                xml_text = fp.read()
+            sidebar_xml = ET.tostring(
+                ET.fromstring(xml_text).find(".//control[@id='9000']"), encoding='unicode'
+            )
+            self.assertNotIn('script-plex-settings_select_dialog.xml', sidebar_xml, name)
+            self.assertIn('script-plex-sidebar_menu.xml', sidebar_xml, name)
+            self.assertIn('script-plex-user_menu.xml', sidebar_xml, name)
+
 
 class HomeSidebarTest(KodiTestCase):
     def test_a_share_going_down_or_back_up_redraws_the_other_screens_sidebars(self):

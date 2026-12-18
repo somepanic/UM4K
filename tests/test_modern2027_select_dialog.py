@@ -161,7 +161,7 @@ class Modern2027SelectDialogTest(KodiTestCase):
             browse, _ = picker([('a', 'A')], non_playback=True)
             browse.applyMenuPalette()
             self.assertNotEqual(browse.getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
-            self.assertTrue(browse.getProperty('menu.surface').startswith('E6'))
+            self.assertTrue(browse.getProperty('menu.surface').startswith('F5'))
 
     def test_left_closes_and_right_opens_more_row(self):
         w, _ = picker([('a', 'Sub', False, {'more': '1'})], non_playback=True)

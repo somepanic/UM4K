@@ -13,6 +13,9 @@
          positioned on frame 0 so slower devices never flash at the right edge first. -->
     <animation effect="slide" end="{{ 337 - frame_x }},0" time="0" condition="!String.IsEmpty(Window.Property(beside_sidebar))">Conditional</animation>
     {% endif %}
+    {% if core.panel_crossfade %}
+    <animation effect="fade" start="0" end="100" time="90">Visible</animation>
+    {% endif %}
     <posx>{{ frame_x }}</posx>
     <posy>{{ frame_y|vscale }}</posy>
     <control type="image" id="202">
@@ -70,22 +73,22 @@
                 {% endif %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(20) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
-                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(18) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(24) & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=line1_y|vscale & width=text_width & height=vscale(24) & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
+                {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Label2)" & x=16 & y=line2_y|vscale & width=text_width & height=vscale(22) & font="font8" & align="left" & color=detail & scroll=scroll & info="ListItem.Label2" %}
                 <!-- On/Off toggle slider (visibility-gated, GPU-only) -->
-                {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=16 & focused=focused & prefix="" %}
+                {% include "includes/menu_toggle.xml.tpl" with x=list_width - 52 & y=22 & focused=focused & prefix="" %}
                 <!-- Radio circle -->
-                {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=17 & focused=focused & check_current=True %}
+                {% include "includes/menu_radio.xml.tpl" with x=list_width - 34 & y=23 & focused=focused & check_current=True %}
                 <!-- Legacy tick (e.g. Watch Together readiness) when row is neither toggle nor radio nor submenu -->
-                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(more)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=15 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
+                {% include "includes/menu_icon.xml.tpl" with visible="String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + String.IsEmpty(ListItem.Property(more)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 36 & y=21 & size=22 & texture="script.plex/indicators/tick.png" & diffuse="" & tint=tick %}
                 <!-- Active dot beside submenu chevron (e.g. active edition row in Versions) -->
-                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 54 & y=17 & size=18 & texture="script.plex/menu/radio-dot.png" & diffuse="" & tint=accent %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio)) + [!String.IsEmpty(ListItem.Property(current)) | !String.IsEmpty(ListItem.Property(selected))]" & x=list_width - 54 & y=23 & size=18 & texture="script.plex/menu/radio-dot.png" & diffuse="" & tint=accent %}
                 <!-- Submenu chevron -->
-                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio))" & x=list_width - 34 & y=17 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
+                {% include "includes/menu_icon.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(more)) + String.IsEmpty(ListItem.Property(toggle)) + String.IsEmpty(ListItem.Property(radio))" & x=list_width - 34 & y=23 & size=18 & texture="script.plex/indicators/angle-small-right.png" & diffuse="" & tint=chevron %}
             </control>
             <!-- Section heading row (dialog.optionGroup()) -->
-            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(18) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}
+            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(group))" & x=16 & y=vscale(24) & width=list_width - 32 & height=vscale(30) & font="font20_title" & align="left" & color="A8FFFFFF" & scroll=0 & info="ListItem.Label" %}
         </{{ layout }}>
         {% endfor %}
     </control>
