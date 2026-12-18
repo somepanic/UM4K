@@ -41,9 +41,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     # the Modern (2027) theme's script-plex-seek_dialog.xml.tpl
     SELECTION_INDICATOR = 202  # the seek marker
     BIF_WIDTH = 304  # the preview thumbnail's frame (the template's group 300): the card rows' 300 art, 2 each side
-    # The inline bottom bar's seekbar spans x=384..1536 (1152px, matching masks/seekbar-mask-1152.png
+    # The inline bottom bar's seekbar spans x=286..1614 (1328px, matching masks/seekbar-mask-1328.png
     # and script-plex-seek_dialog.xml.tpl).
-    SEEK_IMAGE_WIDTH = 1152
+    SEEK_IMAGE_WIDTH = 1328
     # the played and buffer fills' rounded end caps, 4 wide (the template's SEEKBAR)
     POSITION_CAP_ID = 208
     CACHE_CAP_ID = 210
@@ -70,11 +70,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     # the top of the OSD: up from the inline buttons (when no skip pill is visible) or skip pill closes it
     OSD_TOP_IDS = OSD_BAR_BUTTON_IDS + (SeekDialog.SKIP_MARKER_BUTTON_ID,)
 
-    BAR_X = 384
-    # the bar's mouse area matching the inline bar's 990-1032 height (42px centred on the 1007-1015 seekbar)
-    BAR_Y = 990
-    BAR_RIGHT = 1536
-    BAR_BOTTOM = 1032
+    BAR_X = 286
+    # the bar's mouse area matching the inline bar's 994-1036 height (42px centred on the 1011-1019 seekbar)
+    BAR_Y = 994
+    BAR_RIGHT = 1614
+    BAR_BOTTOM = 1036
 
     # With hold to scan on (holdSafeSeekAt()): the least a seek's first step waits to be applied, auto-seek on, and the
     # least auto-seek delay - 0 would apply every press at once, a held key's press and first repeat among them.
