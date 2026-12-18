@@ -770,6 +770,8 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         if carryProps:
             applyCarriedProps(self, carryProps)
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
+        if themeShipsTemplates():
+            menu_colors.apply_palette(self, neutral=False)
 
     def onCloseSignal(self, *args, **kwargs):
         self._closeSignalled = True
@@ -1158,6 +1160,10 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         if carryProps:
             applyCarriedProps(self, carryProps)
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
+        if themeShipsTemplates():
+            # Pre-seed menu.* before doModal()/show() so neither the dialog nor underlying
+            # host-window pills reading Window.Property(menu.*) flash untinted white on frame 0.
+            menu_colors.apply_palette(self, neutral=False)
 
     def onCloseSignal(self, *args, **kwargs):
         self._closeSignalled = True

@@ -464,6 +464,47 @@ class Modern2027OsdSettingsTest(KodiTestCase):
         ]
         self.assertTrue(stacked_label2, 'expected left-aligned stacked Label2 controls')
 
+    def test_floating_menu_two_line_rows_have_comfortable_vertical_spacing(self):
+        engine = make_engine(tempfile.mkdtemp(prefix='um4k-floating-row-spacing-'))
+        engine.apply('modern-2027', lambda at, steps, message: None)
+        self.assertEqual(playersettings.dialog.FloatingMenuFrameMixin.ROW_HEIGHT, util.vscalei(64))
+        self.assertEqual(playersettings.dialog.FloatingMenuFrameMixin.LIST_HEIGHT, 640)
+
+        for xml_name in (
+            'script-plex-video_settings_dialog.xml',
+            'script-plex-settings_select_dialog.xml',
+            'script-plex-wide_select_dialog.xml',
+            'script-plex-user_menu.xml',
+            'script-plex-settings_picker.xml',
+        ):
+            with self.subTest(xml=xml_name):
+                root = ET.parse(os.path.join(engine.target_dir, xml_name)).getroot()
+                lst = root.find(".//control[@id='100']")
+                self.assertEqual(lst.findtext('height'), '640')
+                for tag in ('itemlayout', 'focusedlayout'):
+                    layout = lst.find(tag)
+                    self.assertEqual(layout.get('height'), '64')
+                    line1 = next(
+                        ctrl
+                        for ctrl in layout.iter('control')
+                        if ctrl.get('type') == 'label'
+                        and ctrl.findtext('label') == '$INFO[ListItem.Label]'
+                        and '!String.IsEmpty(ListItem.Label2)' in (ctrl.findtext('visible') or '')
+                        and '!String.IsEmpty(ListItem.Property(menu))' in (ctrl.findtext('visible') or '')
+                    )
+                    line2 = next(
+                        ctrl
+                        for ctrl in layout.iter('control')
+                        if ctrl.get('type') == 'label'
+                        and ctrl.findtext('label') == '$INFO[ListItem.Label2]'
+                    )
+                    y1, h1 = int(line1.findtext('posy')), int(line1.findtext('height'))
+                    y2, h2 = int(line2.findtext('posy')), int(line2.findtext('height'))
+                    # Non-overlapping label boxes with >= 4px explicit box gap (center-to-center >= 26px)
+                    self.assertGreaterEqual(y2 - (y1 + h1), 4)
+                    self.assertGreaterEqual((y2 + h2 / 2.0) - (y1 + h1 / 2.0), 26.0)
+                    self.assertLessEqual(y2 + h2, 61)
+
 
 class PlaybackSettingsToggleTest(KodiTestCase):
     def test_modern_rows_emit_toggle_sliders_and_forward_anchor(self):

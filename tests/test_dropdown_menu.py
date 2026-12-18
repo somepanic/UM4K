@@ -406,7 +406,7 @@ class Modern2027DropdownBehaviorTest(DropdownTestCase):
             self._modern_menu()
         for key in menu_colors.KEYS:
             self.assertTrue(self.dlg.getProperty(key), key)
-        self.assertTrue(self.dlg.getProperty('menu.surface').startswith('E6'))
+        self.assertTrue(self.dlg.getProperty('menu.surface').startswith('F5'))
         self.assertNotEqual(self.dlg.getProperty('menu.surface'), menu_colors.NEUTRAL_PALETTE['menu.surface'])
 
     def test_clamps_position_and_resizes_panel_and_border(self):

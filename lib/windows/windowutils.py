@@ -145,6 +145,7 @@ class SidebarMixin(object):
         """In onFirstInit(): fill the sidebar if the template has one. False when it hasn't."""
         if not hasControl(self, SIDEBAR_LIST_ID):
             return False
+        setSidebarFocus('')
         self.sidebarList = kodigui.ManagedControlList(self, SIDEBAR_LIST_ID, 12)
         self.buildSidebar()
         if HOME:

@@ -7,7 +7,7 @@
 <zorder>101</zorder>
 {% endblock %}
 {% block controls %}
-{% include "includes/option_card_frame.xml.tpl" with list_height=624 & row_height=52 & card_height=46 & line1_y=6 & line2_y=28 & frame_x=1484 & frame_y=149 & backdrop_height=680 & shadow_height=760 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
+{% include "includes/option_card_frame.xml.tpl" with list_height=640 & row_height=64 & card_height=58 & line1_y=7 & line2_y=35 & frame_x=1484 & frame_y=149 & backdrop_height=696 & shadow_height=776 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
 <!-- Optional row-tracking detail card (Versions File details): tinted with active menu.* palette,
      gated on initialized + non-empty detail.title, positioned beside the focused row by
      SelectDialog.fitDetailCard() before properties arrive. -->

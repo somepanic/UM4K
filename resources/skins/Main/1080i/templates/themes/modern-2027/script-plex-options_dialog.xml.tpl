@@ -13,6 +13,9 @@
      before setting initialized. -->
 <control type="group" id="200">
     <visible>!String.IsEmpty(Window.Property(initialized))</visible>
+    {% if core.panel_crossfade %}
+    <animation effect="fade" start="0" end="100" time="90">Visible</animation>
+    {% endif %}
     <posx>640</posx>
     <posy>{{ vscale(445) }}</posy>
     <control type="image" id="202">

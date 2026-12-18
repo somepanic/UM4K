@@ -105,9 +105,9 @@ class FloatingMenuFrameMixin(object):
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
     FRAME_BORDER_ID = 203
-    ROW_HEIGHT = util.vscalei(52)
-    MAX_ROWS = 12
-    LIST_HEIGHT = 624  # 12 rows of 52, then it scrolls
+    ROW_HEIGHT = util.vscalei(64)
+    MAX_ROWS = 10
+    LIST_HEIGHT = 640  # 10 rows of 64, then it scrolls
     LIST_WIDTH = 400
     PAD_X = 12
     PAD_Y = 10
@@ -183,9 +183,14 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         # on_back(): new (options, selected_idx[, heading]) to return to a parent level, or None to close
         self.onBack = kwargs.get('on_back')
         self.anchor = kwargs.get('anchor')
+        if self.anchor and not kwargs.get('beside_sidebar'):
+            from . import windowutils
+            windowutils.setSidebarFocus('')
         self.radio = bool(kwargs.get('radio'))
         neutral = kwargs.get('neutral')
         self.neutralPalette = (not self.nonPlayback) if neutral is None else bool(neutral)
+        if self.neutralPalette and kodigui.themeShipsTemplates():
+            self.applyMenuPalette(neutral=True)
         self._detailKey = None
         self._detailPos = None
         self._detailSize = None
