@@ -39,7 +39,7 @@
             <font>font30_title</font>
             <align>left</align>
             <aligny>center</aligny>
-            <textcolor>FFFFFFFF</textcolor>
+            <textcolor>99FFFFFF</textcolor>
             <scroll>true</scroll>
             <scrollspeed>35</scrollspeed>
             <label>$INFO[Window.Property(osd.title)]</label>
@@ -52,7 +52,7 @@
             <font>font10</font>
             <align>left</align>
             <aligny>center</aligny>
-            <textcolor>CCE9E6E7</textcolor>
+            <textcolor>66FFFFFF</textcolor>
             <label>$INFO[Window.Property(osd.subtitle)]</label>
         </control>
     </control>
@@ -67,7 +67,7 @@
         <font>font25_title</font>
         <align>right</align>
         <aligny>center</aligny>
-        <textcolor>FFFFFFFF</textcolor>
+        <textcolor>99FFFFFF</textcolor>
         <label>$INFO[System.Time]</label>
     </control>
     <control type="label">
@@ -79,7 +79,7 @@
         <font>font10</font>
         <align>right</align>
         <aligny>center</aligny>
-        <textcolor>CCE9E6E7</textcolor>
+        <textcolor>66FFFFFF</textcolor>
         <label>$INFO[Window.Property(time.ends_label)] $INFO[Player.FinishTime($INFO[Window.Property(time.fmt.ends)])]</label>
     </control>
     <control type="label">
@@ -91,7 +91,7 @@
         <font>font10</font>
         <align>right</align>
         <aligny>center</aligny>
-        <textcolor>CCE9E6E7</textcolor>
+        <textcolor>66FFFFFF</textcolor>
         <label>$INFO[Window.Property(time.ends_label)] $INFO[Window.Property(time.end)]</label>
     </control>
     <control type="label">
@@ -103,7 +103,7 @@
         <font>font10</font>
         <align>right</align>
         <aligny>center</aligny>
-        <textcolor>CCE9E6E7</textcolor>
+        <textcolor>66FFFFFF</textcolor>
         <label>$INFO[Window.Property(time.ends_label)] $INFO[Window.Property(time.seek.end)]</label>
     </control>
 

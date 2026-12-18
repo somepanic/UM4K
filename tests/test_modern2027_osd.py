@@ -253,14 +253,19 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         ends_at = [lbl for lbl in labels if 'Window.Property(time.ends_label)' in (lbl.findtext('label') or '')]
 
         # 4K OLED-safe corner grid: 32px 4K (16 XML) side margins, 28px 4K (14 XML) top margin.
+        # Title and upper clock sit at 60% white (99FFFFFF); subtitle and Ends at sit at 40% white (66FFFFFF).
         self.assertEqual(title.findtext('posx'), '16')
+        self.assertEqual(title.findtext('textcolor'), '99FFFFFF')
         self.assertEqual(subtitle.findtext('posx'), '16')
+        self.assertEqual(subtitle.findtext('textcolor'), '66FFFFFF')
         self.assertEqual(clock.findtext('right'), '16')
         self.assertEqual(clock.findtext('posy'), '14')
+        self.assertEqual(clock.findtext('textcolor'), '99FFFFFF')
         self.assertEqual(len(ends_at), 3)
         for lbl in ends_at:
             self.assertEqual(lbl.findtext('right'), '16')
             self.assertEqual(lbl.findtext('posy'), '51')
+            self.assertEqual(lbl.findtext('textcolor'), '66FFFFFF')
             self.assertIsNone(lbl.find('posx'))
 
     def test_music_now_playing_clock_matches_60px_safe_zone(self):
