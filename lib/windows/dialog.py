@@ -550,6 +550,8 @@ def showOptionsDialog(heading, options, non_playback=False, selected_idx=None, t
             cls = UserMenuDialog
         elif wide and kodigui.themeShipsTemplates():
             cls = WideSelectDialog
+        elif beside_sidebar and kodigui.themeShipsTemplates():
+            cls = SidebarMenuDialog
         else:
             cls = SelectDialog
     w = cls.open(heading=heading, options=options, non_playback=non_playback, selected_idx=selected_idx,

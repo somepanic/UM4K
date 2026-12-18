@@ -6232,6 +6232,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         self.selectServer(choice)
 
     def showServers(self, from_refresh=False, mouse=False):
+        if getattr(self, 'hasRail', False) and not from_refresh:
+            from . import windowutils
+            windowutils.setSidebarFocus('other')
+
         if providers.active().id != providers.PLEX:
             if not from_refresh:
                 self.doUserOption('switch_server')

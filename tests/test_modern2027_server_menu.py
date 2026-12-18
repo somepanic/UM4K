@@ -87,6 +87,38 @@ class ServerMenuAnchorAndTemplateTest(KodiTestCase):
         self.assertEqual(panel_y + panel_h, 1056)
         self.assertEqual(panel_w, dialog.SelectDialog.PANEL_WIDTH)
 
+    def test_beside_sidebar_dialog_opens_sidebar_menu_window_so_libraries_stay_visible(self):
+        opened_cls = []
+
+        def fake_open(cls, **kwargs):
+            opened_cls.append(cls)
+            return SimpleNamespace(choice=None)
+
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(dialog.SidebarMenuDialog, 'open', classmethod(fake_open)),
+        ):
+            dialog.showOptionsDialog(
+                'Switch server',
+                [('srv-1', 'TheRubys')],
+                non_playback=True,
+                anchor=dialog.SERVER_MENU_ANCHOR,
+                beside_sidebar=True,
+            )
+        self.assertEqual(opened_cls, [dialog.SidebarMenuDialog])
+        self.assertEqual(dialog.SidebarMenuDialog.xmlFile, 'script-plex-sidebar_menu.xml')
+
+        # Home.showServers() ensures script.plex.sidebar_focus is populated before opening the dialog
+        # (including when routed from another screen via HOME:@server before async onFocus fires).
+        util.setSetting('server_type', 'plex')
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win.hasRail = True
+        win.pickPlexServer = mock.Mock()
+        windowutils.setSidebarFocus('')
+        win.showServers()
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'other')
+        win.pickPlexServer.assert_called_once_with()
+
     def test_option_card_frame_renders_server_status_local_and_unreachable_dim(self):
         from lib.templating.context import TEMPLATE_CONTEXTS
         from lib.templating.core import prepare_template_data
