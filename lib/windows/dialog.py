@@ -24,6 +24,9 @@ def optionGroup(title=''):
 anchorBelowControl = kodigui.anchorBelowControl
 anchorAboveControl = kodigui.anchorAboveControl
 
+# Modern (2027) server choice dialog anchored bottom-left beside the bottom sidebar server logo button (x=325, y=1056)
+SERVER_MENU_ANCHOR = (325, 1056, 'bottom-left')
+
 
 def _anchoredPanelOrigin(anchor, panel_w, panel_h):
     """Resolve an anchor tuple (x, y) or (x, y, align) into a viewport-clamped (x, y) panel top-left."""

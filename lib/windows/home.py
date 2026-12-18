@@ -2900,7 +2900,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
                 elif action == xbmcgui.ACTION_MOUSE_LEFT_CLICK:
                     self.showServers(mouse=True)
-                    if providers.active().id == providers.PLEX:
+                    if providers.active().id == providers.PLEX and not getattr(self, 'hasRail', False):
                         self.setBoolProperty('show.servers', True)
                     return
             elif controlID == self.USER_BUTTON_ID:
@@ -6172,10 +6172,74 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.setFocusId(self.SECTION_LIST_ID)
             self.changingServer = False
 
+    def _plexServerRows(self):
+        servers = sorted(
+            plexapp.SERVERMANAGER.getServers(),
+            key=lambda x: (x.owned and '0' or '1') + x.name.lower()
+        )
+        if plexapp.util.LOCAL_MODE:
+            # local mode can only ever use servers with a plain LAN connection
+            servers = [s for s in servers if s.hasLocalModeConnection()]
+
+        selected = plexapp.SERVERMANAGER.selectedServer
+        selected_uuid = selected.uuid if selected else None
+        rows = []
+        selected_idx = None
+        by_uuid = {}
+        for idx, s in enumerate(servers):
+            by_uuid[s.uuid] = s
+            is_current = bool(selected_uuid and selected_uuid == s.uuid)
+            if is_current:
+                selected_idx = idx
+            title = (s.name, s.owner) if (not s.owned and s.owner) else s.name
+            props = {}
+            is_supported = getattr(s, 'isSupported', True)
+            is_reachable = bool(s.isReachable()) if callable(getattr(s, 'isReachable', None)) else False
+            pending = getattr(s, 'pendingReachabilityRequests', 0) or 0
+            if not is_supported or not is_reachable:
+                if pending > 0:
+                    props['server.status'] = 'refreshing.gif'
+                else:
+                    props['server.status'] = 'unreachable.png'
+                    props['server.unreachable'] = '1'
+            else:
+                if getattr(s, 'isLocal', False):
+                    props['server.local'] = '1'
+                if getattr(s, 'isSecure', False):
+                    props['server.status'] = 'secure.png'
+            rows.append((s.uuid, title, is_current, props))
+        return rows, selected_idx, selected_uuid, by_uuid
+
+    def pickPlexServer(self):
+        """Modern (2027) floating server choice dialog anchored beside the bottom sidebar server logo button."""
+        rows, selected_idx, selected_uuid, by_uuid = self._plexServerRows()
+        if not rows:
+            return
+        plexapp.refreshResources()
+        choice = dialog.showOptionsDialog(
+            T(35311, 'Switch server'),
+            rows,
+            non_playback=True,
+            selected_idx=selected_idx,
+            anchor=dialog.SERVER_MENU_ANCHOR,
+            beside_sidebar=True,
+        )
+        if not choice:
+            return
+        picked = by_uuid.get(choice)
+        if choice == selected_uuid and picked and callable(getattr(picked, 'isReachable', None)) and picked.isReachable():
+            return
+        self.selectServer(choice)
+
     def showServers(self, from_refresh=False, mouse=False):
         if providers.active().id != providers.PLEX:
             if not from_refresh:
                 self.doUserOption('switch_server')
+            return
+
+        if getattr(self, 'hasRail', False):
+            if not from_refresh:
+                self.pickPlexServer()
             return
 
         with self.lock:
@@ -6290,17 +6354,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if watchtogether.offered():
                 # watch with others: a Plex Watch Together room, a Silo watch party, a Jellyfin SyncPlay group
                 items.append(kodigui.ManagedListItem(T(35260, 'Watch together'), data_source='watch_together'))
-            if provider != providers.PLEX:
-                # a Silo or Jellyfin server: use another server
-                items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='switch_server'))
         elif plexapp.ACCOUNT.isOffline and plexapp.util.LOCAL_MODE:
             from lib import localmode
             if len(plexapp.ACCOUNT.homeUsers) > 1:
                 items.append(kodigui.ManagedListItem(T(32342, 'Switch User'), data_source='switch'))
             if localmode.isAccountLess():
                 items.append(kodigui.ManagedListItem(T(35042, 'Local users'), data_source='local_users'))
-        if self.hasRail and provider == providers.PLEX:
-            items.append(kodigui.ManagedListItem(T(35311, 'Switch server'), data_source='server_selector'))
         # another server type, on the server picker (kept when there's only one profile: Switch User covers profiles)
         items.append(kodigui.ManagedListItem(T(35406, 'Change server type'), data_source='server_type'))
         items.append(kodigui.ManagedListItem(T(32343, 'Settings'), data_source='settings'))
@@ -6319,7 +6378,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         items.append(kodigui.ManagedListItem(T(32336, 'Exit'), data_source='exit'))
         return items
 
-    USER_MENU_SUBMENUS = ('settings', 'switch', 'switch_server', 'server_selector', 'watch_together', 'local_users')
+    USER_MENU_SUBMENUS = ('settings', 'switch', 'watch_together', 'local_users')
     USER_MENU_EXIT_GROUP = ('go_local', 'go_online', 'signin', 'signout', 'minimize', 'exit')
 
     def pickUserOption(self):
@@ -6446,7 +6505,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             return
         elif option == 'switch_server':
             module = providers.load(providers.activeId())
-            previous = module.pickServer(module.deviceIdentity(), dialog_props=self.carriedProps)
+            pick_kwargs = {'dialog_props': self.carriedProps}
+            if getattr(self, 'hasRail', False):
+                pick_kwargs['anchor'] = dialog.SERVER_MENU_ANCHOR
+                pick_kwargs['beside_sidebar'] = True
+            previous = module.pickServer(module.deviceIdentity(), **pick_kwargs)
             if previous:
                 # start-up again on the server picked (lib/main.py), back on this one if its sign-in is given up
                 self.closeOption = {'switch_server': previous}

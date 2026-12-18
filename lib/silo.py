@@ -75,13 +75,15 @@ def relocate(stored, device, session=None):
     return None
 
 
-def pickServer(device, session=None, dialog_props=None):
+def pickServer(device, session=None, dialog_props=None, anchor=None, beside_sidebar=False):
     """
-    The user menu's Switch server (ServerList.pick()), Add server asking for a Silo server: the ID of the server in use
+    Switch server picker (ServerList.pick()), Add server asking for a Silo server: the ID of the server in use
     when the user picked or added another one, which start-up then opens (initAfterSwitch()); else None.
     """
     return SERVERS.pick(
-        lambda: addServerDialog(device, session=session, dialog_props=dialog_props)
+        lambda: addServerDialog(device, session=session, dialog_props=dialog_props),
+        anchor=anchor,
+        beside_sidebar=beside_sidebar,
     )
 
 
