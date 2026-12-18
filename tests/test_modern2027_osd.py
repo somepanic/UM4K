@@ -350,14 +350,14 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 for tag in ('onleft', 'onright', 'onup', 'ondown')
             }
 
-        # All 6 inline buttons chain horizontally across transport <-> utility clusters,
-        # Up reaches Skip pill (791) or closes OSD, Down returns to the timeline (100).
-        self.assertEqual(nav('404'), {'onleft': ['noop'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['100']})
+        # All 6 inline buttons chain horizontally in a round-robin loop across transport <-> utility
+        # clusters; Up reaches Skip pill (791) or closes OSD, Down returns to the timeline (100).
+        self.assertEqual(nav('404'), {'onleft': ['403'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['100']})
         self.assertEqual(nav('406'), {'onleft': ['404'], 'onright': ['409'], 'onup': ['791'], 'ondown': ['100']})
         self.assertEqual(nav('409'), {'onleft': ['406'], 'onright': ['413'], 'onup': ['791'], 'ondown': ['100']})
         self.assertEqual(nav('413'), {'onleft': ['409'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['100']})
         self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['noop'], 'onup': ['791'], 'ondown': ['100']})
+        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['404'], 'onup': ['791'], 'ondown': ['100']})
         # Timeline (100) keeps Left/Right on itself unconditionally so D-pad always seeks/scans,
         # Up enters the inline button bar (403), Down opens Chapters (501) in 1 press.
         self.assertEqual(
@@ -388,20 +388,27 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         # From 100, Left/Right keep focus on 100 (for seeking)
         self.assertEqual(kodi_move('100', 'onleft', all_ids), '100')
         self.assertEqual(kodi_move('100', 'onright', all_ids), '100')
-        # From 100, Up reaches 403 -> Left traverses all 6 buttons -> Down returns to 100
+        # From 100, Up reaches 403 -> Left traverses all 6 buttons and wraps back to 403 -> Right wraps to 404
         self.assertEqual(kodi_move('100', 'onup', all_ids), '403')
         walk = ['403']
-        for _ in range(5):
+        for _ in range(6):
             walk.append(kodi_move(walk[-1], 'onleft', all_ids))
-        self.assertEqual(walk, ['403', '412', '413', '409', '406', '404'])
+        self.assertEqual(walk, ['403', '412', '413', '409', '406', '404', '403'])
+        self.assertEqual(kodi_move('403', 'onright', all_ids), '404')
         self.assertEqual(kodi_move('404', 'ondown', all_ids), '100')
         # From 100, Down reaches Chapters (501) -> Down reaches Play queue (511)
         self.assertEqual(kodi_move('100', 'ondown', all_ids), '501')
         self.assertEqual(kodi_move('501', 'ondown', all_ids), '511')
-        # With optional buttons hidden, Left/Right still bridges Settings (403) <-> Play/Pause (406)
+        # With optional buttons hidden, Left and Right both wrap Settings (403) <-> Play/Pause (406)
         minimal_ids = {'100', '406', '403', '501', '511'}
         self.assertEqual(kodi_move('403', 'onleft', minimal_ids), '406')
+        self.assertEqual(kodi_move('403', 'onright', minimal_ids), '406')
+        self.assertEqual(kodi_move('406', 'onleft', minimal_ids), '403')
         self.assertEqual(kodi_move('406', 'onright', minimal_ids), '403')
+        # With Subtitles shown and Prev/Next/VS10 hidden, Right from Settings wraps straight to Play/Pause
+        subs_only_ids = {'100', '406', '412', '403', '501', '511'}
+        self.assertEqual(kodi_move('403', 'onright', subs_only_ids), '406')
+        self.assertEqual(kodi_move('406', 'onleft', subs_only_ids), '403')
 
         cls = seekdialog_modern2027.Modern2027SeekDialog
         self.assertNotIn(cls.MAIN_BUTTON_ID, cls.OSD_TOP_IDS)
@@ -448,6 +455,11 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 and img.findtext('texture') == 'script.plex/indicators/angle-small-down.png'
             ]
             self.assertEqual(len(chevrons), 1)
+            lbl = grp.find(".//control[@type='label']")
+            self.assertNotEqual(lbl.findtext('scroll'), 'true')
+            if lbl.findtext('label') == queue_prop:
+                self.assertGreaterEqual(int(grp.findtext('width')), 172)
+                self.assertGreaterEqual(int(lbl.find('width').get('max')), 140)
 
         # 1-press Down slide-up animation (time=180) enabled by default, disabled when ui_no_crossfade is on
         for group_id, active_label in (('500', chapters_prop), ('510', queue_prop)):
@@ -475,6 +487,12 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             }
             self.assertEqual(set(tab_colors.keys()), {chapters_prop, queue_prop})
             self.assertEqual(tab_colors[active_label], 'FFFFFFFF')
+            for tab in tabs_gl.findall("control[@type='group']"):
+                lbl = tab.find(".//control[@type='label']")
+                self.assertNotEqual(lbl.findtext('scroll'), 'true', group_id)
+                if lbl.findtext('label') == queue_prop:
+                    self.assertGreaterEqual(int(tab.findtext('width')), 172, group_id)
+                    self.assertGreaterEqual(int(lbl.find('width').get('max')), 140, group_id)
 
             grp_static = static.find(".//control[@id='{}']".format(group_id))
             self.assertIsNone(grp_static.find(".//effect[@type='slide']"))

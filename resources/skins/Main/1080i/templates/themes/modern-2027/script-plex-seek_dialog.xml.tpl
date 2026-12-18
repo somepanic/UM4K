@@ -386,8 +386,8 @@
          [Prev] [Pause/Play] [Next]  24:37  ====o====  -1:27:31  [VS10] [CC] [Settings]
          All 6 buttons share theme.osd_row's uniform 42x42 box with 3px cluster spacing, borderless
          idle state, crisp white icons, and neutral translucent bordered focus pill. Left/Right chains
-         across all 6 buttons (hidden buttons skipped along their onleft/onright chain); Up reaches
-         Skip pill (791) or closes OSD; Down returns to timeline (100). -->
+         round-robin across all 6 buttons (hidden buttons skipped along their onleft/onright chain);
+         Up reaches Skip pill (791) or closes OSD; Down returns to timeline (100). -->
     <control type="group" id="400">
         <visible allowhiddenfocus="true">![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
         {% if core.panel_crossfade %}
@@ -408,7 +408,7 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft="noop" & onright=406 & onup=791 & ondown=100 %}
+            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft=403 & onright=406 & onup=791 & ondown=100 %}
             {% include "includes/osd_button.xml.tpl" with id=406 & icon="pause" & alt_icon="play" & usealt="Player.Paused | Player.Forwarding | Player.Rewinding" & prop="" & onleft=404 & onright=409 & onup=791 & ondown=100 %}
             {% include "includes/osd_button.xml.tpl" with id=409 & icon="next" & prop="nav.next" & onleft=406 & onright=413 & onup=791 & ondown=100 %}
         </control>
@@ -422,7 +422,7 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 409, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, "noop")) %}
+            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 409, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, 404)) %}
             {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=100 %}
             {% endfor %}
         </control>
@@ -469,7 +469,7 @@
             <align>center</align>
             <itemgap>10</itemgap>
             <orientation>horizontal</orientation>
-            {% for prop, label_prop, pill_w in (("has.chapters", "chapters.label", 136), ("has.queue", "queue.label", 148)) %}
+            {% for prop, label_prop, pill_w in (("has.chapters", "chapters.label", 148), ("has.queue", "queue.label", 176)) %}
             <control type="group">
                 <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
                 <width>{{ pill_w }}</width>
@@ -504,7 +504,7 @@
                         <height>{{ vscale(26) }}</height>
                         <font>font8</font>
                         <aligny>center</aligny>
-                        <scroll>true</scroll>
+                        <scroll>false</scroll>
                         <textcolor>D9FFFFFF</textcolor>
                         <label>$INFO[Window.Property({{ label_prop }})]</label>
                     </control>

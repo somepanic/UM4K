@@ -289,9 +289,10 @@ class OsdTest(KeyTestCase):
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
         self.assertIsNone(self.dialog.selectedOffset)
 
-        # Left traverses every inline button (403 -> 412 -> 413 -> 409 -> 406 -> 404)
+        # Left traverses every inline button and wraps round-robin back to Settings (403);
+        # Right from Settings (403) wraps round-robin to Previous (404).
         visited = [self.focus]
-        for _ in range(5):
+        for _ in range(6):
             kodi_dpad(LEFT)
             visited.append(self.focus)
         self.assertEqual(
@@ -303,8 +304,11 @@ class OsdTest(KeyTestCase):
                 self.dialog.NEXT_BUTTON_ID,
                 self.dialog.PLAY_PAUSE_BUTTON_ID,
                 self.dialog.PREV_BUTTON_ID,
+                self.dialog.SETTINGS_BUTTON_ID,
             ],
         )
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.PREV_BUTTON_ID)
 
         # Down returns to timeline (100), Down again opens Chapters (501), Down again opens Play queue (511)
         kodi_dpad(DOWN)

@@ -58,15 +58,15 @@
         <align>right</align>
         <orientation>horizontal</orientation>
         <itemgap>8</itemgap>
-        {% for prop, label_prop, active_id in (("has.chapters", "chapters.label", 501), ("has.queue", "queue.label", 511)) %}
+        {% for prop, label_prop, active_id, pill_w in (("has.chapters", "chapters.label", 501, 148), ("has.queue", "queue.label", 511, 176)) %}
         <control type="group">
             <visible>!String.IsEmpty(Window.Property({{ prop }}))</visible>
-            <width>148</width>
+            <width>{{ pill_w }}</width>
             <height>{{ vscale(32) }}</height>
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
-                <width>148</width>
+                <width>{{ pill_w }}</width>
                 <height>{{ vscale(32) }}</height>
                 <texture border="10">script.plex/menu/row-focus-10.png</texture>
                 <colordiffuse>{% if list_id == active_id %}E03A3A40{% else %}CC1E1E22{% endif %}</colordiffuse>
@@ -74,7 +74,7 @@
             <control type="image">
                 <posx>0</posx>
                 <posy>0</posy>
-                <width>148</width>
+                <width>{{ pill_w }}</width>
                 <height>{{ vscale(32) }}</height>
                 <texture border="10">script.plex/menu/row-border-10.png</texture>
                 <colordiffuse>{% if list_id == active_id %}55FFFFFF{% else %}26FFFFFF{% endif %}</colordiffuse>
@@ -82,7 +82,7 @@
             <control type="grouplist">
                 <posx>0</posx>
                 <posy>0</posy>
-                <width>148</width>
+                <width>{{ pill_w }}</width>
                 <height>{{ vscale(32) }}</height>
                 <align>center</align>
                 <orientation>horizontal</orientation>
@@ -99,11 +99,11 @@
                 </control>
                 {% endif %}
                 <control type="label">
-                    <width min="1" max="118">auto</width>
+                    <width min="1" max="{{ pill_w - 30 }}">auto</width>
                     <height>{{ vscale(32) }}</height>
                     <font>font8</font>
                     <aligny>center</aligny>
-                    <scroll>true</scroll>
+                    <scroll>false</scroll>
                     <textcolor>{% if list_id == active_id %}FFFFFFFF{% else %}99E9E6E7{% endif %}</textcolor>
                     <label>$INFO[Window.Property({{ label_prop }})]</label>
                 </control>
