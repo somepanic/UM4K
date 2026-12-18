@@ -87,6 +87,76 @@ class SectionInfoTest(KodiTestCase):
         orphan.librarySectionID = '999'
         self.assertEqual(orphan.getLibrarySectionTitle(), '')
 
+    def test_more_menu_omits_blank_go_to_section_and_shows_resolved_title(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from lib.windows import episodes, preplay, subitems
+
+        def make_item(kind, section_title):
+            item = mock.Mock(type=kind, isWatched=False)
+            item.viewOffset.asInt.return_value = 0
+            item.server = mock.Mock(allowsMediaDeletion=False)
+            item.getLibrarySectionTitle.return_value = section_title
+            return item
+
+        account = mock.Mock(isAdmin=False, isSignedIn=True, isOffline=False)
+
+        for section_title, expect_present in (('', False), ('2160p Movies', True)):
+            with self.subTest(screen='preplay', section_title=section_title):
+                w = preplay.PrePlayWindow.__new__(preplay.PrePlayWindow)
+                w.video = make_item('movie', section_title)
+                w.hasResumeButtons = True
+                w.actionRowAnchor = mock.Mock(return_value=(315, 660, 'top-left'))
+                with mock.patch.object(preplay.plexapp, 'ACCOUNT', account), \
+                        mock.patch.object(preplay.dropdown, 'showDetailMenu', return_value=None) as shown:
+                    w.optionsButtonClicked()
+                opts = [o for o in shown.call_args[0][0] if o]
+                to_section = [o for o in opts if o['key'] == 'to_section']
+                if expect_present:
+                    self.assertEqual(len(to_section), 1)
+                    self.assertIn(section_title, to_section[0]['display'])
+                else:
+                    self.assertEqual(to_section, [])
+
+            with self.subTest(screen='episodes', section_title=section_title):
+                w = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+                w.season = None
+                w.show_ = make_item('show', section_title)
+                w.hasSeasonTabs = True
+                w.actionRowAnchor = mock.Mock(return_value=(245, 900, 'bottom-left'))
+                ep = make_item('episode', section_title)
+                mli = SimpleNamespace(dataSource=ep, getProperty=lambda name: '')
+                w.episodeListControl = mock.Mock()
+                w.episodeListControl.getSelectedItem.return_value = mli
+                with mock.patch.object(episodes.plexapp, 'ACCOUNT', account), \
+                        mock.patch.object(episodes.dropdown, 'showDetailMenu', return_value=None) as shown:
+                    w.optionsButtonClicked()
+                opts = [o for o in shown.call_args[0][0] if o]
+                to_section = [o for o in opts if o['key'] == 'to_section']
+                if expect_present:
+                    self.assertEqual(len(to_section), 1)
+                    self.assertIn(section_title, to_section[0]['display'])
+                else:
+                    self.assertEqual(to_section, [])
+
+            with self.subTest(screen='subitems', section_title=section_title):
+                w = subitems.ShowWindow.__new__(subitems.ShowWindow)
+                w.mediaItem = make_item('show', section_title)
+                w.seasonTabsControl = object()
+                w.hasSummaryButton = True
+                w.actionRowAnchor = mock.Mock(return_value=(245, 580, 'top-left'))
+                with mock.patch.object(subitems.plexapp, 'ACCOUNT', account), \
+                        mock.patch.object(subitems.dropdown, 'showDetailMenu', return_value=None) as shown:
+                    w.optionsButtonClicked()
+                opts = [o for o in shown.call_args[0][0] if o]
+                to_section = [o for o in opts if o['key'] == 'to_section']
+                if expect_present:
+                    self.assertEqual(len(to_section), 1)
+                    self.assertIn(section_title, to_section[0]['display'])
+                else:
+                    self.assertEqual(to_section, [])
+
 
 class GetObjectTest(KodiTestCase):
     def setUp(self):
