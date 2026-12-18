@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.5"
+       version="2.1.6"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,9 +35,11 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Install fix: Escape invalid XML token in addon.xml news so zip installation succeeds on LibreELEC and Kodi.
+- Modern (2027) Submenu style: Add configurable Settings / User Interface option (Replace default, or Cascade) across all nested floating menus, keep sidebar library labels visible while Switch server is open, soften OSD header title/clock to 60% white and subtitle/Ends-at to 40% white, and bump THEME_VERSION to 197.
 - Modern (2027) OSD: Move title, clock, corner button clusters, and Skip pill onto 4K OLED-safe margins, expand the seekbar dynamically between visible corner buttons, add matching upward-chevron focus pills under the corner buttons while on the timeline, widen elapsed/remaining time boxes for 3+ hour H:MM:SS durations, and bump THEME_VERSION to 195.
 - Modern (2027) Server menu: Switch Plex from the legacy dropdown to the floating Modern (2027) SelectDialog with status/local icons, anchor Plex, Silo, and Jellyfin server menus beside the bottom sidebar server logo button, and retire Switch server from the user menu.
-- Modern (2027) OSD: Widen the Play queue drawer hint and tab pills (176px, Chapters 148px) with scroll disabled so "Play queue" no longer marquee-scrolls on skins where font8 falls back to 23px font10, wire round-robin Left/Right wrapping across the inline OSD buttons (404 <-> 403), and bump THEME_VERSION to 194.
+- Modern (2027) OSD: Widen the Play queue drawer hint and tab pills (176px, Chapters 148px) with scroll disabled so "Play queue" no longer marquee-scrolls on skins where font8 falls back to 23px font10, wire round-robin Left/Right wrapping across the inline OSD buttons (404 to 403), and bump THEME_VERSION to 194.
 - Home bind: Honor the exact mapped HOME_BUTTON_MAPPED key when delivered via ACTION_BUILT_IN_FUNCTION (fixing RunScript(pm4k_home.py) keymaps on CoreELEC/Ugoos while continuing to skip ShutDown()/RestartApp() and longpress MODIFIER_LONG).
 - Sidebar: Reset the rail cursor to the first item when wrapping down from Search/User, fixing the loop that skipped Home and earlier libraries.
 - Home bind: Dispatch the mapped Home button before window-specific handlers across all screens (including keyboard Home on Home rows and detail screens), route Modern (2027) HomeWindow.goHome() cleanly through go_root, unwind Modern Settings pickers back to Home, and fix mouse-move / Select handling in key capture.
