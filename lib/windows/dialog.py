@@ -105,9 +105,9 @@ class FloatingMenuFrameMixin(object):
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
     FRAME_BORDER_ID = 203
-    ROW_HEIGHT = util.vscalei(52)
-    MAX_ROWS = 12
-    LIST_HEIGHT = 624  # 12 rows of 52, then it scrolls
+    ROW_HEIGHT = util.vscalei(64)
+    MAX_ROWS = 10
+    LIST_HEIGHT = 640  # 10 rows of 64, then it scrolls
     LIST_WIDTH = 400
     PAD_X = 12
     PAD_Y = 10

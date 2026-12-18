@@ -5,7 +5,7 @@
 <!-- The add-on's Settings (settings.SettingsPickerDialog): the option picker (script-plex-settings_select_dialog's
      frame) beside the sidebar, as the Libraries picker - its sections, a section's settings and a setting's
      values, each opened over the one before - with the focused row's help in a panel to its right. -->
-{% include "includes/option_card_frame.xml.tpl" with settings_tree=True & list_height=624 & row_height=52 & card_height=46 & line1_y=6 & line2_y=28 & frame_x=1484 & frame_y=149 & backdrop_height=680 & shadow_height=760 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
+{% include "includes/option_card_frame.xml.tpl" with settings_tree=True & list_height=640 & row_height=64 & card_height=58 & line1_y=7 & line2_y=35 & frame_x=1484 & frame_y=149 & backdrop_height=696 & shadow_height=776 & list_width=400 & text_width=324 & backdrop_y=-46 & backdrop_width=424 & shadow_y=-86 & shadow_width=504 %}
 <!-- The focused row's description: shown while it has one, and while no picker of these is open over this one
      ('covered'), whose own panel is in its place. 20 right of the 424-wide frame beside the sidebar (325-749 -> 769),
      positioned dynamically beside the focused row by SettingsPickerDialog.fitDescription() and tinted with the dialog's
