@@ -1,11 +1,14 @@
 # coding=utf-8
 from __future__ import absolute_import
 
+import math
+
 from kodi_six import xbmc
 from kodi_six import xbmcgui
 
 import plexnet
 from lib import menu_colors
+from lib import skin_fonts
 from lib import util
 from lib.windows import kodigui
 
@@ -155,8 +158,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
     DETAIL_BORDER_ID = 324
     DETAIL_WIDTH = 440
     DETAIL_GAP = 16
-    DETAIL_WRAP_CHARS = 44
-    DETAIL_LINE_HEIGHT = 22
+    DETAIL_WRAP_CHARS = 34
+    DETAIL_LINE_HEIGHT = 24
     DETAIL_MAX_FILE_LINES = 4
     menu = False
     holdDim = False
@@ -354,8 +357,10 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
                     1,
                     min(util.wrappedLines(file_name, width=self.DETAIL_WRAP_CHARS), self.DETAIL_MAX_FILE_LINES),
                 )
-                file_h = lines * self.DETAIL_LINE_HEIGHT + 4
-                card_h = file_y + file_h + 16
+                # Use the skin's actual line height when font8 falls back to a taller font (e.g. Estuary's font10).
+                line_h = skin_fonts.line_height('font8', self.DETAIL_LINE_HEIGHT)
+                file_h = int(math.ceil(lines * line_h)) + 8
+                card_h = file_y + file_h + 18
             else:
                 file_h = 0
                 card_h = 80 if tech else 56
