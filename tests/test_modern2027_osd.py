@@ -7,6 +7,7 @@ subtitles, Subtitle Delay and auto-sync. A seek that paused playback has the res
 
 import os
 import weakref
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 from unittest import mock
 
@@ -307,6 +308,27 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         ]
         self.assertTrue(skip_icons)
         self.assertEqual(skip_icons[0].findtext('colordiffuse'), 'FFE5A00D')
+        skip_overlay = next(
+            gl
+            for gl in root.iter('control')
+            if gl.get('type') == 'grouplist'
+            and any(
+                img.findtext('texture') == 'script.plex/modern-2027/buttons/player/osd/skip-marker.png'
+                for img in gl.iter('control')
+            )
+        )
+        self.assertIn('show.markerSkip', skip_overlay.findtext('visible') or '')
+        self.assertTrue(
+            any(a.text == 'Hidden' for a in skip_overlay.findall('animation')),
+            'Skip glyph overlay grouplist must own Hidden fade so spacer/label stay intact during fade',
+        )
+        for child in skip_overlay.findall('control'):
+            self.assertIsNone(child.find('visible'))
+
+        # Playing-item NOW badge is localized via string 35222 and wide enough for translations
+        xml_text = ET.tostring(root, encoding='unicode')
+        self.assertIn('[UPPERCASE]$ADDON[script.plexmod 35222][/UPPERCASE]', xml_text)
+        self.assertNotIn('<label>NOW</label>', xml_text)
 
     def test_dpad_focus_chain_across_inline_bar_skip_and_drawers(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')

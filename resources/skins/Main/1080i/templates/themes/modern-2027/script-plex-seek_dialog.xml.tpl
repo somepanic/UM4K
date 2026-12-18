@@ -585,6 +585,12 @@
     </control>
     <!-- Gold skip glyph overlay positioned inside button 791's left margin, tracking auto width and slide -->
     <control type="grouplist">
+        <visible>[[!String.IsEmpty(Window.Property(show.markerSkip)) + String.IsEmpty(Window.Property(show.markerSkip_OSDOnly))] | [!String.IsEmpty(Window.Property(show.markerSkip_OSDOnly)) + !String.IsEmpty(Window.Property(show.OSD))]] + ![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
+        <animation effect="fade" start="0" end="100" time="200">Visible</animation>
+        <animation effect="fade" start="100" end="0" time="200">Hidden</animation>
+        <animation type="Conditional" condition="String.IsEmpty(Window.Property(show.OSD)) + !Window.IsVisible(seekbar) + String.IsEmpty(Window.Property(button.seek))" reversible="true">
+            <effect type="slide" end="0,{{ vscale(52) }}" time="100" delay="100"></effect>
+        </animation>
         <right>0</right>
         <top>0</top>
         <width>1670</width>
@@ -593,12 +599,6 @@
         <orientation>horizontal</orientation>
         <usecontrolcoords>true</usecontrolcoords>
         <control type="group">
-            <visible>[[!String.IsEmpty(Window.Property(show.markerSkip)) + String.IsEmpty(Window.Property(show.markerSkip_OSDOnly))] | [!String.IsEmpty(Window.Property(show.markerSkip_OSDOnly)) + !String.IsEmpty(Window.Property(show.OSD))]] + ![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
-            <animation effect="fade" start="0" end="100" time="200">Visible</animation>
-            <animation effect="fade" start="100" end="0" time="200">Hidden</animation>
-            <animation type="Conditional" condition="String.IsEmpty(Window.Property(show.OSD)) + !Window.IsVisible(seekbar) + String.IsEmpty(Window.Property(button.seek))" reversible="true">
-                <effect type="slide" end="0,{{ vscale(52) }}" time="100" delay="100"></effect>
-            </animation>
             <width>22</width>
             <height>{{ vscale(38) }}</height>
             <control type="image">
@@ -612,7 +612,6 @@
             </control>
         </control>
         <control type="label">
-            <visible>[[!String.IsEmpty(Window.Property(show.markerSkip)) + String.IsEmpty(Window.Property(show.markerSkip_OSDOnly))] | [!String.IsEmpty(Window.Property(show.markerSkip_OSDOnly)) + !String.IsEmpty(Window.Property(show.OSD))]] + ![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
             <width>auto</width>
             <height>{{ vscale(38) }}</height>
             <font>font10</font>
@@ -621,7 +620,6 @@
             <label>$INFO[Window.Property(skipMarkerName)]</label>
         </control>
         <control type="group">
-            <visible>[[!String.IsEmpty(Window.Property(show.markerSkip)) + String.IsEmpty(Window.Property(show.markerSkip_OSDOnly))] | [!String.IsEmpty(Window.Property(show.markerSkip_OSDOnly)) + !String.IsEmpty(Window.Property(show.OSD))]] + ![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
             <width>29</width>
             <height>{{ vscale(38) }}</height>
         </control>

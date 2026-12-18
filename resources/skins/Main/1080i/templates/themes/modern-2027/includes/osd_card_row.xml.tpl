@@ -212,7 +212,7 @@
                     <control type="image">
                         <posx>0</posx>
                         <posy>0</posy>
-                        <width>54</width>
+                        <width>76</width>
                         <height>{{ vscale(24) }}</height>
                         <texture border="8">script.plex/menu/row-focus-10.png</texture>
                         <colordiffuse>CC141416</colordiffuse>
@@ -220,21 +220,22 @@
                     <control type="image">
                         <posx>0</posx>
                         <posy>0</posy>
-                        <width>54</width>
+                        <width>76</width>
                         <height>{{ vscale(24) }}</height>
                         <texture border="8">script.plex/menu/row-border-10.png</texture>
                         <colordiffuse>99E5A00D</colordiffuse>
                     </control>
                     <control type="label">
-                        <posx>0</posx>
+                        <posx>4</posx>
                         <posy>0</posy>
-                        <width>54</width>
+                        <width>68</width>
                         <height>{{ vscale(24) }}</height>
                         <font>font8</font>
                         <align>center</align>
                         <aligny>center</aligny>
+                        <scroll>true</scroll>
                         <textcolor>FFE5A00D</textcolor>
-                        <label>NOW</label>
+                        <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 35222][/UPPERCASE]</label>
                     </control>
                 </control>
                 <control type="label">
@@ -351,7 +352,7 @@
                         <control type="image">
                             <posx>0</posx>
                             <posy>0</posy>
-                            <width>54</width>
+                            <width>76</width>
                             <height>{{ vscale(24) }}</height>
                             <texture border="8">script.plex/menu/row-focus-10.png</texture>
                             <colordiffuse>CC141416</colordiffuse>
@@ -359,21 +360,22 @@
                         <control type="image">
                             <posx>0</posx>
                             <posy>0</posy>
-                            <width>54</width>
+                            <width>76</width>
                             <height>{{ vscale(24) }}</height>
                             <texture border="8">script.plex/menu/row-border-10.png</texture>
                             <colordiffuse>B3E5A00D</colordiffuse>
                         </control>
                         <control type="label">
-                            <posx>0</posx>
+                            <posx>4</posx>
                             <posy>0</posy>
-                            <width>54</width>
+                            <width>68</width>
                             <height>{{ vscale(24) }}</height>
                             <font>font8</font>
                             <align>center</align>
                             <aligny>center</aligny>
+                            <scroll>true</scroll>
                             <textcolor>FFE5A00D</textcolor>
-                            <label>NOW</label>
+                            <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 35222][/UPPERCASE]</label>
                         </control>
                     </control>
                     <control type="image">
