@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.3"
+       version="2.1.4"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,7 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Modern (2027) OSD: Widen the Play queue drawer hint and tab pills (176px, Chapters 148px) with scroll disabled so "Play queue" no longer marquee-scrolls on skins where font8 falls back to 23px font10, wire round-robin Left/Right wrapping across the inline OSD buttons (404 <-> 403), and bump THEME_VERSION to 194.
 - Home bind: Honor the exact mapped HOME_BUTTON_MAPPED key when delivered via ACTION_BUILT_IN_FUNCTION (fixing RunScript(pm4k_home.py) keymaps on CoreELEC/Ugoos while continuing to skip ShutDown()/RestartApp() and longpress MODIFIER_LONG).
 - Sidebar: Reset the rail cursor to the first item when wrapping down from Search/User, fixing the loop that skipped Home and earlier libraries.
 - Home bind: Dispatch the mapped Home button before window-specific handlers across all screens (including keyboard Home on Home rows and detail screens), route Modern (2027) HomeWindow.goHome() cleanly through go_root, unwind Modern Settings pickers back to Home, and fix mouse-move / Select handling in key capture.
