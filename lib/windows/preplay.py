@@ -546,7 +546,9 @@ class PrePlayWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils
             options.append({'key': 'to_show', 'display': T(32323, 'Go to Show')})
 
         if self.video.type in ('episode', 'movie'):
-            options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(self.video.getLibrarySectionTitle())})
+            section_title = self.video.getLibrarySectionTitle()
+            if section_title:
+                options.append({'key': 'to_section', 'display': T(32324, u'Go to {0}').format(section_title)})
 
         if watchtogether.offers(self.video):
             options.append({'key': 'watch_together', 'display': T(35260, 'Watch together')})
