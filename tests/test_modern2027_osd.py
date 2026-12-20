@@ -384,24 +384,25 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 for tag in ('onleft', 'onright', 'onup', 'ondown')
             }
 
-        # All 6 inline buttons chain horizontally in a round-robin loop across transport <-> utility
-        # clusters; Up reaches Skip pill (791) or closes OSD, Down returns to the timeline (100).
-        self.assertEqual(nav('404'), {'onleft': ['403'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('406'), {'onleft': ['404'], 'onright': ['409'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('409'), {'onleft': ['406'], 'onright': ['413'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('413'), {'onleft': ['409'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['100']})
-        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['404'], 'onup': ['791'], 'ondown': ['100']})
-        # Timeline (100) keeps Left/Right on itself unconditionally so D-pad always seeks/scans,
-        # Up enters the inline button bar (403), Down opens Chapters (501) in 1 press.
+        # Inline buttons chain horizontally around the seekbar (100): moving inward from either cluster
+        # (409 Right or 413 Left) enters the seekbar, while outer edges wrap (404 Left <-> 403 Right).
+        # Up reaches Skip pill (791) or closes OSD; Down opens Chapters (501) in 1 press.
+        self.assertEqual(nav('404'), {'onleft': ['403'], 'onright': ['406'], 'onup': ['791'], 'ondown': ['501']})
+        self.assertEqual(nav('406'), {'onleft': ['404'], 'onright': ['409'], 'onup': ['791'], 'ondown': ['501']})
+        self.assertEqual(nav('409'), {'onleft': ['406'], 'onright': ['100'], 'onup': ['791'], 'ondown': ['501']})
+        self.assertEqual(nav('413'), {'onleft': ['100'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['501']})
+        self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['501']})
+        self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['404'], 'onup': ['791'], 'ondown': ['501']})
+        # Timeline (100) captures Left/Right for seeking/scanning until Back returns to the previous button;
+        # Up reaches Skip pill (791) or closes OSD, Down opens Chapters (501) in 1 press.
         self.assertEqual(
             nav('100'),
-            {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['403'], 'ondown': ['501']},
+            {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['791'], 'ondown': ['501']},
         )
-        self.assertEqual(nav('501'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['100'], 'ondown': ['511']})
+        self.assertEqual(nav('501'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['406'], 'ondown': ['511']})
         self.assertEqual(nav('511'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['501'], 'ondown': ['noop']})
 
-        # Verify Kodi focus traversal from default focus (100) reaches every control, including
+        # Verify Kodi focus traversal from default focus (406) reaches every control, including
         # when optional inline buttons (404, 409, 413, 412) are hidden.
         def kodi_move(start, direction, visible_ids):
             cur = start
@@ -419,34 +420,38 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 cur = nxt
 
         all_ids = {'100', '404', '406', '409', '413', '412', '403', '791', '501', '511'}
-        # From 100, Left/Right keep focus on 100 (for seeking)
+        # From 406 (default), Right moves through Next (409) onto the seekbar (100), where L/R are captured
+        self.assertEqual(kodi_move('406', 'onright', all_ids), '409')
+        self.assertEqual(kodi_move('409', 'onright', all_ids), '100')
         self.assertEqual(kodi_move('100', 'onleft', all_ids), '100')
         self.assertEqual(kodi_move('100', 'onright', all_ids), '100')
-        # From 100, Up reaches 403 -> Left traverses all 6 buttons and wraps back to 403 -> Right wraps to 404
-        self.assertEqual(kodi_move('100', 'onup', all_ids), '403')
-        walk = ['403']
-        for _ in range(6):
+        # From 406, Left wraps across outer edge to Settings -> CC -> VS10 -> Seekbar (100)
+        walk = ['406']
+        for _ in range(5):
             walk.append(kodi_move(walk[-1], 'onleft', all_ids))
-        self.assertEqual(walk, ['403', '412', '413', '409', '406', '404', '403'])
+        self.assertEqual(walk, ['406', '404', '403', '412', '413', '100'])
         self.assertEqual(kodi_move('403', 'onright', all_ids), '404')
-        self.assertEqual(kodi_move('404', 'ondown', all_ids), '100')
-        # From 100, Down reaches Chapters (501) -> Down reaches Play queue (511)
+        # Down from inline buttons or seekbar opens Chapters (501) -> Play queue (511); Up returns to 406
+        self.assertEqual(kodi_move('406', 'ondown', all_ids), '501')
         self.assertEqual(kodi_move('100', 'ondown', all_ids), '501')
         self.assertEqual(kodi_move('501', 'ondown', all_ids), '511')
-        # With optional buttons hidden, Left and Right both wrap Settings (403) <-> Play/Pause (406)
+        self.assertEqual(kodi_move('501', 'onup', all_ids), '406')
+        # With optional buttons hidden, Right from Play (406) or Left from Settings (403) enters Seekbar (100),
+        # while outer wrap still connects Play (406) <-> Settings (403).
         minimal_ids = {'100', '406', '403', '501', '511'}
-        self.assertEqual(kodi_move('403', 'onleft', minimal_ids), '406')
-        self.assertEqual(kodi_move('403', 'onright', minimal_ids), '406')
+        self.assertEqual(kodi_move('406', 'onright', minimal_ids), '100')
         self.assertEqual(kodi_move('406', 'onleft', minimal_ids), '403')
-        self.assertEqual(kodi_move('406', 'onright', minimal_ids), '403')
-        # With Subtitles shown and Prev/Next/VS10 hidden, Right from Settings wraps straight to Play/Pause
+        self.assertEqual(kodi_move('403', 'onleft', minimal_ids), '100')
+        self.assertEqual(kodi_move('403', 'onright', minimal_ids), '406')
+        # With Subtitles shown and Prev/Next/VS10 hidden, Left from Subtitles enters Seekbar and Right from Settings wraps to Play
         subs_only_ids = {'100', '406', '412', '403', '501', '511'}
+        self.assertEqual(kodi_move('412', 'onleft', subs_only_ids), '100')
         self.assertEqual(kodi_move('403', 'onright', subs_only_ids), '406')
         self.assertEqual(kodi_move('406', 'onleft', subs_only_ids), '403')
 
         cls = seekdialog_modern2027.Modern2027SeekDialog
-        self.assertNotIn(cls.MAIN_BUTTON_ID, cls.OSD_TOP_IDS)
         for cid in (
+            cls.MAIN_BUTTON_ID,
             cls.PREV_BUTTON_ID,
             cls.PLAY_PAUSE_BUTTON_ID,
             cls.NEXT_BUTTON_ID,
@@ -472,23 +477,9 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertEqual(pill_list.findtext('posy'), '38r')
         self.assertEqual(pill_list.findtext('height'), '26')
 
-        # Matching upward-chevron pills sit under left (521) and right (522) clusters on the same bottom hint strip,
-        # visible only while timeline 100 has focus.
-        for cid, default_x in (('521', '61'), ('522', '1817')):
-            up_pill = animated.find(".//control[@id='{}']".format(cid))
-            self.assertIsNotNone(up_pill, cid)
-            self.assertEqual(up_pill.findtext('posx'), default_x, cid)
-            self.assertEqual(up_pill.findtext('posy'), '38r', cid)
-            self.assertEqual((up_pill.findtext('width'), up_pill.findtext('height')), ('42', '26'), cid)
-            self.assertIn('Control.HasFocus(100)', up_pill.findtext('visible') or '', cid)
-            chevrons = [
-                img
-                for img in up_pill.iter('control')
-                if img.get('type') == 'image'
-                and img.findtext('texture') == 'script.plex/indicators/angle-small-down.png'
-            ]
-            self.assertEqual(len(chevrons), 1, cid)
-            self.assertEqual(chevrons[0].find('texture').get('flipy'), 'true', cid)
+        # Upward-chevron pills (521/522) are gone now that buttons are the default focus and Back exits the seekbar
+        for cid in ('521', '522'):
+            self.assertIsNone(animated.find(".//control[@id='{}']".format(cid)), cid)
         pill_labels = [
             (grp.findtext('visible'), grp.find(".//control[@type='label']/label").text)
             for grp in pill_list.findall("control[@type='group']")
@@ -559,7 +550,7 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
         self.assertIsNotNone(win._playPauseInputAt)
 
-    def test_dynamic_inline_layout_expands_seekbar_and_centers_up_pills(self):
+    def test_dynamic_inline_layout_expands_seekbar(self):
         from .modern2027_osd_fixture import Control
 
         win = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
@@ -577,8 +568,6 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 win.SEEK_IMAGE_ID,
                 win.POSITION_IMAGE_ID,
                 win.CACHE_IMAGE_ID,
-                win.LEFT_UP_PILL_ID,
-                win.RIGHT_UP_PILL_ID,
             )
         }
         win.seekbarControl = controls[win.SEEK_IMAGE_ID]
@@ -592,24 +581,22 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             'track': controls[win.SEEKBAR_TRACK_ID],
             'timeline_group': (controls[win.TIMELINE_GROUP_ID], 1009),
             'timeline_btn': controls[win.MAIN_BUTTON_ID],
-            'left_up': (controls[win.LEFT_UP_PILL_ID], 1042),
-            'right_up': (controls[win.RIGHT_UP_PILL_ID], 1042),
         }
 
         cases = [
-            # (prev, next, vs10, subs) -> (bar_x, bar_right, bar_w, elapsed_x, remaining_x, left_up_x, right_up_x)
-            (('1', '1', '1', '1'), (250, 1654, 1404, 236, 1668, 61, 1817)),
-            (('', '1', '', '1'), (205, 1699, 1494, 191, 1713, 38, 1839)),
-            (('', '', '', ''), (160, 1744, 1584, 146, 1758, 16, 1862)),
-            (('1', '1', '', ''), (250, 1744, 1494, 236, 1758, 61, 1862)),
-            (('', '', '1', '1'), (160, 1654, 1494, 146, 1668, 16, 1817)),
+            # (prev, next, vs10, subs) -> (bar_x, bar_right, bar_w, elapsed_x, remaining_x)
+            (('1', '1', '1', '1'), (250, 1654, 1404, 236, 1668)),
+            (('', '1', '', '1'), (205, 1699, 1494, 191, 1713)),
+            (('', '', '', ''), (160, 1744, 1584, 146, 1758)),
+            (('1', '1', '', ''), (250, 1744, 1494, 236, 1758)),
+            (('', '', '1', '1'), (160, 1654, 1494, 146, 1668)),
         ]
         for flags, expected in cases:
             with self.subTest(flags=flags):
                 props['nav.previous'], props['nav.next'], props['nav.vs10'], props['nav.quick_subtitles'] = flags
                 win._barWidths[win.positionControl] = 100
                 win.updateInlineLayout()
-                bar_x, bar_right, bar_w, elapsed_x, remaining_x, left_up_x, right_up_x = expected
+                bar_x, bar_right, bar_w, elapsed_x, remaining_x = expected
                 self.assertEqual((win.BAR_X, win.BAR_RIGHT, win.SEEK_IMAGE_WIDTH), (bar_x, bar_right, bar_w))
                 self.assertEqual(controls[win.ELAPSED_GROUP_ID].position, (elapsed_x, 1000))
                 self.assertEqual(controls[win.REMAINING_GROUP_ID].position, (remaining_x, 1000))
@@ -623,8 +610,6 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                     win.CACHE_IMAGE_ID,
                 ):
                     self.assertEqual(controls[cid].width, bar_w, cid)
-                self.assertEqual(controls[win.LEFT_UP_PILL_ID].position, (left_up_x, 1042))
-                self.assertEqual(controls[win.RIGHT_UP_PILL_ID].position, (right_up_x, 1042))
                 self.assertEqual(win._barWidths, {})
 
         # 3-hour movie (duration >= 1h) or multipart time.add widens elapsed/remaining slots to 116/128

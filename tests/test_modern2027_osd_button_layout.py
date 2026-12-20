@@ -2,7 +2,7 @@
 The Modern (2027) player OSD's inline buttons (Previous, Pause/Play, Next, VS10, Subtitles, Settings)
 are laid out from theme.osd_row (lib/templating/context.py): all six share one uniform 42x42 box at
 1080i with tight 3px cluster spacing, borderless idle state, and a neutral translucent bordered focus
-pill (E03A3A40 fill + 1px 3DFFFFFF border). Modern (2027) Compact inherits the same definition.
+pill (F25A5A64 fill + 1px B8FFFFFF border). Modern (2027) Compact inherits the same definition.
 """
 
 import copy
@@ -100,13 +100,13 @@ class OsdButtonLayoutTest(unittest.TestCase):
                         focus_cond = 'Control.HasFocus({})'.format(control_id)
                         self.assertEqual(pills[0][0], focus_cond)
                         self.assertEqual(pills[0][2], 'script.plex/menu/row-focus-10.png')
-                        self.assertEqual(pills[0][3], 'E03A3A40')
+                        self.assertEqual(pills[0][3], 'F25A5A64')
                         self.assertEqual(pills[1][0], focus_cond)
                         self.assertEqual(pills[1][2], 'script.plex/menu/row-border-10.png')
-                        self.assertEqual(pills[1][3], '55FFFFFF')
+                        self.assertEqual(pills[1][3], 'B8FFFFFF')
                         btn = osd.find(".//control[@id='{}']".format(control_id))
                         self.assertEqual(btn.find('texturefocus').get('colordiffuse'), 'FFFFFFFF', control_id)
-                        self.assertEqual(btn.find('texturenofocus').get('colordiffuse'), 'E6FFFFFF', control_id)
+                        self.assertEqual(btn.find('texturenofocus').get('colordiffuse'), 'B8FFFFFF', control_id)
 
     def test_buttons_pills_and_spacing_follow_the_theme(self):
         for theme in THEMES:

@@ -74,6 +74,7 @@ class MediaKeysTest(ScanTestCase):
         self.assertEqual(self.scanning(), ('1', '2x', 'forward'))
         self.assertEqual(self.dialog.selectedOffset, 100_000)
         self.assertEqual((self.player.told, self.osd_shown(), self.passedOn), (['pause'], True, []))
+        self.dialog.setFocusId.assert_called_with(self.dialog.MAIN_BUTTON_ID)
         self.assertTrue(all(t.started for t in self.threads))
 
     def test_a_scan_pauses_a_playing_video_and_leaves_a_paused_one(self):
@@ -243,6 +244,21 @@ class HoldTest(ScanTestCase):
         self.at(0.9, RIGHT)
 
         self.assertEqual([round(first, 3), round(self.dialog.autoSeekTimeout - self.now.now, 3)], [1.0, 0.5])
+
+    def test_arriving_on_timeline_from_button_does_not_skip_or_seed_hold(self):
+        self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+
+        # Arrival press is absorbed; no seek or scan yet
+        self.at(0, RIGHT)
+        self.assertIsNone(self.dialog.selectedOffset)
+        self.assertEqual(self.scanning()[0], '')
+
+        # A quick follow-up press seeks once (not treated as a hold repeat)
+        self.at(0.05, RIGHT)
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertEqual(self.scanning()[0], '')
 
     def test_off_the_timeline_no_hold(self):
         self.focus = self.dialog.SETTINGS_BUTTON_ID

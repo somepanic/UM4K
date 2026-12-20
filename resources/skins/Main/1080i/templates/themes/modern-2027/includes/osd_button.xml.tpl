@@ -1,7 +1,7 @@
 {# One of the player OSD's standardized inline icon buttons (script-plex-seek_dialog.xml.tpl).
    Box, hitrect, focus pill, icon folder and cluster spacing come from theme.osd_row (lib/templating/context.py),
-   shared by Modern (2027) and Modern (2027) Compact. Idle state is borderless; focus draws a neutral translucent
-   bordered pill (E03A3A40 fill + 1px 3DFFFFFF border).
+   shared by Modern (2027) and Modern (2027) Compact. Idle state is borderless; focus draws a high-contrast neutral
+   translucent bordered pill (F25A5A64 fill + 1px B8FFFFFF border).
 
    Params:
      id - the button's control id
@@ -25,7 +25,7 @@
         <width>{{ theme.osd_row.pill.w }}</width>
         <height>{{ theme.osd_row.pill.h|vscale }}</height>
         <texture border="10">script.plex/menu/row-focus-10.png</texture>
-        <colordiffuse>E03A3A40</colordiffuse>
+        <colordiffuse>F25A5A64</colordiffuse>
     </control>
     <control type="image">
         <visible>Control.HasFocus({{ id }})</visible>
@@ -34,7 +34,7 @@
         <width>{{ theme.osd_row.pill.w }}</width>
         <height>{{ theme.osd_row.pill.h|vscale }}</height>
         <texture border="10">script.plex/menu/row-border-10.png</texture>
-        <colordiffuse>55FFFFFF</colordiffuse>
+        <colordiffuse>B8FFFFFF</colordiffuse>
     </control>
     {% if alt_icon %}
     <control type="togglebutton" id="{{ id }}">
@@ -50,10 +50,10 @@
         <onleft>{{ onleft }}</onleft>
         <onright>{{ onright }}</onright>
         <texturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ icon }}.png</texturefocus>
-        <texturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
+        <texturenofocus colordiffuse="B8FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
         <usealttexture>{{ usealt }}</usealttexture>
         <alttexturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ alt_icon }}.png</alttexturefocus>
-        <alttexturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ alt_icon }}.png</alttexturenofocus>
+        <alttexturenofocus colordiffuse="B8FFFFFF">{{ folder }}{{ alt_icon }}.png</alttexturenofocus>
         <label> </label>
     </control>
     {% else %}
@@ -70,7 +70,7 @@
         <onleft>{{ onleft }}</onleft>
         <onright>{{ onright }}</onright>
         <texturefocus colordiffuse="FFFFFFFF">{{ folder }}{{ icon }}.png</texturefocus>
-        <texturenofocus colordiffuse="E6FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
+        <texturenofocus colordiffuse="B8FFFFFF">{{ folder }}{{ icon }}.png</texturenofocus>
         <label> </label>
     </control>
     {% endif %}
