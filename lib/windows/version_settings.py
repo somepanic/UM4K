@@ -58,8 +58,11 @@ class FileDetailsToggle:
     default = False
 
     def __init__(self):
-        self.label = T(35612, 'Always show file details')
-        self.desc = T(35613, 'Keep the File details panel enabled automatically whenever the Versions menu opens.')
+        self.label = T(35612, 'Show file details by default')
+        self.desc = T(
+            35613,
+            'Open the Versions menu with File details enabled. Toggling File details in the Versions menu also updates this setting.',
+        )
 
     def should_show(self):
         return True
