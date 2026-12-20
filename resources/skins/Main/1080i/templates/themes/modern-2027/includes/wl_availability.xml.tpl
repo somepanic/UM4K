@@ -66,7 +66,7 @@
             <aligny>center</aligny>
             <textcolor>FFFFFFFF</textcolor>
             <scroll>true</scroll>
-            <scrollspeed>10</scrollspeed>
+            <scrollspeed>35</scrollspeed>
             <label>$INFO[Window.Property(wl_server_availability_verbose)]</label>
         </control>
     </control>
