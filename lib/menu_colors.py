@@ -2,7 +2,7 @@
 Dynamic and static colour palettes for Modern (2027) floating menus.
 
 Menus tint tiny static 9-slice white textures on the GPU via Kodi's
-<colordiffuse>$INFO[Window.Property(menu.*)]</colordiffuse>, avoiding
+<colordiffuse>$INFO[Window(10000).Property(script.plex.menu.*)]</colordiffuse>, avoiding
 per-colour texture baking, Pillow imports, and disk I/O.
 
 Resolution order (derive_palette()):
@@ -19,6 +19,7 @@ Resolution order (derive_palette()):
 import colorsys
 import functools
 import math
+import threading
 
 KEYS = (
     'menu.surface',
@@ -256,8 +257,15 @@ def derive_palette(corners=(), dynamic=True, static_hex=None, neutral=False):
     return dict(_derive_cached(key_corners, bool(dynamic), key_static, bool(neutral)))
 
 
+_LAST_GLOBAL_PALETTE = None
+_GLOBAL_PALETTE_LOCK = threading.Lock()
+
+
 def clear_cache():
+    global _LAST_GLOBAL_PALETTE
     _derive_cached.cache_clear()
+    with _GLOBAL_PALETTE_LOCK:
+        _LAST_GLOBAL_PALETTE = None
 
 
 def cache_info():
@@ -293,22 +301,66 @@ def palette_for_active(neutral=False):
     return palette_for_corners(corners=kodigui.activePanelColors(), neutral=False)
 
 
-def apply_palette(window, palette=None, neutral=False):
-    """Apply menu.* Window.Properties onto a dialog/host window and Window(10000) so native Kodi modals
-    opened on top never blank underlying menu surfaces, and return the applied palette."""
+def publish_global_palette(palette):
+    """Write menu.* properties to Window(10000), skipping redundant writes when unchanged."""
+    global _LAST_GLOBAL_PALETTE
     from lib import util
 
-    resolved = dict(palette) if palette is not None else palette_for_active(neutral=neutral)
-    for key in KEYS:
-        value = resolved[key]
-        window.setProperty(key, value)
-        util.setGlobalProperty(key, value)
+    resolved = dict(palette)
+    with _GLOBAL_PALETTE_LOCK:
+        if (
+            _LAST_GLOBAL_PALETTE == resolved
+            and util.getGlobalProperty('menu.surface') == resolved['menu.surface']
+        ):
+            return resolved
+        for key in KEYS:
+            util.setGlobalProperty(key, resolved[key])
+        _LAST_GLOBAL_PALETTE = resolved
     return resolved
 
 
-def publishWindowPalette(window, corners=None, neutral=False):
-    """Resolve and publish menu.* Window.Properties onto a host window using its panel corners."""
+def sync_global_palette():
+    """Restore Window(10000)'s shared menu.* palette for the active foreground window/dialog."""
+    from lib.windows import dialog
+
+    neutral = False
+    for dlg in reversed(dialog.OPEN_FLOATING_MENUS):
+        if getattr(dlg, '_closing', False):
+            continue
+        if getattr(dlg, 'neutralPalette', False) or (
+            hasattr(dlg, 'nonPlayback') and not getattr(dlg, 'nonPlayback', False)
+        ):
+            neutral = True
+        break
+    return publish_global_palette(palette_for_active(neutral=neutral))
+
+
+def apply_palette(window, palette=None, neutral=False, publish_global=True):
+    """Apply menu.* properties onto a dialog/host window and optionally Window(10000) so native
+    Kodi modals opened on top never blank underlying menu surfaces, and return the applied palette."""
+    resolved = dict(palette) if palette is not None else palette_for_active(neutral=neutral)
+    prev = getattr(window, '_menuPalette', None)
+    win_surface = None
+    get_prop = getattr(window, 'getProperty', None)
+    if callable(get_prop):
+        val = get_prop('menu.surface')
+        if isinstance(val, str):
+            win_surface = val
+    if not isinstance(prev, dict) or prev != resolved or win_surface != resolved['menu.surface']:
+        for key in KEYS:
+            window.setProperty(key, resolved[key])
+        try:
+            window._menuPalette = dict(resolved)
+        except (AttributeError, TypeError):
+            pass
+    if publish_global:
+        publish_global_palette(resolved)
+    return resolved
+
+
+def publishWindowPalette(window, corners=None, neutral=False, publish_global=True):
+    """Resolve and publish menu.* properties onto a host window using its panel corners."""
     if corners is None:
         corners = getattr(window, '_panelColors', ()) or ()
     palette = palette_for_corners(corners=corners, neutral=neutral)
-    return apply_palette(window, palette=palette)
+    return apply_palette(window, palette=palette, publish_global=publish_global)

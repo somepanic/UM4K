@@ -374,7 +374,9 @@ class BaseFunctions(object):
                 current = xbmcgui.getCurrentWindowDialogId()
             else:
                 current = xbmcgui.getCurrentWindowId()
-            if win_id and current != win_id:
+                if xbmcgui.getCurrentWindowDialogId() not in (0, 9999):
+                    update_active = False
+            if update_active and win_id and current != win_id:
                 update_active = False
         with _PANEL_LOCK:
             if update_active:
@@ -400,7 +402,7 @@ class BaseFunctions(object):
             and not getattr(self, '_closing', False)
             and self._panelColors == values
         ):
-            menu_colors.publishWindowPalette(self, corners=values)
+            menu_colors.publishWindowPalette(self, corners=values, publish_global=update_active)
 
     def _restPanel(self, values, delay):
         self._startPanelTimer(delay, _panelRested, values)
@@ -792,7 +794,11 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
             applyCarriedProps(self, carryProps)
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
         if themeShipsTemplates():
-            menu_colors.apply_palette(self, neutral=False)
+            menu_colors.apply_palette(
+                self,
+                neutral=False,
+                publish_global=not bool(util.getGlobalProperty('menu.surface')),
+            )
 
     def onCloseSignal(self, *args, **kwargs):
         self._closeSignalled = True
@@ -840,11 +846,12 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
         self.setBoolProperty('dynamic_backgrounds', util.addonSettings.dynamicBackgrounds)
 
         try:
+            no_dialog = xbmcgui.getCurrentWindowDialogId() in (0, 9999)
             if self.started:
-                if self._panelColors and any(self._panelColors):
+                if self._panelColors and any(self._panelColors) and no_dialog:
                     setActivePanelColors(self._panelColors)
                 if self.hasPanel():
-                    menu_colors.publishWindowPalette(self, corners=self._panelColors)
+                    menu_colors.publishWindowPalette(self, corners=self._panelColors, publish_global=no_dialog)
                 if hasattr(self, "onReInit"):
                     self.onReInit()
             else:
@@ -852,7 +859,7 @@ class BaseWindow(XMLBase, xbmcgui.WindowXML, BaseFunctions):
                 # the colour panel, now there's a control to paint; PM4K's background carries over from the last screen
                 self.repaintPanel()
                 if self.hasPanel():
-                    menu_colors.publishWindowPalette(self, corners=self._panelColors)
+                    menu_colors.publishWindowPalette(self, corners=self._panelColors, publish_global=no_dialog)
                 if LAST_BG_URL and not self.hasPanel():
                     self.windowSetBackground(LAST_BG_URL)
 
@@ -1190,8 +1197,12 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
         self.setBoolProperty('is_plextuary', util.SKIN_PLEXTUARY)
         if themeShipsTemplates():
             # Pre-seed menu.* before doModal()/show() so neither the dialog nor underlying
-            # host-window pills reading Window.Property(menu.*) flash untinted white on frame 0.
-            menu_colors.apply_palette(self, neutral=False)
+            # host-window pills reading Window(10000).Property(script.plex.menu.*) flash untinted white on frame 0.
+            menu_colors.apply_palette(
+                self,
+                neutral=False,
+                publish_global=not bool(util.getGlobalProperty('menu.surface')),
+            )
 
     def onCloseSignal(self, *args, **kwargs):
         self._closeSignalled = True
@@ -1205,18 +1216,19 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
             self._winID = xbmcgui.getCurrentWindowDialogId()
         BaseFunctions.lastDialogID = self._winID
         has_panel = (getattr(self, 'HAS_PANEL', False) or getattr(self, '_hasPanel', None) is True) and self.hasPanel()
+        is_top_dialog = not self._winID or xbmcgui.getCurrentWindowDialogId() == self._winID
         if self.started:
             if has_panel:
-                if self._panelColors and any(self._panelColors):
+                if self._panelColors and any(self._panelColors) and is_top_dialog:
                     _activateDialogPanelColors(self, self._panelColors)
-                menu_colors.publishWindowPalette(self, corners=self._panelColors)
+                menu_colors.publishWindowPalette(self, corners=self._panelColors, publish_global=is_top_dialog)
             self.onReInit()
         else:
             self.started = True
             # the colour panel, now there's a control to paint
             self.repaintPanel()
-            if (getattr(self, 'HAS_PANEL', False) or getattr(self, '_hasPanel', None) is True) and self.hasPanel():
-                menu_colors.publishWindowPalette(self, corners=self._panelColors)
+            if has_panel:
+                menu_colors.publishWindowPalette(self, corners=self._panelColors, publish_global=is_top_dialog)
             plexapp.util.APP.on('close.dialogs', self.onCloseSignal)
             # this one's own dim, if it has one, has taken over: see holdDialogDim()
             releaseDialogDim()
@@ -1252,6 +1264,8 @@ class BaseDialog(XMLBase, xbmcgui.WindowXMLDialog, BaseFunctions):
             self._panelUnder = None
         self.close()
         self.isOpen = False
+        if themeShipsTemplates():
+            menu_colors.sync_global_palette()
 
     def show(self):
         self._closing = False
