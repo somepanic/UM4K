@@ -101,12 +101,44 @@ def file_title(source):
     return join(source_resolution(source), getattr(source, 'library', '')) or describe(source)
 
 
-def file_subtitle(source):
+_VIDEO_CODECS = {
+    'hevc': 'HEVC',
+    'h265': 'HEVC',
+    'h264': 'H.264',
+    'avc': 'H.264',
+    'av1': 'AV1',
+    'vc1': 'VC-1',
+    'vp9': 'VP9',
+    'mpeg4': 'MPEG4',
+    'mpeg2video': 'MPEG2',
+}
+
+
+def _format_video_codec(codec):
+    raw = str(codec or '').strip()
+    if not raw:
+        return ''
+    return _VIDEO_CODECS.get(raw.lower(), raw.upper())
+
+
+def _dv_el_label(source):
+    media = getattr(source, 'media', None)
+    parts = getattr(media, 'parts', None) or ()
+    video = parts[0].getSelectedStreamOfType(1) if parts else None
+    if not video or not (str(video.DOVIProfile or '') or video.DOVIPresent.asBool()):
+        return ''
+    el = video.get('DOVIELPresent')
+    if el is None or str(el) == '':
+        return ''
+    return 'EL' if video.DOVIELPresent.asBool() else 'No EL'
+
+
+def file_subtitle(source, inferred=False):
     media = getattr(source, 'media', None)
     if media is None or not getattr(media, 'parts', None):
         return ''
     audio = media.parts[0].getSelectedStreamOfType(2)
-    codec = ranking.audio_format(audio)
+    codec = ranking.audio_format(audio, inferred=inferred)
     audio_label = ' '.join(
         str(part)
         for part in (ranking.AUDIO.get(codec, codec), audio and audio.getChannels())
@@ -115,6 +147,57 @@ def file_subtitle(source):
     hdr = ' + '.join(ranking.HDR[v] for v in ranking.values(source, 'hdr'))
     lang = audio and (audio.language or audio.languageCode)
     return join(hdr, audio_label, lang)
+
+
+def _differing_extras(group):
+    """For a group of colliding (title, subtitle) sources, compute concise distinguishing suffixes per source."""
+    n = len(group)
+    extras = [[] for _ in range(n)]
+
+    def _collect(extractor):
+        vals = [extractor(src) for src in group]
+        if len(set(vals)) > 1:
+            for i, val in enumerate(vals):
+                if val:
+                    extras[i].append(val)
+
+    def _bitrate_label(src):
+        media = getattr(src, 'media', None)
+        rate = media.bitrate.asInt() if media is not None else 0
+        return f'{rate / 1000:g} Mbps' if rate else ''
+
+    def _size_label(src):
+        media = getattr(src, 'media', None)
+        size = sum(p.size.asInt() for p in (getattr(media, 'parts', None) or ())) if media is not None else 0
+        return _format_size(size) if size else ''
+
+    def _codec_label(src):
+        media = getattr(src, 'media', None)
+        return _format_video_codec(media.videoCodec) if media is not None else ''
+
+    def _duration_label(src):
+        dur = source_duration(src)
+        return util.remainingTimeToShortText(dur) if dur else ''
+
+    def _container_label(src):
+        media = getattr(src, 'media', None)
+        cont = str(media.get('container') or '').strip() if media is not None else ''
+        return cont.upper() if cont else ''
+
+    for extractor in (_dv_el_label, _codec_label, _bitrate_label, _size_label, _duration_label):
+        _collect(extractor)
+
+    if len({tuple(items) for items in extras}) < n:
+        _collect(_container_label)
+
+    if len({tuple(items) for items in extras}) < n:
+        names = [file_name(src) for src in group]
+        if len(set(names)) > 1:
+            for i, name in enumerate(names):
+                if name:
+                    extras[i].append(name)
+
+    return [join(*items) for items in extras]
 
 
 def _format_size(size):
@@ -561,8 +644,9 @@ def choose(window, restart=False, anchor=None):
     prefs = ranking.read(window.video.server)
     best, reason = automatic(window, prefs)
     checked = selected(choices, window.video)
-    expanded = False
+    expanded = bool(util.getSetting('versions_file_details', False))
     has_side_card = kodigui.themeShipsTemplates()
+    inferred_audio = bool(prefs.get('inferred', False))
 
     groups = _edition_groups(choices)
     unlabeled_entries = [item for _, label, entries in groups if not label for item in entries]
@@ -589,12 +673,33 @@ def choose(window, restart=False, anchor=None):
         eligible = ranking.honored(ed_sources, window.video)
         return ranking.rank(eligible, prefs, origin_lib, getattr(window, 'versionPreferences', ()))
 
-    def file_row(index, source):
-        title = file_title(source)
-        sub = details(source) if (expanded and not has_side_card) else file_subtitle(source)
-        props = {'radio': '1'}
-        props.update(file_detail_props(source, expanded))
-        return (index, (title, sub) if sub else title, source is checked, props)
+    def file_rows(entries):
+        base = []
+        for index, source in entries:
+            title = file_title(source)
+            sub = (
+                details(source)
+                if (expanded and not has_side_card)
+                else file_subtitle(source, inferred=inferred_audio)
+            )
+            base.append([index, source, title, sub])
+        if not (expanded and not has_side_card):
+            buckets = {}
+            for pos, (_, _, title, sub) in enumerate(base):
+                buckets.setdefault((title, sub), []).append(pos)
+            for positions in buckets.values():
+                if len(positions) < 2:
+                    continue
+                suffixes = _differing_extras([base[pos][1] for pos in positions])
+                for pos, suffix in zip(positions, suffixes):
+                    if suffix:
+                        base[pos][3] = join(base[pos][3], suffix)
+        rows = []
+        for index, source, title, sub in base:
+            props = {'radio': '1'}
+            props.update(file_detail_props(source, expanded))
+            rows.append((index, (title, sub) if sub else title, source is checked, props))
+        return rows
 
     def edition_row(eid, label, entries):
         sub = edition_subtitle(entries)
@@ -637,7 +742,7 @@ def choose(window, restart=False, anchor=None):
         if ed_best:
             sub = auto_subtitle(ed_best, ed_reason)
             options.append(('auto', (T(35531, 'Automatic'), sub) if sub else T(35531, 'Automatic'), False, {'radio': '1'}))
-        _append_section(options, [file_row(index, source) for index, source in entries])
+        _append_section(options, file_rows(entries))
         return options
 
     def build_view(focus_key=None):
@@ -679,6 +784,7 @@ def choose(window, restart=False, anchor=None):
         nonlocal expanded, current_edition
         if key == 'details':
             expanded = not expanded
+            util.setSetting('versions_file_details', expanded)
             options, _, _ = build_view()
             toggle_idx = next((i for i, row in enumerate(options) if row[0] == 'details'), 0)
             return options, toggle_idx

@@ -5226,6 +5226,14 @@ msgctxt "#35611"
 msgid "File details"
 msgstr ""
 
+msgctxt "#35612"
+msgid "Always show file details"
+msgstr ""
+
+msgctxt "#35613"
+msgid "Keep the File details panel enabled automatically whenever the Versions menu opens."
+msgstr ""
+
 msgctxt "#35630"
 msgid "Use cover art on Continue Watching"
 msgstr ""

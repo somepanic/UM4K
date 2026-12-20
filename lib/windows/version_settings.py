@@ -51,6 +51,26 @@ class Toggle:
             plexapp.util.APP.trigger('change:versions_grouping', value=value)
 
 
+class FileDetailsToggle:
+    ID = 'versions_file_details'
+    type = 'BOOL'
+    userAware = False
+    default = False
+
+    def __init__(self):
+        self.label = T(35612, 'Always show file details')
+        self.desc = T(35613, 'Keep the File details panel enabled automatically whenever the Versions menu opens.')
+
+    def should_show(self):
+        return True
+
+    def get(self, *args, **kwargs):
+        return bool(util.getSetting(self.ID, False))
+
+    def set(self, value):
+        util.setSetting(self.ID, bool(value))
+
+
 class Editor:
     type = 'BUTTON'
     userAware = True
@@ -106,6 +126,7 @@ def controls():
         items.extend([Toggle(key, label, 'disabled'), Editor(key, T(35522, 'Rank {}').format(label.lower()))])
     items.extend(
         [
+            FileDetailsToggle(),
             Toggle('inferred', T(35523, 'Use inferred audio formats'), 'inferred'),
             Editor('preview', T(35524, 'Preview selection')),
             Editor('reset', T(35525, 'Reset ranking')),
