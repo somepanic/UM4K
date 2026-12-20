@@ -327,9 +327,10 @@ def sync_global_palette():
     for dlg in reversed(dialog.OPEN_FLOATING_MENUS):
         if getattr(dlg, '_closing', False):
             continue
-        if getattr(dlg, 'neutralPalette', False) or (
-            hasattr(dlg, 'nonPlayback') and not getattr(dlg, 'nonPlayback', False)
-        ):
+        explicit_neutral = getattr(dlg, 'neutralPalette', None)
+        if explicit_neutral is not None:
+            neutral = bool(explicit_neutral)
+        elif hasattr(dlg, 'nonPlayback') and not getattr(dlg, 'nonPlayback', False):
             neutral = True
         break
     return publish_global_palette(palette_for_active(neutral=neutral))

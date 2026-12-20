@@ -205,6 +205,28 @@ class GlobalMenuPaletteTest(KodiTestCase):
                     xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
                     expected_warm,
                 )
+
+            # Explicit neutralPalette=False overrides nonPlayback=False when child dialog closes
+            explicit_warm = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+            explicit_warm._closing = False
+            explicit_warm._panelUnder = None
+            explicit_warm.neutralPalette = False
+            explicit_warm.nonPlayback = False
+            child = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+            child._closing = False
+            child._panelUnder = None
+            child.neutralPalette = True
+            dialog.OPEN_FLOATING_MENUS[:] = [explicit_warm, child]
+            menu_colors.publish_global_palette(menu_colors.NEUTRAL_PALETTE)
+            with (
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+                mock.patch.object(child, 'close'),
+            ):
+                child.doClose()
+                self.assertEqual(
+                    xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+                    expected_warm,
+                )
         finally:
             dialog.OPEN_FLOATING_MENUS.clear()
 
