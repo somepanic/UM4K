@@ -300,6 +300,10 @@ class SpoilersMixin(object):
             return thumb.asTranscodedImageURL(width, height, blur=blur) if thumb else ''
         raw_url = thumb.asTranscodedImageURL(width, height) if thumb else ''
         if raw_url:
+            if spoiler_blur.native_blur_available():
+                native = spoiler_blur.native_blur_url(raw_url, width, height, blur)
+                if native:
+                    return native
             cached = spoiler_blur.cached_path(raw_url, width, height, blur)
             if cached:
                 return cached

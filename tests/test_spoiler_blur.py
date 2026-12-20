@@ -28,7 +28,7 @@ from lib.windows import episodes, kodigui, playlist, search, seekdialog, seekdia
 from lib.windows.mixins.spoilers import SpoilersMixin  # noqa: E402
 
 from . import jellynet_items, silonet_items  # noqa: E402
-from .base import KodiTestCase  # noqa: E402
+from .base import KodiTestCase, ensure_plex_interface  # noqa: E402
 
 
 def _wrap_episode(server, elem):
@@ -111,6 +111,7 @@ class _SpoilerHost(SpoilersMixin):
 class SiloAndJellyfinSpoilerBlurTest(KodiTestCase):
     def setUp(self):
         super().setUp()
+        ensure_plex_interface()
         self.cache_dir = tempfile.mkdtemp(prefix='um4k-spoiler-blur-')
 
     def test_episodes_window_protects_silo_unwatched_thumb_and_blurs_locally(self):
@@ -318,6 +319,151 @@ class SiloAndJellyfinSpoilerBlurTest(KodiTestCase):
         jf_hero = win.heroArtFor(jf_ep)
         self.assertIn('tag=show-bg', jf_hero)
         self.assertNotIn('ep-still-bg', jf_hero)
+
+    def test_episodes_window_uses_kodi_native_image_blur_when_supported(self):
+        from urllib.parse import quote
+
+        from lib import spoiler_blur
+
+        server, ep = _silo_episode(played=False)
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.spoilerSetting = ['unwatched', 'blur_images', 'hide_summary']
+        win.noImages = True
+        win.noSummaries = True
+        win.noTitles = False
+        win.spoilersAllowedFor = ()
+        win._noSpoilers = 'unwatched'
+        win.show_ = None
+        win.closing = False
+        win._closing = False
+
+        ENV.cond_visibility['System.SupportsImageBlur'] = True
+        mli = kodigui.ManagedListItem('', data_source=ep)
+        with (
+            mock.patch.object(spoiler_blur, 'CACHE_DIR', self.cache_dir),
+            mock.patch.object(spoiler_blur, 'available', return_value=False),
+            mock.patch.object(spoiler_blur, 'blur_async') as blur_async_mock,
+            mock.patch.object(server.client.session, 'request') as req_mock,
+        ):
+            win.setUserItemInfo(mli, ep, types=('thumbnail', 'summary'))
+
+        raw_url = ep.thumb.asTranscodedImageURL(*win.THUMB_AR16X9_DIM)
+        expected = 'image://{}/transform?width={}&height={}&blur=16'.format(
+            quote(raw_url, safe=''), win.THUMB_AR16X9_DIM[0], win.THUMB_AR16X9_DIM[1]
+        )
+        self.assertEqual(mli.thumbnailImage, expected)
+        self.assertEqual(mli.getProperty('summary'), util.T(33008, '[Spoilers removed]'))
+        blur_async_mock.assert_not_called()
+        req_mock.assert_not_called()
+
+    def test_pillow_without_webp_decodes_via_kodi_image_vfs(self):
+        from urllib.parse import quote
+
+        from lib import spoiler_blur
+
+        server, ep = _silo_episode(played=False)
+        jpeg_bytes = _make_sample_jpeg()
+        opened_urls = []
+        closed = []
+
+        class _FakeVfsFile:
+            def __init__(self, path):
+                opened_urls.append(path)
+
+            def size(self):
+                return len(jpeg_bytes)
+
+            def readBytes(self, numBytes=0):
+                return bytearray(jpeg_bytes)
+
+            def close(self):
+                closed.append(True)
+
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.spoilerSetting = ['unwatched', 'blur_images', 'hide_summary']
+        win.noImages = True
+        win.noSummaries = True
+        win.noTitles = False
+        win.spoilersAllowedFor = ()
+        win._noSpoilers = 'unwatched'
+        win.show_ = None
+        win.closing = False
+        win._closing = False
+
+        mli = kodigui.ManagedListItem('', data_source=ep)
+        with (
+            mock.patch.object(spoiler_blur, 'CACHE_DIR', self.cache_dir),
+            mock.patch.object(spoiler_blur, '_webp_supported', return_value=False),
+            mock.patch.object(spoiler_blur, '_submit', side_effect=lambda fn: fn()),
+            mock.patch.object(spoiler_blur.xbmcvfs, 'File', side_effect=_FakeVfsFile),
+            mock.patch.object(server.client.session, 'request') as req_mock,
+        ):
+            win.setUserItemInfo(mli, ep, types=('thumbnail',))
+
+        raw_url = ep.thumb.asTranscodedImageURL(*win.THUMB_AR16X9_DIM)
+        self.assertEqual(opened_urls, ['image://{}/'.format(quote(raw_url, safe=''))])
+        self.assertEqual(closed, [True])
+        req_mock.assert_not_called()
+        self.assertTrue(os.path.isfile(mli.thumbnailImage))
+        self.assertTrue(mli.thumbnailImage.startswith(self.cache_dir))
+
+    def test_extensionless_webp_falls_back_to_kodi_image_vfs_on_unidentified_image(self):
+        from urllib.parse import quote
+
+        from lib import spoiler_blur
+
+        server, ep = _silo_episode(played=False)
+        ep.thumb = plexobjects.PlexValue('/api/v2/artwork/ep-42/still?exp=9999999999&sig=abc', parent=ep)
+        jpeg_bytes = _make_sample_jpeg()
+        fake_webp_bytes = b'RIFF\x24\x00\x00\x00WEBPVP8 ' + b'\x00' * 24
+
+        resp = mock.Mock()
+        resp.iter_content.return_value = [fake_webp_bytes]
+        resp.raise_for_status = mock.Mock()
+        resp.close = mock.Mock()
+
+        opened_urls = []
+        closed = []
+
+        class _FakeVfsFile:
+            def __init__(self, path):
+                opened_urls.append(path)
+
+            def size(self):
+                return len(jpeg_bytes)
+
+            def readBytes(self, numBytes=0):
+                return bytearray(jpeg_bytes)
+
+            def close(self):
+                closed.append(True)
+
+        win = episodes.EpisodesWindow.__new__(episodes.EpisodesWindow)
+        win.spoilerSetting = ['unwatched', 'blur_images', 'hide_summary']
+        win.noImages = True
+        win.noSummaries = True
+        win.noTitles = False
+        win.spoilersAllowedFor = ()
+        win._noSpoilers = 'unwatched'
+        win.show_ = None
+        win.closing = False
+        win._closing = False
+
+        mli = kodigui.ManagedListItem('', data_source=ep)
+        with (
+            mock.patch.object(spoiler_blur, 'CACHE_DIR', self.cache_dir),
+            mock.patch.object(spoiler_blur, '_webp_supported', return_value=False),
+            mock.patch.object(spoiler_blur, '_submit', side_effect=lambda fn: fn()),
+            mock.patch.object(spoiler_blur.xbmcvfs, 'File', side_effect=_FakeVfsFile),
+            mock.patch.object(server.client.session, 'request', return_value=resp),
+        ):
+            win.setUserItemInfo(mli, ep, types=('thumbnail',))
+
+        raw_url = ep.thumb.asTranscodedImageURL(*win.THUMB_AR16X9_DIM)
+        self.assertEqual(opened_urls, ['image://{}/'.format(quote(raw_url, safe=''))])
+        self.assertEqual(closed, [True])
+        self.assertTrue(os.path.isfile(mli.thumbnailImage))
+        self.assertTrue(mli.thumbnailImage.startswith(self.cache_dir))
 
 
 if __name__ == '__main__':

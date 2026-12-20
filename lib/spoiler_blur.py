@@ -14,8 +14,9 @@ import io
 import os
 import tempfile
 import threading
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
+from kodi_six import xbmc, xbmcvfs
 import requests
 
 from lib import util
@@ -39,6 +40,68 @@ def available():
     except ImportError:
         return False
     return True
+
+
+def native_blur_available():
+    """Whether Kodi natively supports image://.../transform?blur=<radius> (e.g. p3i Kodi 21)."""
+    try:
+        return bool(xbmc.getCondVisibility('System.SupportsImageBlur'))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return False
+
+
+def native_blur_url(url, width, height, blur):
+    """Build a Kodi image:// transform URL that blurs url natively in Kodi's texture cache."""
+    raw = str(url or '')
+    if not raw or not blur or raw.startswith('image://'):
+        return ''
+    opts = []
+    w = int(width or 0)
+    h = int(height or 0)
+    b = max(1, int(blur))
+    if w > 0:
+        opts.append(f'width={w}')
+    if h > 0:
+        opts.append(f'height={h}')
+    opts.append(f'blur={b}')
+    return f"image://{quote(raw, safe='')}/transform?{'&'.join(opts)}"
+
+
+def _webp_supported():
+    """Whether this runtime's Pillow build can decode WebP images."""
+    try:
+        from PIL import features
+
+        return bool(features.check('webp'))
+    except (ImportError, AttributeError, ValueError, RuntimeError):
+        try:
+            from PIL import WebPImagePlugin
+
+            return bool(getattr(WebPImagePlugin, 'SUPPORTED', False))
+        except (ImportError, AttributeError):
+            return False
+
+
+def _is_webp_url(url):
+    return urlsplit(str(url or '')).path.lower().endswith('.webp')
+
+
+def _read_kodi_image_bytes(url):
+    """Decode an image URL through Kodi's image:// VFS into JPEG/PNG bytes for Pillow builds without libwebp."""
+    raw = str(url or '')
+    if not raw or raw.startswith('image://'):
+        return None
+    handle = xbmcvfs.File(f"image://{quote(raw, safe='')}/")
+    try:
+        size = handle.size()
+        if size is not None and size > _MAX_BYTES:
+            return None
+        data = handle.readBytes()
+        if not data or len(data) > _MAX_BYTES:
+            return None
+        return bytes(data)
+    finally:
+        handle.close()
 
 
 def _normalize_url(url):
@@ -126,10 +189,22 @@ def _download_bytes(url, server=None):
 def _blur_to_file(url, width, height, blur, target_path, server=None):
     from PIL import Image, ImageFilter
 
-    data = _download_bytes(url, server=server)
+    used_kodi_vfs = _is_webp_url(url) and not _webp_supported()
+    data = _read_kodi_image_bytes(url) if used_kodi_vfs else _download_bytes(url, server=server)
     if not data:
         return None
-    with Image.open(io.BytesIO(data)) as img:
+
+    try:
+        img = Image.open(io.BytesIO(data))
+    except OSError:
+        if used_kodi_vfs:
+            raise
+        fallback_data = _read_kodi_image_bytes(url)
+        if not fallback_data:
+            raise
+        img = Image.open(io.BytesIO(fallback_data))
+
+    with img:
         w = max(1, int(width or img.width))
         h = max(1, int(height or img.height))
         img = img.convert('RGB')
