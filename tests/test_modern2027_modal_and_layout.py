@@ -54,6 +54,182 @@ class GlobalMenuPaletteTest(KodiTestCase):
                 f'Missing global Window(10000) palette property for {key}',
             )
 
+    def test_closing_neutral_panel_dialog_restores_underlying_screen_global_palette(self):
+        warm = ('FF4B201A', 'FF3C1C1F', 'FF481F1B', 'FF351A22')
+        expected_warm = menu_colors.palette_for_corners(corners=warm, neutral=False)['menu.surface']
+        self.assertNotEqual(expected_warm, menu_colors.NEUTRAL_PALETTE['menu.surface'])
+
+        screen = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
+        screen.started = True
+        screen._closing = False
+        screen._winID = 13001
+        screen._panelColors = None
+        screen._panelTexture = ''
+        screen._panelTimer = None
+        screen._hasPanel = True
+
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13001),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=9999),
+            mock.patch.object(screen, '_paintPanelTexture'),
+            mock.patch.object(screen, '_restPanel'),
+        ):
+            screen._setPanelCorners(dict(zip(screen.PANEL_CORNERS, warm)))
+        self.assertEqual(xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'), expected_warm)
+
+        dlg = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+        dlg.started = True
+        dlg._closing = False
+        dlg._winID = 13050
+        dlg._panelColors = None
+        dlg._panelTexture = ''
+        dlg._panelTimer = None
+        dlg._hasPanel = True
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13001),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13050),
+            mock.patch.object(dlg, '_paintPanelTexture'),
+            mock.patch.object(dlg, '_restPanel'),
+        ):
+            dlg.setNeutralPanel()
+        self.assertEqual(
+            xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+            menu_colors.NEUTRAL_PALETTE['menu.surface'],
+        )
+
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(dlg, 'close'),
+        ):
+            dlg.doClose()
+        self.assertEqual(xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'), expected_warm)
+
+    def test_background_window_panel_update_does_not_overwrite_foreground_global_palette(self):
+        fg_corners = ('FF18214E', 'FF1E2233', 'FF17214E', 'FF261D4C')
+        bg_corners = ('FF4B201A', 'FF3C1C1F', 'FF481F1B', 'FF351A22')
+        expected_fg = menu_colors.palette_for_corners(corners=fg_corners, neutral=False)['menu.surface']
+
+        fg = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
+        fg.started = True
+        fg._closing = False
+        fg._winID = 13002
+        fg._panelColors = None
+        fg._panelTexture = ''
+        fg._panelTimer = None
+        fg._hasPanel = True
+
+        bg = kodigui.BaseWindow.__new__(kodigui.BaseWindow)
+        bg.started = True
+        bg._closing = False
+        bg._winID = 13001
+        bg._panelColors = None
+        bg._panelTexture = ''
+        bg._panelTimer = None
+        bg._hasPanel = True
+
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13002),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=9999),
+            mock.patch.object(fg, '_paintPanelTexture'),
+            mock.patch.object(fg, '_restPanel'),
+            mock.patch.object(bg, '_paintPanelTexture'),
+            mock.patch.object(bg, '_restPanel'),
+        ):
+            fg._setPanelCorners(dict(zip(fg.PANEL_CORNERS, fg_corners)))
+            self.assertEqual(xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'), expected_fg)
+            # Background window (13001) updates while 13002 is foreground: must NOT clobber Window(10000)
+            bg._setPanelCorners(dict(zip(bg.PANEL_CORNERS, bg_corners)))
+            self.assertEqual(xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'), expected_fg)
+
+        # Also must not overwrite while a modal dialog (13050) is open over fg (13002)
+        menu_colors.publish_global_palette(menu_colors.NEUTRAL_PALETTE)
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowId', return_value=13002),
+            mock.patch.object(kodigui.xbmcgui, 'getCurrentWindowDialogId', return_value=13050),
+            mock.patch.object(fg, '_paintPanelTexture'),
+            mock.patch.object(fg, '_restPanel'),
+        ):
+            fg._setPanelCorners(dict(zip(fg.PANEL_CORNERS, bg_corners)))
+            self.assertEqual(
+                xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+                menu_colors.NEUTRAL_PALETTE['menu.surface'],
+            )
+
+    def test_apply_palette_skips_redundant_writes_when_palette_is_unchanged(self):
+        win = _FakeWindow()
+        win.setProperty = mock.Mock(side_effect=win.setProperty)
+        with mock.patch.object(util, 'setGlobalProperty', wraps=util.setGlobalProperty) as set_global:
+            menu_colors.apply_palette(win, neutral=True)
+            first_win_writes = win.setProperty.call_count
+            first_global_writes = set_global.call_count
+            menu_colors.apply_palette(win, neutral=True)
+            self.assertEqual(win.setProperty.call_count, first_win_writes)
+            self.assertEqual(set_global.call_count, first_global_writes)
+
+    def test_closing_neutral_floating_menu_restores_screen_palette_when_no_neutral_remains(self):
+        warm = ('FF4B201A', 'FF3C1C1F', 'FF481F1B', 'FF351A22')
+        expected_warm = menu_colors.palette_for_corners(corners=warm, neutral=False)['menu.surface']
+        kodigui.setActivePanelColors(warm)
+        menu_colors.publish_global_palette(menu_colors.palette_for_corners(corners=warm, neutral=False))
+
+        outer = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+        outer._closing = False
+        outer._panelUnder = None
+        outer.neutralPalette = True
+        inner = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+        inner._closing = False
+        inner._panelUnder = None
+        inner.neutralPalette = True
+
+        dialog.OPEN_FLOATING_MENUS.extend([outer, inner])
+        try:
+            menu_colors.publish_global_palette(menu_colors.NEUTRAL_PALETTE)
+            with (
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+                mock.patch.object(inner, 'close'),
+                mock.patch.object(outer, 'close'),
+            ):
+                inner.doClose()
+                # Outer neutral menu still open: keep neutral palette
+                self.assertEqual(
+                    xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+                    menu_colors.NEUTRAL_PALETTE['menu.surface'],
+                )
+                outer.doClose()
+                # All neutral menus closed: restore underlying warm palette
+                self.assertEqual(
+                    xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+                    expected_warm,
+                )
+
+            # Explicit neutralPalette=False overrides nonPlayback=False when child dialog closes
+            explicit_warm = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+            explicit_warm._closing = False
+            explicit_warm._panelUnder = None
+            explicit_warm.neutralPalette = False
+            explicit_warm.nonPlayback = False
+            child = kodigui.BaseDialog.__new__(kodigui.BaseDialog)
+            child._closing = False
+            child._panelUnder = None
+            child.neutralPalette = True
+            dialog.OPEN_FLOATING_MENUS[:] = [explicit_warm, child]
+            menu_colors.publish_global_palette(menu_colors.NEUTRAL_PALETTE)
+            with (
+                mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+                mock.patch.object(child, 'close'),
+            ):
+                child.doClose()
+                self.assertEqual(
+                    xbmc.getInfoLabel('Window(10000).Property(script.plex.menu.surface)'),
+                    expected_warm,
+                )
+        finally:
+            dialog.OPEN_FLOATING_MENUS.clear()
+
     def test_modern2027_compiled_xml_reads_menu_palette_from_window_10000(self):
         tmp = self.mktemp()
         eng = make_engine(tmp)
