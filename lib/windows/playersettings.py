@@ -187,17 +187,19 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
                 options.append(('kodi_colours', T(32967, 'Kodi Colour Settings'), ''))
 
         if self.viaOSD:
-            showing_ppi = bool(
+            is_elec = util.isELEC()
+            showing_ppi = not is_elec and bool(
                 self.parent.getProperty("show.PPI")
                 or self.parent._playerDebugActive
                 or self.parent._playerNativePPIActive
             )
             if self.modern2027Osd:
+                label = T(32483, 'Hide Stream Info') if showing_ppi else T(35452, 'Stream Info')
                 options.append((
                     'stream_info',
-                    T(35452, 'Stream Info'),
+                    label,
                     '',
-                    {'toggle': '1', 'checked': '1' if showing_ppi else '', 'divider': '1'},
+                    {'divider': '1'},
                 ))
             elif showing_ppi:
                 options += [
@@ -359,6 +361,17 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         elif result == 'kodi_resolutions':
             xbmc.executebuiltin("Action(PlayerResolutionSelect)")
         elif result == "stream_info":
+            if util.isELEC():
+                if self.parent:
+                    if self.parent.getProperty("show.PPI"):
+                        self.parent.hidePPIDialog()
+                    if self.parent._playerDebugActive:
+                        xbmc.executebuiltin('Action(playerdebug)')
+                        self.parent._playerDebugActive = False
+                    self.parent._playerNativePPIActive = False
+                self.doClose()
+                xbmc.executebuiltin('ActivateWindow(playerprocessinfo)')
+                return
             if self.parent:
                 if self.parent.getProperty("show.PPI"):
                     self.parent.hidePPIDialog()

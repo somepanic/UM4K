@@ -1,8 +1,8 @@
 """
 The playback settings dialog and playback menus in the Modern (2027) theme:
 - Frame sizing and default OSD bottom-right anchoring.
-- On/Off toggle sliders for Shuffle, Stream Info (closing OSD Settings on toggle), Subtitle Auto-Sync (toggling in
-  place), and per-show Playback Settings.
+- On/Off toggle sliders for Shuffle, Subtitle Auto-Sync (toggling in place), and per-show Playback Settings;
+  Stream Info as a plain button (opening Kodi's playerprocessinfo on CoreELEC/LibreELEC, toggling PM4K PPI elsewhere).
 - Radio circles + wide pickers for Audio/Subtitles, radio circles for Quality/VS10/Repeat, and anchor forwarding.
 - Clean anchor placement from PrePlay, Episodes, and SubItems action bars.
 """
@@ -214,8 +214,9 @@ class Modern2027OsdSettingsTest(KodiTestCase):
 
         stream_info = self.row(dlg, 'stream_info')
         self.assertEqual(stream_info.label, 'Stream Info')
-        self.assertEqual(stream_info.getProperty('toggle'), '1')
+        self.assertEqual(stream_info.getProperty('toggle'), '')
         self.assertEqual(stream_info.getProperty('checked'), '')
+        self.assertEqual(stream_info.getProperty('more'), '')
         self.assertEqual(stream_info.getProperty('divider'), '1')
 
     def test_shuffle_toggles_slider_in_place_without_closing(self):
@@ -257,16 +258,81 @@ class Modern2027OsdSettingsTest(KodiTestCase):
             dlg.onClick(dlg.SETTINGS_LIST_ID)
         self.assertEqual(order, [(False, [dlg])])
 
-    def test_stream_info_slider_reflects_ppi_and_closes_osd_settings_on_toggle(self):
+    def test_stream_info_button_hides_ppi_and_closes_osd_settings_on_non_elec(self):
         osd = FakeModernOsd(showing_ppi=True)
-        dlg = self.make_dialog(parent=osd)
-        self.assertEqual(self.row(dlg, 'stream_info').getProperty('checked'), '1')
+        with mock.patch.object(util, 'platformFlavor', 'default'):
+            dlg = self.make_dialog(parent=osd)
+            row = self.row(dlg, 'stream_info')
+            self.assertEqual(row.label, 'Hide Stream Info')
+            self.assertEqual(row.getProperty('toggle'), '')
 
-        self.native.selected = [i.dataSource for i in dlg.settingsList].index('stream_info')
-        dlg.onClick(dlg.SETTINGS_LIST_ID)
+            self.native.selected = [i.dataSource for i in dlg.settingsList].index('stream_info')
+            dlg.onClick(dlg.SETTINGS_LIST_ID)
 
         osd.hidePPIDialog.assert_called_once_with()
         self.assertEqual(self.closed, [dlg])
+
+    def test_stream_info_opens_playerprocessinfo_on_elec_builds(self):
+        for flavor in ('CoreELEC', 'LibreELEC'):
+            with self.subTest(flavor=flavor), mock.patch.object(util, 'platformFlavor', flavor):
+                ENV.builtins.clear()
+                self.closed.clear()
+                events = []
+                osd = FakeModernOsd(showing_ppi=False)
+                dlg = self.make_dialog(parent=osd)
+                row = self.row(dlg, 'stream_info')
+                self.assertEqual(row.label, 'Stream Info')
+                self.assertEqual(row.getProperty('toggle'), '')
+                self.assertEqual(row.getProperty('divider'), '1')
+
+                orig_close = dlg.doClose
+
+                def record_close(**kw):
+                    events.append('close')
+                    orig_close(**kw)
+
+                def record_builtin(cmd):
+                    events.append(cmd)
+                    ENV.builtins.append(cmd)
+
+                dlg.doClose = record_close
+                self.native.selected = [i.dataSource for i in dlg.settingsList].index('stream_info')
+                with mock.patch.object(playersettings.xbmc, 'executebuiltin', side_effect=record_builtin):
+                    dlg.onClick(dlg.SETTINGS_LIST_ID)
+
+                osd.showPPIDialog.assert_not_called()
+                self.assertEqual(events, ['close', 'ActivateWindow(playerprocessinfo)'])
+
+    def test_stream_info_on_elec_clears_active_player_debug_before_opening_ppi(self):
+        for flavor in ('CoreELEC', 'LibreELEC'):
+            with self.subTest(flavor=flavor), mock.patch.object(util, 'platformFlavor', flavor):
+                ENV.builtins.clear()
+                self.closed.clear()
+                events = []
+                osd = FakeModernOsd(showing_ppi=True)
+                osd._playerDebugActive = True
+                osd._playerNativePPIActive = True
+                dlg = self.make_dialog(parent=osd)
+
+                orig_close = dlg.doClose
+
+                def record_close(**kw):
+                    events.append('close')
+                    orig_close(**kw)
+
+                def record_builtin(cmd):
+                    events.append(cmd)
+                    ENV.builtins.append(cmd)
+
+                dlg.doClose = record_close
+                self.native.selected = [i.dataSource for i in dlg.settingsList].index('stream_info')
+                with mock.patch.object(playersettings.xbmc, 'executebuiltin', side_effect=record_builtin):
+                    dlg.onClick(dlg.SETTINGS_LIST_ID)
+
+                osd.hidePPIDialog.assert_called_once_with()
+                self.assertFalse(osd._playerDebugActive)
+                self.assertFalse(osd._playerNativePPIActive)
+                self.assertEqual(events, ['Action(playerdebug)', 'close', 'ActivateWindow(playerprocessinfo)'])
 
     def test_submenu_rows_forward_anchor_and_radio_flags(self):
         custom_anchor = (1880, 910, 'bottom-right')

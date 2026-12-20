@@ -840,6 +840,16 @@ def getCoreELEC():
         pass
     return False
 
+def getLibreELEC():
+    try:
+        with open('/etc/os-release', 'r') as f:
+            if re.search(r'(?im)^(?:ID|NAME)=["\']?LibreELEC["\']?\s*$', f.read()):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def getWebOS():
     try:
         stdout = subprocess.check_output('uname -a', shell=True).decode()
@@ -855,15 +865,30 @@ def getWebOS():
 def getPlatformFlavor():
     flavor = 'default'
     if platform in ['Linux', 'RaspberryPi']:
-        flavor = "CoreELEC" if getCoreELEC() else "LG WebOS" if getWebOS() else 'default'
+        flavor = (
+            "CoreELEC" if getCoreELEC()
+            else "LibreELEC" if getLibreELEC()
+            else "LG WebOS" if getWebOS()
+            else 'default'
+        )
 
     if flavor != 'default':
         LOG("{} detected".format(flavor))
     return flavor
 
 
+def isAltSeekRecommended(flavor=None):
+    if flavor is None:
+        flavor = platformFlavor
+    return flavor in ('CoreELEC', 'LG WebOS')
+
+
+def isELEC():
+    return platformFlavor in ('CoreELEC', 'LibreELEC')
+
+
 platformFlavor = getPlatformFlavor()
-altSeekRecommended = platformFlavor != 'default'
+altSeekRecommended = isAltSeekRecommended(platformFlavor)
 
 
 def getRunningAddons():
