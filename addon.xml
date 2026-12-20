@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.9"
+       version="2.1.10"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,10 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Subtitles (Silo): Match remembered per-show subtitle tracks by saved index and signature (forced, hearing-impaired, external/embedded, label, codec) instead of picking the first track in the language, preventing Forced-first shows from reverting to Forced subtitles.
+- Modern (2027) dialogs: Persist menu palette tokens on Window(10000) so native Kodi modal dialogs never turn underlying menu surfaces transparent; align Playback support beside Settings using the themed Summary drawer, replace the clipped top-right key-capture toast with a centered Modern (2027) prompt, align Versions rank editors at y=42, and sync Replace/Cascade visibility on live switches.
+- Scroll speeds: Increase sluggish 10-25 px/s label scroll speeds to 45 px/s across Versions, floating menus, dropdowns, and File details (35 px/s on watchlist availability and legacy screens), speed up File details filename autoscroll, and bump THEME_VERSION to 200.
+- Versions: Persist the File details toggle as an Always show file details setting under Settings / Versions, pass the inferred-audio preference into row subtitles, and automatically append differing technical details (or filename) whenever multiple versions would otherwise show identical row labels.
 - Spoilers (Silo): Use Kodi's native image:// transform blur when System.SupportsImageBlur is available, and fall back to decoding WebP stills via Kodi's image:// VFS before Pillow GaussianBlur on Kodi builds whose Pillow lacks WebP support.
 - Spoilers (Silo and Jellyfin): Blur unwatched Silo episode thumbnails locally with Pillow (cached to disk, with spoiler-safe show art fallback) across Episodes, Playlists, Search, and OSD Play Queue, verify Jellyfin server-side blur=16 across all screens, and protect Home hero/background art from exposing unwatched episode stills on Silo and Jellyfin.
 - Manage Hubs reordering: Fix hub moves reverting on exit by clearing move-entry select debounce once moved, syncing saved hub order directly from the live Manage Hubs list, initializing custom config when opened for unloaded libraries, and stopping Silo/Jellyfin Home Continue Watching from being replaced by ghost Plex split-hub entries.
