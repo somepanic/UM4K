@@ -2067,7 +2067,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         # update cache/buffer bar
         if util.addonSettings.playerShowBuffer and self.isDirectPlay and util.KODI_VERSION_MAJOR > 18:
-            cache_w = int(xbmc.getInfoLabel("Player.ProgressCache")) * self.SEEK_IMAGE_WIDTH // 100
+            try:
+                cache_pct = int(xbmc.getInfoLabel("Player.ProgressCache"))
+            except ValueError:
+                cache_pct = 0
+            cache_w = cache_pct * self.SEEK_IMAGE_WIDTH // 100
             w = w or self.positionControl.getWidth()
             self.cacheControl.setWidth(max(cache_w, w+5))
 
