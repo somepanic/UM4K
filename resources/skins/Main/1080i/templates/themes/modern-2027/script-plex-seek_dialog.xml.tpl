@@ -398,8 +398,8 @@
          All 6 buttons share theme.osd_row's uniform 42x42 box with 3px cluster spacing, borderless
          idle state, crisp white icons, and high-contrast translucent bordered focus pill. Opening the OSD
          focuses Pause/Play (406); moving inward from either cluster (409 Right or 413 Left, skipping
-         hidden buttons) enters the seekbar (100), where Left/Right are captured for seeking until Back
-         returns to the previous button. Outer edges wrap (404 Left <-> 403 Right); Up reaches Skip pill
+         hidden buttons) focuses the seekbar (100). Left/Right cross it until OK selects it for seeking.
+         Back returns to the previous button. Outer edges wrap (404 Left <-> 403 Right); Up reaches Skip pill
          (791) or closes OSD; Down opens Chapters (501) in 1 press. -->
     <control type="group" id="400">
         <visible allowhiddenfocus="true">![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
@@ -441,6 +441,47 @@
         </control>
     </control>
 
+    <!-- One centered focus hint. Yield its space to the thumbnail when previewing a seek. -->
+    <control type="group">
+        <visible>[ControlGroup(400).HasFocus(0) | Control.HasFocus(100)] + String.IsEmpty(Window.Property(button.seek))</visible>
+        <posx>840</posx>
+        <posy>{{ vscale(136) }}r</posy>
+        <width>240</width>
+        <height>{{ vscale(38) }}</height>
+        <control type="image">
+            <width>240</width>
+            <height>{{ vscale(38) }}</height>
+            <texture border="10">script.plex/menu/row-focus-10.png</texture>
+            <colordiffuse>E62B2B33</colordiffuse>
+        </control>
+        <control type="image">
+            <width>240</width>
+            <height>{{ vscale(38) }}</height>
+            <texture border="10">script.plex/menu/row-border-10.png</texture>
+            <colordiffuse>66FFFFFF</colordiffuse>
+        </control>
+        {% for cid, string_id in ((404, 35339), (406, 35336), (406, 35337), (409, 35338), (100, 35649), (100, 35650), (413, 34090), (412, 32396), (403, 32343)) %}
+        <control type="label">
+            {% if cid == 406 %}
+            <visible>Control.HasFocus(406) + {% if string_id == 35336 %}!{% endif %}[Player.Paused | Player.Forwarding | Player.Rewinding]</visible>
+            {% elif cid == 100 %}
+            <visible>Control.HasFocus(100) + {% if string_id == 35650 %}!{% endif %}String.IsEmpty(Window.Property(timeline.active))</visible>
+            {% else %}
+            <visible>Control.HasFocus({{ cid }})</visible>
+            {% endif %}
+            <posx>10</posx>
+            <width>220</width>
+            <height>{{ vscale(38) }}</height>
+            <font>font10</font>
+            <align>center</align>
+            <aligny>center</aligny>
+            <textcolor>FFFFFFFF</textcolor>
+            <scroll>true</scroll>
+            <label>$ADDON[{{ core.addon_id }} {{ string_id }}]</label>
+        </control>
+        {% endfor %}
+    </control>
+
     <!-- Timeline focus target over the dynamic seekbar (default 250..1654, width=1404; updated by
          Modern2027SeekDialog.updateInlineLayout()). Full 42px height without static hitrect so setWidth()
          expands both focus and mouse click area across the entire bar. -->
@@ -454,8 +495,8 @@
             <height>{{ vscale(42) }}</height>
             <onup>791</onup>
             <ondown>501</ondown>
-            <onleft>noop</onleft>
-            <onright>noop</onright>
+            <onleft condition="String.IsEmpty(Window.Property(timeline.active))">409</onleft>
+            <onright condition="String.IsEmpty(Window.Property(timeline.active))">413</onright>
             <texturefocus>-</texturefocus>
             <texturenofocus>-</texturenofocus>
         </control>
