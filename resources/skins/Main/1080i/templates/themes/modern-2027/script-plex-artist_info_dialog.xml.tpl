@@ -21,7 +21,7 @@
         <aligny>center</aligny>
         <textcolor>FFD2CCCE</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>[B]$INFO[Window.Property(subtitle)][/B]</label>
     </control>
     {% include "includes/menu_rule.xml.tpl" with visible="String.IsEmpty(Window.Property(subtitle))" & x=24 & y=vscale(66) & width=592 %}

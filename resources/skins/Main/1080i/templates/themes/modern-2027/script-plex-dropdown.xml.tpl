@@ -18,7 +18,7 @@
         <height>{{ vscale(924) }}</height>
         {% include "includes/menu_list_nav.xml.tpl" %}
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, scroll, chevron, thumb, accent in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.chevron)]', 'E6FFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent)]'), (True, 'focusedlayout', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, scroll, chevron, thumb, accent in ((False, 'itemlayout', 'E6FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.chevron)]', 'E6FFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent)]'), (True, 'focusedlayout', 'FFFFFFFF', 45, 'FFFFFFFF', 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ vscale(66) }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=276 %}
             {% include "includes/menu_rule.xml.tpl" with visible="String.IsEmpty(ListItem.Label)" & x=12 & y=vscale(33) & width=276 %}

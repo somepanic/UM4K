@@ -37,7 +37,7 @@
         <aligny>center</aligny>
         <textcolor>B8FFFFFF</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>15</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>$INFO[Window.Property(heading)]</label>
     </control>
     <control type="list" id="100">
@@ -59,7 +59,7 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, detail, scroll, tick, chevron, accent, status_tint, local_tint in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.accent)]', '$INFO[Window(10000).Property(script.plex.menu.chevron)]', '$INFO[Window(10000).Property(script.plex.menu.accent)]', 'CCFFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]', 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, detail, scroll, tick, chevron, accent, status_tint, local_tint in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.accent)]', '$INFO[Window(10000).Property(script.plex.menu.chevron)]', '$INFO[Window(10000).Property(script.plex.menu.accent)]', 'CCFFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 45, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]', 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ row_height|vscale }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">

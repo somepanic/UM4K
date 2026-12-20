@@ -35,7 +35,7 @@
         <aligny>center</aligny>
         <textcolor>FFFFFFFF</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>20</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>$INFO[Window.Property(detail.title)]</label>
     </control>
     <control type="label" id="326">
@@ -49,7 +49,7 @@
         <aligny>center</aligny>
         <textcolor>CCFFFFFF</textcolor>
         <scroll>true</scroll>
-        <scrollspeed>20</scrollspeed>
+        <scrollspeed>45</scrollspeed>
         <label>$INFO[Window.Property(detail.tech)]</label>
     </control>
     <control type="textbox" id="323">
@@ -62,7 +62,7 @@
         <align>left</align>
         <textcolor>99FFFFFF</textcolor>
         <scrolltime>200</scrolltime>
-        <autoscroll delay="5000" time="4000" repeat="15000">true</autoscroll>
+        <autoscroll delay="2000" time="1800" repeat="4000">true</autoscroll>
         <label>$INFO[Window.Property(detail.file)]</label>
     </control>
 </control>

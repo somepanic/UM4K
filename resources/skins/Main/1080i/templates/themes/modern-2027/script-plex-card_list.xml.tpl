@@ -39,8 +39,8 @@
             {% include "includes/menu_pill.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(buttons)) + !String.IsEmpty(ListItem.Property(moving))" & x=0 & y=vscale(3) & width=600 & height=card_height|vscale & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.accent_focus)]" %}
             {% endif %}
             <!-- one line, or the title over its server in font8 -->
-            {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Property(subtitle))" & x=20 & y=0 & width=432 & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=20 & info="ListItem.Label" %}
-            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(subtitle))" & x=20 & y=vscale(12) & width=432 & height=vscale(36) & font="font20_title" & align="left" & color=text & scroll=20 & info="ListItem.Label" %}
+            {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Property(subtitle))" & x=20 & y=0 & width=432 & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=45 & info="ListItem.Label" %}
+            {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(subtitle))" & x=20 & y=vscale(12) & width=432 & height=vscale(36) & font="font20_title" & align="left" & color=text & scroll=45 & info="ListItem.Label" %}
             {% include "includes/menu_label.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(subtitle))" & x=20 & y=vscale(48) & width=432 & height=vscale(22) & font="font8" & align="left" & color=subtitle & scroll=0 & info="ListItem.Property(subtitle)" %}
             <!-- Toggle slider (Manage Hubs: ListItem.Property(toggle) set) -->
             {% include "includes/menu_toggle.xml.tpl" with x=490 & y=toggle_y & focused=focused & prefix="!String.IsEmpty(ListItem.Property(buttons)) + String.IsEmpty(ListItem.Property(single)) + " %}
