@@ -441,53 +441,22 @@
         </control>
     </control>
 
-    <!-- One centered focus hint. Yield its space to the thumbnail when previewing a seek. -->
-    <control type="group">
-        <visible>[ControlGroup(400).HasFocus(0) | Control.HasFocus(100)] + String.IsEmpty(Window.Property(button.seek))</visible>
-        <posx>840</posx>
-        <posy>{{ vscale(136) }}r</posy>
-        <width>240</width>
-        <height>{{ vscale(38) }}</height>
-        <control type="image">
-            <width>240</width>
-            <height>{{ vscale(38) }}</height>
-            <texture border="10">script.plex/menu/row-focus-10.png</texture>
-            <colordiffuse>E62B2B33</colordiffuse>
-        </control>
-        <control type="image">
-            <width>240</width>
-            <height>{{ vscale(38) }}</height>
-            <texture border="10">script.plex/menu/row-border-10.png</texture>
-            <colordiffuse>66FFFFFF</colordiffuse>
-        </control>
-        {% for cid, string_id in ((404, 35339), (406, 35336), (406, 35337), (409, 35338), (100, 35649), (100, 35650), (413, 34090), (412, 32396), (403, 32343)) %}
-        <control type="label">
-            {% if cid == 406 %}
-            <visible>Control.HasFocus(406) + {% if string_id == 35336 %}!{% endif %}[Player.Paused | Player.Forwarding | Player.Rewinding]</visible>
-            {% elif cid == 100 %}
-            <visible>Control.HasFocus(100) + {% if string_id == 35650 %}!{% endif %}String.IsEmpty(Window.Property(timeline.active))</visible>
-            {% else %}
-            <visible>Control.HasFocus({{ cid }})</visible>
-            {% endif %}
-            <posx>10</posx>
-            <width>220</width>
-            <height>{{ vscale(38) }}</height>
-            <font>font10</font>
-            <align>center</align>
-            <aligny>center</aligny>
-            <textcolor>FFFFFFFF</textcolor>
-            <scroll>true</scroll>
-            <label>$ADDON[{{ core.addon_id }} {{ string_id }}]</label>
-        </control>
-        {% endfor %}
-    </control>
-
     <!-- Timeline focus target over the dynamic seekbar (default 250..1654, width=1404; updated by
          Modern2027SeekDialog.updateInlineLayout()). Full 42px height without static hitrect so setWidth()
          expands both focus and mouse click area across the entire bar. -->
     <control type="group" id="101">
         <posx>250</posx>
         <posy>{{ vscale(71) }}r</posy>
+        <!-- The transparent center leaves the 8px track clear. Keep the rounded ends at their native width. -->
+        <control type="image" id="214">
+            <visible>Control.HasFocus(100)</visible>
+            <animation effect="fade" start="100" end="76" time="0" condition="String.IsEmpty(Window.Property(timeline.active))">Conditional</animation>
+            <posx>-8</posx>
+            <posy>{{ vscale(-8) }}</posy>
+            <width>1420</width>
+            <height>{{ vscale(24) }}</height>
+            <texture border="12,0,12,0">script.plex/indicators/seekbar-glow.png</texture>
+        </control>
         <control type="button" id="100">
             <posx>0</posx>
             <posy>{{ vscale(-17) }}</posy>

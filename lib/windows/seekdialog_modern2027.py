@@ -52,6 +52,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     ELAPSED_GROUP_ID = 211
     REMAINING_GROUP_ID = 212
     SEEKBAR_GROUP_ID = 213
+    SEEKBAR_GLOW_ID = 214
+    GLOW_PADDING = 8
     TIMELINE_GROUP_ID = 101
     BAR_CAP = 4
     EDGE_MARGIN = 16
@@ -334,11 +336,17 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         remaining_ctrl = self.getControl(self.REMAINING_GROUP_ID)
         seekbar_grp = self.getControl(self.SEEKBAR_GROUP_ID)
         timeline_grp = self.getControl(self.TIMELINE_GROUP_ID)
+        try:
+            glow = self.getControl(self.SEEKBAR_GLOW_ID)
+        except RuntimeError:
+            # Older custom layouts have the timeline but no glow image.
+            glow = None
         self._layoutControls = {
             'elapsed': (elapsed_ctrl, elapsed_ctrl.getY()),
             'remaining': (remaining_ctrl, remaining_ctrl.getY()),
             'seekbar': (seekbar_grp, seekbar_grp.getY()),
             'track': self.getControl(self.SEEKBAR_TRACK_ID),
+            'glow': glow,
             'timeline_group': (timeline_grp, timeline_grp.getY()),
             'timeline_btn': self.getControl(self.MAIN_BUTTON_ID),
         }
@@ -1481,6 +1489,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.cacheControl,
             ):
                 ctrl.setWidth(bar_w)
+            glow = layout_controls['glow']
+            if glow is not None:
+                glow.setWidth(bar_w + 2 * self.GLOW_PADDING)
 
         bar_widths = getattr(self, '_barWidths', None)
         if bar_widths is not None:
