@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.10"
+       version="2.1.11"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,9 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Modern (2027) Now Playing OSD: Focus Play/Pause by default when opening the OSD (via OK or Up/Down), brighten inline button focus pills and icon contrast, allow Left/Right from the inline buttons onto the seekbar without seeking on arrival (capturing Left/Right for seeking until Back returns to the previous button), keep blank Left/Right direct seeking unchanged, open Chapters in one Down press, and bump THEME_VERSION to 201.
+- Stream Info: Render Stream Info as a regular button row instead of an On/Off slider in Modern (2027), and open Kodi's native playerprocessinfo window on CoreELEC and LibreELEC builds (clearing any active player debug or PPI overlay first).
+- OSD robustness: Guard empty Player.ProgressCache info labels in both classic and Modern (2027) updateCurrent() so startup/buffering transitions never raise ValueError.
 - Subtitles (Silo and Jellyfin): Share remembered subtitle track matching across Silo and Jellyfin using saved index, signature (forced, hearing-impaired, external/embedded, label, codec), and forced-mode/show_forced_subtitles handling, preventing Forced-first shows or untagged tracks from reverting to Forced subtitles.
 - Modern (2027) dialogs: Persist menu palette tokens on Window(10000) scoped to the active foreground window (skipping unchanged writes and restoring the underlying screen palette on dialog close), align Playback support beside Settings using the themed Summary drawer, replace the clipped top-right key-capture toast with a centered Modern (2027) prompt, align Versions rank editors at y=42, and restore sidebar positioning when switching Cascade to Replace live.
 - Scroll speeds: Increase sluggish 10-25 px/s label scroll speeds to 45 px/s across Versions, floating menus, dropdowns, and File details (35 px/s on watchlist availability and legacy screens), speed up File details filename autoscroll, and bump THEME_VERSION to 200.
