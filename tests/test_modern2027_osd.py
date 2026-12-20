@@ -393,11 +393,11 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         self.assertEqual(nav('413'), {'onleft': ['100'], 'onright': ['412'], 'onup': ['791'], 'ondown': ['501']})
         self.assertEqual(nav('412'), {'onleft': ['413'], 'onright': ['403'], 'onup': ['791'], 'ondown': ['501']})
         self.assertEqual(nav('403'), {'onleft': ['412'], 'onright': ['404'], 'onup': ['791'], 'ondown': ['501']})
-        # Timeline (100) captures Left/Right for seeking/scanning until Back returns to the previous button;
+        # Timeline (100) is a regular stop in the row until OK selects it for seeking.
         # Up reaches Skip pill (791) or closes OSD, Down opens Chapters (501) in 1 press.
         self.assertEqual(
             nav('100'),
-            {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['791'], 'ondown': ['501']},
+            {'onleft': ['409'], 'onright': ['413'], 'onup': ['791'], 'ondown': ['501']},
         )
         self.assertEqual(nav('501'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['406'], 'ondown': ['511']})
         self.assertEqual(nav('511'), {'onleft': ['noop'], 'onright': ['noop'], 'onup': ['501'], 'ondown': ['noop']})
@@ -420,11 +420,11 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 cur = nxt
 
         all_ids = {'100', '404', '406', '409', '413', '412', '403', '791', '501', '511'}
-        # From 406 (default), Right moves through Next (409) onto the seekbar (100), where L/R are captured
+        # From 406 (default), Right moves through Next (409) and the seekbar (100) to VS10.
         self.assertEqual(kodi_move('406', 'onright', all_ids), '409')
         self.assertEqual(kodi_move('409', 'onright', all_ids), '100')
-        self.assertEqual(kodi_move('100', 'onleft', all_ids), '100')
-        self.assertEqual(kodi_move('100', 'onright', all_ids), '100')
+        self.assertEqual(kodi_move('100', 'onleft', all_ids), '409')
+        self.assertEqual(kodi_move('100', 'onright', all_ids), '413')
         # From 406, Left wraps across outer edge to Settings -> CC -> VS10 -> Seekbar (100)
         walk = ['406']
         for _ in range(5):
@@ -440,12 +440,15 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         # while outer wrap still connects Play (406) <-> Settings (403).
         minimal_ids = {'100', '406', '403', '501', '511'}
         self.assertEqual(kodi_move('406', 'onright', minimal_ids), '100')
+        self.assertEqual(kodi_move('100', 'onright', minimal_ids), '403')
+        self.assertEqual(kodi_move('100', 'onleft', minimal_ids), '406')
         self.assertEqual(kodi_move('406', 'onleft', minimal_ids), '403')
         self.assertEqual(kodi_move('403', 'onleft', minimal_ids), '100')
         self.assertEqual(kodi_move('403', 'onright', minimal_ids), '406')
         # With Subtitles shown and Prev/Next/VS10 hidden, Left from Subtitles enters Seekbar and Right from Settings wraps to Play
         subs_only_ids = {'100', '406', '412', '403', '501', '511'}
         self.assertEqual(kodi_move('412', 'onleft', subs_only_ids), '100')
+        self.assertEqual(kodi_move('100', 'onright', subs_only_ids), '412')
         self.assertEqual(kodi_move('403', 'onright', subs_only_ids), '406')
         self.assertEqual(kodi_move('406', 'onleft', subs_only_ids), '403')
 
@@ -461,6 +464,24 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             cls.SKIP_MARKER_BUTTON_ID,
         ):
             self.assertIn(cid, cls.OSD_TOP_IDS)
+
+    def test_focus_hints_distinguish_browsing_from_seeking_and_name_the_tools(self):
+        root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
+        hints = {}
+        for label in root.findall(".//control[@type='label']"):
+            text = label.findtext('label', '')
+            if text.startswith('$ADDON[script.plexmod '):
+                hints[label.findtext('visible')] = ENV.strings()[int(text.split()[-1][:-1])]
+
+        inactive = 'String.IsEmpty(Window.Property(timeline.active))'
+        self.assertEqual(hints.get('Control.HasFocus(100) + ' + inactive), 'OK to seek')
+        self.assertEqual(hints.get('Control.HasFocus(100) + !' + inactive), 'Left / Right to seek')
+        show_play = '[Player.Paused | Player.Forwarding | Player.Rewinding]'
+        self.assertEqual(hints.get('Control.HasFocus(406) + ' + show_play), 'Play')
+        self.assertEqual(hints.get('Control.HasFocus(406) + !' + show_play), 'Pause')
+        self.assertEqual(hints.get('Control.HasFocus(413)'), 'VS10 Mode')
+        self.assertEqual(hints.get('Control.HasFocus(412)'), 'Subtitles')
+        self.assertEqual(hints.get('Control.HasFocus(403)'), 'Settings')
 
     def test_skinny_drawer_pills_and_one_press_slide_up_animation(self):
         animated = self.compile_modern2027('script-plex-seek_dialog.xml.tpl', panel_crossfade=True)

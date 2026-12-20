@@ -96,7 +96,7 @@ class TemplateWriteTest(KodiTestCase):
             with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
                 self.assertIn('id="304"', window.read())
 
-    def test_upgrade_from_theme_version_200_regenerates_modern2027_seek_dialog(self):
+    def test_upgrade_from_theme_version_201_regenerates_modern2027_seek_dialog(self):
         from lib.templating import render
 
         for theme in ('modern-2027', 'modern-2027-compact'):
@@ -104,15 +104,18 @@ class TemplateWriteTest(KodiTestCase):
                 engine = make_engine(target)
                 for name in engine.templates_for(theme):
                     engine.write(name, '<window><old-cached-osd /></window>')
-                with mock.patch.object(render, 'engine', engine), \
-                        mock.patch.object(render, 'getSetting', side_effect=lambda name, default=None: {
-                            'theme_version': 200,
-                            'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
-                            'panel_dither': 'test-mode',
-                            'last_template_theme': theme,
-                        }.get(name, default)), \
-                        mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'), \
-                        mock.patch.object(render, 'ProgressDialog'):
+                settings = {
+                    'theme_version': 201,
+                    'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
+                    'panel_dither': 'test-mode',
+                    'last_template_theme': theme,
+                }
+                with (
+                    mock.patch.object(render, 'engine', engine),
+                    mock.patch.object(render, 'getSetting', side_effect=settings.get),
+                    mock.patch.object(render.panel_texture, 'mode', return_value='test-mode'),
+                    mock.patch.object(render, 'ProgressDialog'),
+                ):
                     render.render_templates(theme=theme)
                 with open(os.path.join(target, 'script-plex-seek_dialog.xml'), encoding='utf-8') as window:
                     xml = window.read()

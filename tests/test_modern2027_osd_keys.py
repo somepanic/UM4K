@@ -1,13 +1,15 @@
 """
 Keys, focus and clicks in the Modern (2027) theme's OSD (lib/windows/seekdialog_modern2027.py, onAction(), onFocus(), onClick()): with
-the OSD hidden, left/right seek by the skip steps and up/down skip chapters or open it; on the timeline left/right
+the OSD hidden, left/right seek by the skip steps and up/down skip chapters or open it; after OK selects the timeline left/right
 seek from where playback is, as in PM4K's own OSD (10 seconds a step, or the skip steps with "Use Plex/Kodi steps for
-timeline", applied by the tick once the auto-seek delay is up), and OK applies the seek or plays/pauses; the skip
+timeline", applied by the tick once the auto-seek delay is up), and OK applies the seek; the skip
 button's OK skips (or ends the video on a final marker), Back tucks it into the OSD; Back abandons a seek, cancels a
 buffer wait, closes the OSD or stops playback; a skip countdown can be cancelled or skipped at once; next/previous
 item, tempo and play/pause keys.
 """
 
+import re
+import threading
 import time
 from types import SimpleNamespace
 from unittest import mock
@@ -176,6 +178,7 @@ class OsdTest(KeyTestCase):
         self.focus = self.dialog.MAIN_BUTTON_ID
 
     def test_the_timeline_seeks_from_where_playback_is_10_seconds_a_step(self):
+        self.dialog.onClick(self.focus)
         self.press(RIGHT)
         forward = self.dialog.selectedOffset
         self.dialog.resetSeeking()
@@ -188,10 +191,37 @@ class OsdTest(KeyTestCase):
 
     def test_or_by_the_skip_steps_when_set_to(self):
         self.dialog.useDynamicStepsForTimeline = True
+        self.dialog.onClick(self.focus)
 
         self.press(RIGHT)
 
         self.assertEqual(self.dialog.selectedOffset, 130_000)
+
+    def test_ok_then_right_then_ok_seeks_once_and_reopening_restores_navigation(self):
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [])
+        self.dialog.offset = 102_000
+        self.press(RIGHT)
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [112_000])
+        self.assertFalse(self.osd_shown())
+
+        self.dialog.showOSD()
+        self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.dialog.onFocus(self.focus)
+        self.press(RIGHT)
+        self.assertIsNone(self.dialog.selectedOffset)
+
+    def test_ok_twice_without_moving_releases_the_timeline_without_a_jump(self):
+        for _ in range(2):
+            self.dialog.onClick(self.focus)
+            self.press(OK)
+        self.press(LEFT)
+        self.assertIsNone(self.dialog.selectedOffset)
+        self.assertFalse(ENV.builtin_called('PlayerControl(Play)'))
+        self.assertEqual(self.seeks(), [])
 
     def test_the_tick_applies_a_timeline_step_once_the_delay_is_up(self):
         clock = self.clock()
@@ -200,6 +230,7 @@ class OsdTest(KeyTestCase):
         self.player.position = 100.0
         ENV.infolabels['Player.ProgressCache'] = '0'
 
+        self.dialog.onClick(self.focus)
         self.press(RIGHT)
         clock.now += 0.9
         self.dialog.tick()
@@ -208,6 +239,33 @@ class OsdTest(KeyTestCase):
         self.dialog.tick()
 
         self.assertEqual((early, self.seeks()), ([], [110_000]))
+
+    def test_back_cancels_auto_seek_even_when_preview_has_an_intro_countdown(self):
+        clock = self.clock()
+        self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
+        self.patch(util.addonSettings, 'autoSkipOffset', 3)
+        self.dialog.autoSkipIntro = True
+        self.player.video.markers = [marker('intro', 110_000, 140_000)]
+        self.dialog.markers = None
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 1.0
+        self.player.position = 100.0
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.dialog.onFocus(self.focus)
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.press(RIGHT)
+        self.assertTrue(self.dialog.countingDownMarker)
+        self.press(BACK)
+        self.assertFalse(self.dialog.countingDownMarker)
+        clock.now += 1.2
+        self.dialog.tick()
+
+        self.assertEqual(self.seeks(), [])
+        self.dialog.setFocusId.assert_called_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.assertFalse(self.dialog.countingDownMarker)
+        self.assertTrue(self.osd_shown())
 
     def test_back_closes_the_osd(self):
         self.press(BACK)
@@ -235,6 +293,7 @@ class OsdTest(KeyTestCase):
         self.assertTrue(self.osd_shown())
 
     def test_moving_off_the_timeline_abandons_the_seek(self):
+        self.dialog.onClick(self.focus)
         self.press(RIGHT)
         self.dialog.previousFocusID, self.focus = self.dialog.MAIN_BUTTON_ID, self.dialog.SETTINGS_BUTTON_ID
         self.dialog._focusArrived = self.focus
@@ -295,15 +354,15 @@ class OsdTest(KeyTestCase):
         self.assertEqual(self.dialog.getProperty('mouse.mode'), '')
         self.assertFalse(self.dialog._seeking)
 
-        # OK now toggles playback instead of being ignored by mouse mode
+        # OK now enables seeking instead of being ignored by mouse mode
         ENV.builtins.clear()
         self.dialog.onClick(self.dialog.MAIN_BUTTON_ID)
-        self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
+        self.press(RIGHT)
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertFalse(ENV.builtin_called('PlayerControl(Play)'))
 
-    def test_dpad_opens_on_play_enters_seekbar_captures_lr_and_back_returns_to_previous(self):
-        """Simulate Kodi evaluating XML nav before Python onAction: OSD opens on Play/Pause (406);
-        Left/Right moves across buttons and onto the seekbar (100) without immediately seeking on arrival;
-        subsequent Left/Right are captured on 100 to seek until Back returns focus to the previous button."""
+    def open_inline_bar(self):
+        """Simulate Kodi evaluating the rendered XML navigation before Python onAction."""
         from .test_modern2027_osd import InlineOsdLayoutAndFocusTest
 
         root = InlineOsdLayoutAndFocusTest.compile_modern2027('script-plex-seek_dialog.xml.tpl')
@@ -324,7 +383,10 @@ class OsdTest(KeyTestCase):
                 cond = el.get('condition')
                 if not cond:
                     return el.text
-                if cond == '!String.IsEmpty(Window.Property(button.seek))' and self.dialog.getProperty('button.seek'):
+                condition = re.fullmatch(r'String\.IsEmpty\(Window\.Property\(([^)]+)\)\)', cond)
+                if condition is None:
+                    raise AssertionError('Unknown navigation condition: ' + cond)
+                if not self.dialog.getProperty(condition.group(1)):
                     return el.text
             return None
 
@@ -340,6 +402,37 @@ class OsdTest(KeyTestCase):
         self.dialog.showOSD()
         self.assertEqual(self.focus, self.dialog.PLAY_PAUSE_BUTTON_ID)
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
+        return kodi_dpad
+
+    def test_dedicated_step_keeps_the_pending_position_for_arrow_adjustments(self):
+        for step, arrow, expected in (
+            (xbmcgui.ACTION_STEP_FORWARD, RIGHT, 120_000),
+            (xbmcgui.ACTION_STEP_BACK, LEFT, 80_000),
+        ):
+            with self.subTest(step=step):
+                kodi_dpad = self.open_inline_bar()
+                kodi_dpad(RIGHT)
+                kodi_dpad(RIGHT)
+                self.press(step)
+                kodi_dpad(arrow)
+                self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+                self.assertEqual(self.dialog.selectedOffset, expected)
+                self.press(BACK)
+                self.assertEqual(self.focus, self.dialog.NEXT_BUTTON_ID)
+                self.assertEqual(self.seeks(), [])
+
+    def test_rejected_forward_step_leaves_the_timeline_free_to_navigate(self):
+        kodi_dpad = self.open_inline_bar()
+        kodi_dpad(RIGHT)
+        kodi_dpad(RIGHT)
+        self.dialog.offset = self.dialog.duration - 1_000
+        self.press(xbmcgui.ACTION_STEP_FORWARD)
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.VS10_BUTTON_ID)
+        self.assertEqual(self.seeks(), [])
+
+    def test_dpad_crosses_timeline_until_ok_then_back_returns_to_previous(self):
+        kodi_dpad = self.open_inline_bar()
 
         # Right moves Play (406) -> Next (409) -> Seekbar (100), without triggering a seek on arrival
         kodi_dpad(RIGHT)
@@ -350,7 +443,24 @@ class OsdTest(KeyTestCase):
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
         self.assertIsNone(self.dialog.selectedOffset)
 
-        # Once on 100, Left and Right are captured to seek
+        # Cross to the right-hand buttons and back without moving playback.
+        for key, target in (
+            (RIGHT, self.dialog.VS10_BUTTON_ID),
+            (RIGHT, self.dialog.SUBTITLE_BUTTON_ID),
+            (LEFT, self.dialog.VS10_BUTTON_ID),
+            (LEFT, self.dialog.MAIN_BUTTON_ID),
+            (LEFT, self.dialog.NEXT_BUTTON_ID),
+            (RIGHT, self.dialog.MAIN_BUTTON_ID),
+        ):
+            kodi_dpad(key)
+            self.assertEqual(self.focus, target)
+            self.assertEqual(self.dialog.getProperty('button.seek'), '')
+        self.assertEqual(self.seeks(), [])
+
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [])
+        self.assertFalse(ENV.builtin_called('PlayerControl(Play)'))
         kodi_dpad(RIGHT)
         self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
         self.assertEqual(self.dialog.selectedOffset, 110_000)
@@ -366,6 +476,14 @@ class OsdTest(KeyTestCase):
         self.assertFalse(self.dialog._seeking)
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
         self.assertEqual(self.seeks(), [])
+
+        # Back also releases the arrows. Crossing again must not require another OK.
+        kodi_dpad(RIGHT)
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.VS10_BUTTON_ID)
+        kodi_dpad(LEFT)
+        kodi_dpad(LEFT)
+        self.assertEqual(self.focus, self.dialog.NEXT_BUTTON_ID)
 
         # Traverse left from Next -> Play -> Prev -> Settings -> CC -> VS10 -> Seekbar (100)
         visited = [self.focus]
@@ -585,6 +703,118 @@ class CountdownTest(KeyTestCase):
 
         self.dialog.setFocusId.assert_called_once_with(self.dialog.NO_OSD_BUTTON_ID)
 
+    def test_ok_on_an_inline_control_does_not_also_skip_the_intro(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)
+        self.dialog.showOSD()
+        self.showing(True)
+        for control, method in (
+            (self.dialog.SUBTITLE_BUTTON_ID, 'subtitleButtonClicked'),
+            (self.dialog.VS10_BUTTON_ID, 'vs10ButtonClicked'),
+            (self.dialog.SETTINGS_BUTTON_ID, 'showSettings'),
+        ):
+            with self.subTest(control=control), mock.patch.object(self.dialog, method, return_value=False) as menu:
+                self.focus = control
+                self.dialog.onClick(control)
+                self.press(OK)
+                menu.assert_called_once_with()
+                self.assertEqual(self.seeks(), [])
+                self.assertTrue(self.osd_shown())
+
+        self.focus = self.dialog.PLAY_PAUSE_BUTTON_ID
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
+        self.assertEqual(self.seeks(), [])
+
+    def test_ok_that_closed_a_menu_is_not_a_second_ok_on_the_new_focus(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)
+        self.dialog.showOSD()
+        self.showing(True)
+        self.focus = self.dialog.SUBTITLE_BUTTON_ID
+        with mock.patch.object(self.dialog, 'subtitleButtonClicked', side_effect=self.dialog.hideOSD):
+            self.dialog.onClick(self.focus)
+        self.focus = self.dialog.NO_OSD_BUTTON_ID
+        self.showing(False)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [])
+
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [91_000])
+
+    def test_ok_delivered_while_a_menu_is_open_does_not_skip_the_intro(self):
+        # A menu's doModal() runs Kodi's queued callbacks, so the paired OK can arrive before onClick() returns.
+        self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)
+        self.dialog.showOSD()
+        self.showing(True)
+
+        def deliver_ok():
+            self.press(OK)
+
+        for control, method in (
+            (self.dialog.SUBTITLE_BUTTON_ID, 'subtitleButtonClicked'),
+            (self.dialog.VS10_BUTTON_ID, 'vs10ButtonClicked'),
+            (self.dialog.SETTINGS_BUTTON_ID, 'showSettings'),
+        ):
+            with self.subTest(control=control), mock.patch.object(self.dialog, method, side_effect=deliver_ok) as menu:
+                self.focus = control
+                self.dialog.onClick(control)
+                menu.assert_called_once_with()
+                self.assertEqual(self.seeks(), [])
+                self.assertTrue(self.osd_shown())
+
+    def test_next_ok_after_a_menu_that_received_its_ok_still_skips(self):
+        self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)
+        self.dialog.showOSD()
+        self.showing(True)
+        self.focus = self.dialog.SUBTITLE_BUTTON_ID
+
+        def menu():
+            self.press(OK)
+            self.dialog.hideOSD()
+            self.focus = self.dialog.NO_OSD_BUTTON_ID
+            self.showing(False)
+
+        with mock.patch.object(self.dialog, 'subtitleButtonClicked', side_effect=menu):
+            self.dialog.onClick(self.dialog.SUBTITLE_BUTTON_ID)
+        self.assertEqual(self.seeks(), [])
+
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [91_000])
+
+    def test_back_from_a_timeline_seek_cancels_a_due_countdown_before_a_tick_can_skip(self):
+        # The player's monitor thread runs displayMarkers() through tick(). Back must cancel the countdown before a
+        # tick can see the seek gone, or a countdown that reached 0 during the seek skips right after Back.
+        self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
+        self.dialog.showOSD()
+        self.showing(True)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.press(RIGHT)
+        marker = self.dialog._currentMarker
+        self.assertTrue(self.dialog.countingDownMarker)
+        # due while the seek was pending: only the seek holds back its auto-skip
+        marker['countdown'] = 0
+
+        resetSeeking, ticks = self.dialog.resetSeeking, []
+
+        def resetSeekingThenTick():
+            resetSeeking()
+            if not ticks:
+                tick = threading.Thread(target=self.dialog.displayMarkers)
+                ticks.append(tick)
+                tick.start()
+                tick.join(0.2)
+
+        self.dialog.resetSeeking = resetSeekingThenTick
+        self.press(BACK)
+        ticks[0].join(5)
+
+        self.assertEqual(self.seeks(), [])
+        self.assertTrue(marker['markerAutoSkipped'])
+
     def test_ok_skips_at_once(self):
         self.patch(util.addonSettings, 'skipMarkerTimerCancel', False)
         self.patch(util.addonSettings, 'skipMarkerTimerImmediate', True)
@@ -644,12 +874,13 @@ class ClickTest(KeyTestCase):
         self.press(RIGHT)
 
         self.dialog.onClick(self.dialog.MAIN_BUTTON_ID)
+        self.press(OK)
 
         self.assertEqual(self.seeks(), [130_000])
-        self.assertIsNotNone(self.dialog._clickAppliedSeekAt)
+        self.assertFalse(self.osd_shown())
 
-    def test_ok_on_the_timeline_otherwise_plays_or_pauses(self):
-        self.dialog.onClick(self.dialog.MAIN_BUTTON_ID)
+    def test_ok_on_the_play_button_plays_or_pauses(self):
+        self.dialog.onClick(self.dialog.PLAY_PAUSE_BUTTON_ID)
 
         self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
         self.assertIsNotNone(self.dialog._playPauseInputAt)

@@ -212,6 +212,7 @@ class HoldTest(ScanTestCase):
             self.at(second, key)
 
     def test_holding_right_scans_forward(self):
+        self.dialog.onClick(self.focus)
         # the press, its first repeat after the repeat delay, then repeats 50ms apart
         self.hold(RIGHT, 0, 0.5, 0.55, 0.6)
         skipped_to = self.dialog.selectedOffset
@@ -223,6 +224,7 @@ class HoldTest(ScanTestCase):
         self.assertEqual(self.dialog.selectedOffset, skipped_to)
 
     def test_the_held_keys_repeats_do_nothing_then(self):
+        self.dialog.onClick(self.focus)
         self.hold(RIGHT, 0, 0.5, 0.55, 0.6, 0.65)
 
         self.hold(RIGHT, 0.7, 0.75)
@@ -230,12 +232,14 @@ class HoldTest(ScanTestCase):
         self.assertEqual(self.scanning()[1], '2x')
 
     def test_taps_are_skips(self):
+        self.dialog.onClick(self.focus)
         self.hold(LEFT, 0, 0.5, 1.0, 1.5)
 
         self.assertEqual(self.scanning()[0], '')
         self.assertEqual(self.dialog.selectedOffset, 100_000 - 4 * 10_000)
 
     def test_a_timeline_steps_auto_seek_waits_for_the_hold(self):
+        self.dialog.onClick(self.focus)
         # a short auto-seek delay: the press's step isn't applied before its repeats can show it's a hold
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.3
 
@@ -255,7 +259,11 @@ class HoldTest(ScanTestCase):
         self.assertIsNone(self.dialog.selectedOffset)
         self.assertEqual(self.scanning()[0], '')
 
-        # A quick follow-up press seeks once (not treated as a hold repeat)
+        # Repeats before OK cannot start a seek or scan, even if focus hasn't moved yet.
+        self.hold(RIGHT, 0.01, 0.02, 0.03, 0.04)
+        self.assertIsNone(self.dialog.selectedOffset)
+        self.assertEqual(self.scanning()[0], '')
+        self.dialog.onClick(self.focus)
         self.at(0.05, RIGHT)
         self.assertEqual(self.dialog.selectedOffset, 110_000)
         self.assertEqual(self.scanning()[0], '')
@@ -268,6 +276,7 @@ class HoldTest(ScanTestCase):
         self.assertEqual(self.scanning()[0], '')
 
     def test_off_no_hold(self):
+        self.dialog.onClick(self.focus)
         self.dialog.holdToScan = False
 
         self.hold(RIGHT, 0, 0.05, 0.1, 0.15, 0.2)

@@ -145,7 +145,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._playPauseInputAt = None  # when play/pause was last pressed (onPlayBackResumed() closes the OSD on it)
         self._focusArrived = None  # the control onFocus() last moved to via user nav, until the next action (onAction())
         self._programmaticFocusID = None  # control focused by code so onFocus() does not treat it as user arrival
-        self._clickAppliedSeekAt = None  # when an OK's onClick() last applied a seek: onAction() drops that OK
+        self._handledClickAt = None  # onAction drops the OK already handled by onClick
         # Playback paused for a scan (startScan()): None, or 'seeking' (scanning), 'trickplay' (as 'seeking',
         # but Kodi's FF/RW speed being undone first - its resume to 1x isn't one, endTrickPlay()), 'applying' (the
         # seek's been made; the handler resumes once it lands) or 'resuming' (abandoned, play sent) - with when it got
@@ -383,14 +383,12 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             # user input means someone's actually watching
             util.MONITOR.tv_standby = False
 
-            # An OK that onClick() used to apply a seek: Kodi runs that first, and this after it, for the same key
-            # (CGUIPythonWindowXML::OnAction()). Hiding the OSD there moves focus to the skip button when one's
-            # showing, and this would then press it - skipping the credits it had just seeked into, and ending the
-            # episode (live on the PC, 2026-11-02); a skip countdown's "OK skips at once" would fire the same way.
-            if action == xbmcgui.ACTION_SELECT_ITEM and self._clickAppliedSeekAt is not None:
-                appliedAt, self._clickAppliedSeekAt = self._clickAppliedSeekAt, None
-                if time.time() - appliedAt < 1:
-                    return
+            # Kodi sends onClick before onAction for the same OK. Applying a seek or closing a menu can
+            # move focus to Skip. Consume the paired OK so it can't also skip an intro or end the episode.
+            handledAt = self._handledClickAt if action == xbmcgui.ACTION_SELECT_ITEM else None
+            self._handledClickAt = None
+            if handledAt is not None and time.monotonic() - handledAt < 1:
+                return
 
             cancelActions = (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP)
 
@@ -399,11 +397,12 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 if controlID in self.ROW_LIST_IDS and action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                     self.hideOSD()
                     return
-                # Left/Right that just moved focus from an inline button onto the seekbar (100) only highlights the
-                # seekbar; subsequent Left/Right presses are captured on 100 to seek/scan.
-                if (justArrived and controlID == self.MAIN_BUTTON_ID
-                        and action.getId() in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
-                        and not getattr(self, '_scan', None)):
+                # XML moves focus before onAction. Crossing the timeline must never seed a hold or seek.
+                if (
+                    controlID == self.MAIN_BUTTON_ID
+                    and action.getId() in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                    and not self.getProperty('timeline.active')
+                ):
                     self.setProperty('mouse.mode', '')
                     self._holdDetector.reset()
                     return
@@ -462,10 +461,13 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         # allow no-OSD-seeking with intro skip button shown
                         passThroughMain = True
                     elif action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK):
-                        if self._handleSkipMarkerBack():
+                        if not self._seeking and self._handleSkipMarkerBack():
                             return
 
                 if controlID == self.MAIN_BUTTON_ID:
+                    # onClick already handled OK. Don't also accept a skip countdown with that press.
+                    if action == xbmcgui.ACTION_SELECT_ITEM:
+                        return
                     # we're seeking from the timeline with the OSD open - do an actual timeline seek
 
                     # ignore seek actions for a split second when the OSD is hiding or was hiding
@@ -581,8 +583,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if self._playerNativePPIActive:
                             self._playerNativePPIActive = False
 
-                    # immediate marker timer actions
-                    if self._handleCountdownAction(action, controlID):
+                    # A preview can have its own countdown. Back must disarm the pending seek first.
+                    if not self._seeking and self._handleCountdownAction(action, controlID):
                         return
 
                     if action in cancelActions:
@@ -592,23 +594,31 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             return
 
                         isStop = action.getId() == xbmcgui.ACTION_STOP
-                        if (not isStop and controlID == self.MAIN_BUTTON_ID and self.osdVisible()
-                                and getattr(self, '_seekReturnFocusID', None) is not None):
-                            if self._seeking and not self._ignoreInput:
+                        returnToButton = (
+                            not isStop
+                            and controlID == self.MAIN_BUTTON_ID
+                            and self.osdVisible()
+                            and (self._seekReturnFocusID is not None or self.getProperty('timeline.active'))
+                        )
+                        if self._seeking:
+                            # The monitor thread's tick() runs displayMarkers() too. Cancel the countdown while the
+                            # seek still holds back its auto-skip, and let no tick in before the seek is cleared.
+                            with self._getMarkerLock():
+                                if not isStop and util.addonSettings.skipMarkerTimerCancel:
+                                    self.cancelMarkerTimerForSeek()
                                 self.resetSeeking()
-                                self.updateCurrent()
-                                self.updateProgress()
-                            returnTarget = self._seekReturnTarget()
-                            self._seekReturnFocusID = None
-                            self._focusProgrammatic(returnTarget)
-                            return
-
-                        if self._seeking and not self._ignoreInput:
-                            self.resetSeeking()
                             self.updateCurrent()
                             self.updateProgress()
-                            if self.osdVisible():
-                                self.hideOSD()
+                            if not returnToButton:
+                                if self.osdVisible():
+                                    self.hideOSD()
+                                return
+
+                        if returnToButton:
+                            returnTarget = self._seekReturnTarget()
+                            self._seekReturnFocusID = None
+                            self.setProperty('timeline.active', '')
+                            self._focusProgrammatic(returnTarget)
                             return
 
                         if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP):
@@ -653,6 +663,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.setFocusId(self.MAIN_BUTTON_ID)
             return
 
+        if lastFocusID == self.MAIN_BUTTON_ID and controlID != self.MAIN_BUTTON_ID:
+            self.setProperty('timeline.active', '')
+
         if controlID == self.MAIN_BUTTON_ID:
             if lastFocusID == self.BIG_SEEK_LIST_ID and self.bigSeekChanged:
                 # OK on a chapter (bigSeekSelected()) sent focus here; bigSeekChanged holds the chapter's offset
@@ -669,8 +682,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                     self._seekReturnFocusID = lastFocusID
                 elif lastFocusID != self.MAIN_BUTTON_ID:
                     self._seekReturnFocusID = None
-                # Not seek mode: left/right start that (onAction). Until then the time bubble follows playback
-                # (updateCurrent()) and OK plays/pauses (onClick).
+                # Focus alone follows playback. OK selects the timeline before the first seek step.
                 if self._seeking:
                     self.resetSeeking()
                 self.selectedOffset = None
@@ -703,20 +715,24 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if self._ignoreInput or xbmc.getCondVisibility('Window.IsActive(selectdialog)'):
             return
 
+        if controlID in self.OSD_BAR_BUTTON_IDS:
+            self._handledClickAt = time.monotonic()
+
         if controlID in (self.MAIN_BUTTON_ID, self.NO_OSD_BUTTON_ID):
             # only react to click events on our main areas if we're not in mouse mode, otherwise mouse seeking is
             # handled by onAction
             if self.getProperty('mouse.mode') != '1':
                 if controlID == self.MAIN_BUTTON_ID:
                     if self._seeking:
-                        self._clickAppliedSeekAt = time.time()
+                        self._handledClickAt = time.monotonic()
                         self.resetAutoSeekTimer(None)
                         self.doSeek()
                         self.hideOSD()
+                        self._rearmHandledClick()
                     else:
-                        # not seeking (only left/right start that): play/pause
-                        self._playPauseInputAt = time.time()
-                        xbmc.executebuiltin('PlayerControl(Play)')
+                        # Selecting the bar captures arrows without freezing playback or starting a seek timer.
+                        # A second OK with no pending step releases the arrows again.
+                        self.setProperty('timeline.active', '' if self.getProperty('timeline.active') else '1')
                 elif controlID == self.NO_OSD_BUTTON_ID:
                     if not self._seeking:
                         # we might be reacting to an immediate marker skip while showing a marker with timeout;
@@ -734,8 +750,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                                 self.showOSD()
                     else:
                         # currently seeking without the OSD, apply the seek
-                        self._clickAppliedSeekAt = time.time()
+                        self._handledClickAt = time.monotonic()
                         self.doSeek()
+                        self._rearmHandledClick()
         elif controlID == self.PLAY_PAUSE_BUTTON_ID:
             self._playPauseInputAt = time.time()
             xbmc.executebuiltin('PlayerControl(Play)')
@@ -751,6 +768,15 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             self.bigSeekSelected()
         elif controlID == self.QUEUE_LIST_ID:
             self.queueItemSelected()
+
+        if controlID in self.OSD_BAR_BUTTON_IDS:
+            self._rearmHandledClick()
+
+    def _rearmHandledClick(self):
+        # A menu's doModal() and a seek's waitForAbort() run Kodi's queued callbacks, so the paired OK can arrive
+        # before onClick() returns. Restart the guard only while that OK is still to come.
+        if self._handledClickAt is not None:
+            self._handledClickAt = time.monotonic()
 
     def doClose(self, delete=False, **kw):
         util.DEBUG_LOG("SeekDialog: Closing")
@@ -934,6 +960,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.setProperty('button.seek', '1')
         self.showScanSpeed(scan)
         self.setProperty('scan.active', '1')
+        self.setProperty('timeline.active', '1')
         if not self.osdVisible():
             self.showOSD(focusButton=False)
             self.setFocusId(self.MAIN_BUTTON_ID)
@@ -1014,6 +1041,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def cancelScan(self):
         """Back: no seek, the bar back on the video and, if the scan paused it, the video playing on."""
         util.DEBUG_LOG("SeekDialog: Scan cancelled")
+        self.setProperty('timeline.active', '')
         self.resetSeeking()
         self.updateProgress()
         # the OSD stays up on the timeline, where focus arrived during the scan without onFocus() setting it up
@@ -1852,6 +1880,9 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._queueRowStale = True
 
     def _showSeekStep(self, auto_seek):
+        # A dedicated Step Forward/Back key can start a timeline seek without pressing OK first.
+        if not self._seekingWithoutOSD:
+            self.setProperty('timeline.active', '1')
         # after updateProgress(): the seek look and the seek point's times show with this step's values
         self.setProperty('button.seek', '1')
         self.beginSeeking()
@@ -2041,10 +2072,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             xbmc.executebuiltin('Action(Info)')
 
         if focusButton:
-            # Play/Pause on the inline bar: OK toggles playback, Left/Right reach other controls and enter the
-            # seekbar (which captures Left/Right until Back returns to the previous button), Down opens chapters/queue.
+            # Left/Right traverse the whole bar until OK selects the timeline. Down opens chapters/queue.
+            self.setProperty('timeline.active', '')
             self._focusProgrammatic(self.PLAY_PAUSE_BUTTON_ID)
 
     def hideOSD(self, skipMarkerFocus=False, closing=False):
         self._seekReturnFocusID = None
+        self.setProperty('timeline.active', '')
         super(Modern2027SeekDialog, self).hideOSD(skipMarkerFocus=skipMarkerFocus, closing=closing)
