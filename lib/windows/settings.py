@@ -1648,6 +1648,19 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
         mli.setLabel2(str(result))
 
 
+def _captureKeyAction(action):
+    """Translate a Kodi key-capture action into (should_close, captured_key)."""
+    action_id = action.getId()
+    if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+        return False, None
+    if action_id in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+        return True, None
+    if action_id == xbmcgui.ACTION_SELECT_ITEM:
+        return True, -1
+    code = action.getButtonCode()
+    return True, (None if code == 0 else actions.ActionKey(code))
+
+
 class KeyCaptureDialog(optionsdialog.OptionsDialog):
     """Centered Modern (2027) key-capture prompt reusing OptionsDialog chrome without action buttons."""
 
@@ -1658,17 +1671,10 @@ class KeyCaptureDialog(optionsdialog.OptionsDialog):
         self.key = None
 
     def onAction(self, action):
-        action_id = action.getId()
-        if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+        should_close, key = _captureKeyAction(action)
+        if not should_close:
             return
-        code = action.getButtonCode()
-        self.key = None
-        if action_id not in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-            self.key = None if code == 0 else actions.ActionKey(code)
-        elif action_id in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-            self.key = None
-        else:
-            self.key = -1
+        self.key = key
         self.doClose()
 
 
@@ -1714,19 +1720,11 @@ class SchnorchelDialog(xbmcgui.WindowXMLDialog):
             pass
 
     def onAction(self, action):
-        action_id = action.getId()
-        if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+        should_close, key = _captureKeyAction(action)
+        if not should_close:
             return
-        code = action.getButtonCode()
-        self.key = None
-        if action_id not in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-            self.key = None if code == 0 else actions.ActionKey(code)
-        elif action_id in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
-            self.key = None
-        else:
-            self.key = -1
+        self.key = key
         self.close()
-        return
 
 
 class SelectDialog(kodigui.BaseDialog, util.CronReceiver):

@@ -72,13 +72,32 @@ def unregisterFloatingMenu(window):
 
 
 def syncFloatingMenuVisibility():
-    """Re-apply Replace/Cascade parent visibility to OPEN_FLOATING_MENUS after a live style switch."""
+    """Re-apply Replace/Cascade visibility and geometry to OPEN_FLOATING_MENUS after a live style switch."""
     if not OPEN_FLOATING_MENUS:
         return
     hide_parents = submenuStyle() == SUBMENU_REPLACE
     for dlg in OPEN_FLOATING_MENUS[:-1]:
         dlg.setProperty('submenu.hidden', '1' if hide_parents else '')
     OPEN_FLOATING_MENUS[-1].setProperty('submenu.hidden', '')
+    for dlg in OPEN_FLOATING_MENUS:
+        if getattr(dlg, '_closing', False):
+            continue
+        fit = getattr(dlg, 'fitFrame', None)
+        if callable(fit):
+            options = getattr(dlg, 'options', None)
+            if options is not None:
+                fit(len(options))
+        else:
+            fit_list = getattr(dlg, 'fitList', None)
+            settings_list = getattr(dlg, 'settingsList', None)
+            if callable(fit_list) and settings_list is not None:
+                fit_list(settings_list.size())
+        fit_desc = getattr(dlg, 'fitDescription', None)
+        if callable(fit_desc):
+            fit_desc()
+        fit_detail = getattr(dlg, 'fitDetailCard', None)
+        if callable(fit_detail):
+            fit_detail()
 
 
 def closeAllFloatingMenus(extra=None):
@@ -186,12 +205,16 @@ def fitFloatingFrame(window, rows, list_control, has_heading=True):
         panel_x = clamped_x
     else:
         anchor = getattr(window, 'anchor', None)
+        window._cascadeDir = None
         if anchor:
             clamped_x, clamped_y = _anchoredPanelOrigin(anchor, window.PANEL_WIDTH, panel_height)
             group_x = clamped_x + window.PAD_X
             group_y = clamped_y + top_pad
             panel_x = clamped_x
         else:
+            if getattr(window, '_wantsBesideSidebar', False) and not getattr(window, '_besideSidebar', False):
+                window._besideSidebar = True
+                window.setProperty('beside_sidebar', '1')
             group_x = window.FRAME_X
             group_y = util.vscalei(window.FRAME_TOP) + top_pad
             panel_x = 325 if getattr(window, '_besideSidebar', False) else (group_x - window.PAD_X)
@@ -398,7 +421,8 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
         self.holdDim = bool(kwargs.get('hold_dim'))
         if kwargs.get('nested'):
             self.setProperty('nested', '1')
-        if kwargs.get('beside_sidebar') and not kwargs.get('anchor'):
+        self._wantsBesideSidebar = bool(kwargs.get('beside_sidebar') and not kwargs.get('anchor'))
+        if self._wantsBesideSidebar:
             if not (submenuStyle() == SUBMENU_CASCADE and OPEN_FLOATING_MENUS):
                 self._besideSidebar = True
                 self.setProperty('beside_sidebar', '1')

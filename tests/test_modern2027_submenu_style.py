@@ -260,6 +260,67 @@ class SubmenuReplaceAndCascadeBehaviorTest(KodiTestCase):
             win.showUserMenu()
         win.doUserOption.assert_called_once_with(force_option='settings')
 
+    def test_live_switch_cascade_to_replace_and_back_restores_settings_position(self):
+        util.setSetting('submenu_style', 'cascade')
+        with (
+            mock.patch.object(kodigui, 'themeShipsTemplates', return_value=True),
+            mock.patch.object(util, 'CRON', mock.Mock()),
+        ):
+            user_menu, _ = _make_dialog(
+                dialog.UserMenuDialog,
+                heading='',
+                options=[('settings', 'Settings')],
+            )
+            user_menu.onFirstInit()
+
+            lvl2, _ = _make_dialog(
+                settings.SettingsPickerDialog,
+                heading='Settings',
+                options=[('ui', 'User Interface', False, {'description': 'UI help.'})],
+                beside_sidebar=True,
+            )
+            lvl2.onFirstInit()
+            self.assertEqual(lvl2._frameRect[0], 665)
+            self.assertEqual(lvl2.getProperty('beside_sidebar'), '')
+
+            lvl3, _ = _make_dialog(
+                settings.SettingsPickerDialog,
+                heading='User Interface',
+                options=[('submenu_style', 'Submenu style', False, {'description': 'Nested menus.'})],
+                beside_sidebar=True,
+            )
+            lvl3.onFirstInit()
+            self.assertEqual(lvl3._frameRect[0], 1105)
+            self.assertEqual(lvl3.getProperty('beside_sidebar'), '')
+
+            # Switch live from Cascade to Replace: Settings panels must return beside sidebar at x=325
+            # and companion description card must move to x=769 (not jump to x=1472 and overlap!)
+            util.setSetting('submenu_style', 'replace')
+            dialog.syncFloatingMenuVisibility()
+            self.assertEqual(user_menu.getProperty('submenu.hidden'), '1')
+            self.assertEqual(lvl2.getProperty('submenu.hidden'), '1')
+            self.assertEqual(lvl3.getProperty('submenu.hidden'), '')
+            self.assertEqual(lvl2.getProperty('beside_sidebar'), '1')
+            self.assertEqual(lvl2._frameRect[0], 325)
+            self.assertEqual(lvl3.getProperty('beside_sidebar'), '1')
+            self.assertEqual(lvl3._frameRect[0], 325)
+            self.assertEqual(lvl3._descPos[0], settings.SettingsPickerDialog.DESC_X)
+
+            # Switch live back to Cascade: parents unhide and panels fan right beside UserMenu again
+            util.setSetting('submenu_style', 'cascade')
+            dialog.syncFloatingMenuVisibility()
+            self.assertEqual(user_menu.getProperty('submenu.hidden'), '')
+            self.assertEqual(lvl2.getProperty('submenu.hidden'), '')
+            self.assertEqual(lvl3.getProperty('submenu.hidden'), '')
+            self.assertEqual(lvl2.getProperty('beside_sidebar'), '')
+            self.assertEqual(lvl2._frameRect[0], 665)
+            self.assertEqual(lvl3.getProperty('beside_sidebar'), '')
+            self.assertEqual(lvl3._frameRect[0], 1105)
+
+            lvl3.onClosed()
+            lvl2.onClosed()
+            user_menu.onClosed()
+
 
 if __name__ == '__main__':
     unittest.main()
