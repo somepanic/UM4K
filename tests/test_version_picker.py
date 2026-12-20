@@ -1515,3 +1515,110 @@ class PickerTest(KodiTestCase):
         self.assertNotEqual(row0[1], row1[1])
         self.assertIn('Film.IMAX.mkv', row0[1][1])
         self.assertIn('Film.OpenMatte.mkv', row1[1][1])
+
+    def test_identical_filenames_disambiguate_by_source_name_or_differing_folder_without_root_path(self):
+        # Distinct sourceName values with identical filename
+        first = self._rich_movie(
+            '1',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/a/Movie.mkv',
+            source_name='Server Remux',
+        )
+        second = self._rich_movie(
+            '2',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/b/Movie.mkv',
+            source_name='Server WebDL',
+        )
+        window = self._picker_window([first, second])
+
+        captured = []
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured.append(opts)):
+            version_menu.choose(window)
+
+        row0 = next(r for r in captured[0] if r[0] == 0)
+        row1 = next(r for r in captured[0] if r[0] == 1)
+        self.assertNotEqual(row0[1], row1[1])
+        self.assertIn('Server Remux', row0[1][1])
+        self.assertIn('Server WebDL', row1[1][1])
+        self.assertNotIn('/private', str(captured[0]))
+
+        # Same filename in different directories, no sourceName -> differing folder only, never /private
+        dir_a = self._rich_movie(
+            '3',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/Remux/Movie.mkv',
+        )
+        dir_b = self._rich_movie(
+            '4',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/Encode/Movie.mkv',
+        )
+        window_dirs = self._picker_window([dir_a, dir_b])
+
+        captured_dirs = []
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured_dirs.append(opts)):
+            version_menu.choose(window_dirs)
+
+        drow0 = next(r for r in captured_dirs[0] if r[0] == 0)
+        drow1 = next(r for r in captured_dirs[0] if r[0] == 1)
+        self.assertNotEqual(drow0[1], drow1[1])
+        self.assertIn('Remux', drow0[1][1])
+        self.assertIn('Encode', drow1[1][1])
+        self.assertNotIn('/private', str(captured_dirs[0]))
+
+    def test_legacy_theme_with_file_details_enabled_still_disambiguates_colliding_rows(self):
+        from lib import util
+
+        util.setSetting('versions_file_details', True)
+        dir_a = self._rich_movie(
+            '1',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/Remux/Movie.mkv',
+        )
+        dir_b = self._rich_movie(
+            '2',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/private/Encode/Movie.mkv',
+        )
+        window = self._picker_window([dir_a, dir_b])
+
+        captured = []
+        with (
+            mock.patch.object(version_menu.kodigui, 'themeShipsTemplates', return_value=False),
+            mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured.append(opts)),
+        ):
+            version_menu.choose(window)
+
+        row0 = next(r for r in captured[0] if r[0] == 0)
+        row1 = next(r for r in captured[0] if r[0] == 1)
+        self.assertNotEqual(row0[1], row1[1])
+        self.assertIn('Remux', row0[1][1])
+        self.assertIn('Encode', row1[1][1])
+        self.assertNotIn('/private', str(captured[0]))
+        # Must not duplicate already-shown inline details
+        self.assertEqual(row0[1][1].count('Movie.mkv'), 1)

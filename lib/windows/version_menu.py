@@ -149,17 +149,30 @@ def file_subtitle(source, inferred=False):
     return join(hdr, audio_label, lang)
 
 
-def _differing_extras(group):
+def _folder_segments(source):
+    media = getattr(source, 'media', None)
+    if media is None:
+        return ()
+    parts = getattr(media, 'parts', None) or ()
+    raw = str(parts[0].file if parts else '').partition('?')[0].replace('\\', '/')
+    if '/' not in raw:
+        return ()
+    return tuple(seg for seg in raw.rsplit('/', 1)[0].split('/') if seg)
+
+
+def _differing_extras(group, expanded_inline=False):
     """For a group of colliding (title, subtitle) sources, compute concise distinguishing suffixes per source."""
     n = len(group)
     extras = [[] for _ in range(n)]
 
-    def _collect(extractor):
-        vals = [extractor(src) for src in group]
+    def _collect_vals(vals):
         if len(set(vals)) > 1:
             for i, val in enumerate(vals):
                 if val:
                     extras[i].append(val)
+
+    def _collect(extractor):
+        _collect_vals([extractor(src) for src in group])
 
     def _bitrate_label(src):
         media = getattr(src, 'media', None)
@@ -184,18 +197,35 @@ def _differing_extras(group):
         cont = str(media.get('container') or '').strip() if media is not None else ''
         return cont.upper() if cont else ''
 
-    for extractor in (_dv_el_label, _codec_label, _bitrate_label, _size_label, _duration_label):
-        _collect(extractor)
+    def _source_name_label(src):
+        media = getattr(src, 'media', None)
+        raw = str(media.get('sourceName') or '').strip() if media is not None else ''
+        if not raw:
+            return ''
+        return filename(raw) if ('/' in raw or '\\' in raw) else raw
+
+    if expanded_inline:
+        _collect(_dv_el_label)
+    else:
+        for extractor in (_dv_el_label, _codec_label, _bitrate_label, _size_label, _duration_label):
+            _collect(extractor)
 
     if len({tuple(items) for items in extras}) < n:
         _collect(_container_label)
 
+    if not expanded_inline and len({tuple(items) for items in extras}) < n:
+        _collect(file_name)
+
     if len({tuple(items) for items in extras}) < n:
-        names = [file_name(src) for src in group]
-        if len(set(names)) > 1:
-            for i, name in enumerate(names):
-                if name:
-                    extras[i].append(name)
+        _collect(_source_name_label)
+
+    if len({tuple(items) for items in extras}) < n:
+        segs = [_folder_segments(src) for src in group]
+        max_depth = max((len(s) for s in segs), default=0)
+        for offset in range(1, max_depth + 1):
+            _collect_vals([s[-offset] if len(s) >= offset else '' for s in segs])
+            if len({tuple(items) for items in extras}) >= n:
+                break
 
     return [join(*items) for items in extras]
 
@@ -674,26 +704,22 @@ def choose(window, restart=False, anchor=None):
         return ranking.rank(eligible, prefs, origin_lib, getattr(window, 'versionPreferences', ()))
 
     def file_rows(entries):
+        inline_details = bool(expanded and not has_side_card)
         base = []
         for index, source in entries:
             title = file_title(source)
-            sub = (
-                details(source)
-                if (expanded and not has_side_card)
-                else file_subtitle(source, inferred=inferred_audio)
-            )
+            sub = details(source) if inline_details else file_subtitle(source, inferred=inferred_audio)
             base.append([index, source, title, sub])
-        if not (expanded and not has_side_card):
-            buckets = {}
-            for pos, (_, _, title, sub) in enumerate(base):
-                buckets.setdefault((title, sub), []).append(pos)
-            for positions in buckets.values():
-                if len(positions) < 2:
-                    continue
-                suffixes = _differing_extras([base[pos][1] for pos in positions])
-                for pos, suffix in zip(positions, suffixes):
-                    if suffix:
-                        base[pos][3] = join(base[pos][3], suffix)
+        buckets = {}
+        for pos, (_, _, title, sub) in enumerate(base):
+            buckets.setdefault((title, sub), []).append(pos)
+        for positions in buckets.values():
+            if len(positions) < 2:
+                continue
+            suffixes = _differing_extras([base[pos][1] for pos in positions], expanded_inline=inline_details)
+            for pos, suffix in zip(positions, suffixes):
+                if suffix:
+                    base[pos][3] = join(base[pos][3], suffix)
         rows = []
         for index, source, title, sub in base:
             props = {'radio': '1'}

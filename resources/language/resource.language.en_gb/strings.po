@@ -5227,11 +5227,11 @@ msgid "File details"
 msgstr ""
 
 msgctxt "#35612"
-msgid "Always show file details"
+msgid "Show file details by default"
 msgstr ""
 
 msgctxt "#35613"
-msgid "Keep the File details panel enabled automatically whenever the Versions menu opens."
+msgid "Open the Versions menu with File details enabled. Toggling File details in the Versions menu also updates this setting."
 msgstr ""
 
 msgctxt "#35630"
