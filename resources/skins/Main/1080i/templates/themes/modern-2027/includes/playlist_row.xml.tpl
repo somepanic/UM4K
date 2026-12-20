@@ -27,7 +27,7 @@
 
 {% if focused %}
 <!-- Both pills gated on Control.HasFocus(101) - see album_track_row.xml.tpl. -->
-{% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=1694 & height=vscale(92) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+{% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=1694 & height=vscale(92) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
 <control type="image">
     <visible>!Control.HasFocus(101)</visible>
     <posx>0</posx>

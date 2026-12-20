@@ -112,7 +112,7 @@
             <texturenofocus>-</texturenofocus>
             <texturefocus>-</texturefocus>
         </control>
-        {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=56 & y=vscale(234) & width=823 & height=vscale(100) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+        {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=56 & y=vscale(234) & width=823 & height=vscale(100) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
 
         <!-- Play / Shuffle (CollectionWindow.playButtonClicked()): the album screen's button row
              (script-plex-album.xml.tpl, itself the Artist screen's) minus its More button -

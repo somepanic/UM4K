@@ -46,7 +46,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -78,7 +78,7 @@
         <disabledcolor>FFFFFFFF</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -161,7 +161,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -207,7 +207,7 @@
         {% block listview_art %}
         {% include "includes/listview_art.xml.tpl" with fallback_dir="script.plex/modern-2027/thumb_fallbacks" %}
         {% endblock listview_art %}
-        {% include "includes/listview_detail_text.xml.tpl" with scroll_labels=True & divider_color="$INFO[Window.Property(menu.divider)]" %}
+        {% include "includes/listview_detail_text.xml.tpl" with scroll_labels=True & divider_color="$INFO[Window(10000).Property(script.plex.menu.divider)]" %}
     </control>
 
     {% endblock listview_detail %}
@@ -218,7 +218,7 @@
         <posy>{{ vscale(125) }}</posy>
         <defaultcontrol>101</defaultcontrol>
 
-        {% include "includes/listview_list.xml.tpl" with list_onup=300 & list_onleft=210 & scroll_labels=True & pagecontrol_note=True & divider_color="$INFO[Window.Property(menu.divider)]" & modern_focus=True %}
+        {% include "includes/listview_list.xml.tpl" with list_onup=300 & list_onleft=210 & scroll_labels=True & pagecontrol_note=True & divider_color="$INFO[Window(10000).Property(script.plex.menu.divider)]" & modern_focus=True %}
     </control>
 
     {% endblock listview_list %}

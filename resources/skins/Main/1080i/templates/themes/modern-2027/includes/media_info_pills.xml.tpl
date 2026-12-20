@@ -49,7 +49,7 @@
                     {% if measure %}
                     <texturenofocus>-</texturenofocus>
                     {% else %}
-                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
                     {% endif %}
                 </control>
         {% if not measure %}
@@ -64,7 +64,7 @@
                     <disabledcolor>00000000</disabledcolor>
                     <shadowcolor>00000000</shadowcolor>
                     <texturefocus>-</texturefocus>
-                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
                 </control>
                 <control type="image">
                     <posx>{{ 22 - size / 2 }}</posx>

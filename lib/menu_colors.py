@@ -294,10 +294,15 @@ def palette_for_active(neutral=False):
 
 
 def apply_palette(window, palette=None, neutral=False):
-    """Apply menu.* Window.Properties onto a dialog window and return the applied palette."""
+    """Apply menu.* Window.Properties onto a dialog/host window and Window(10000) so native Kodi modals
+    opened on top never blank underlying menu surfaces, and return the applied palette."""
+    from lib import util
+
     resolved = dict(palette) if palette is not None else palette_for_active(neutral=neutral)
     for key in KEYS:
-        window.setProperty(key, resolved[key])
+        value = resolved[key]
+        window.setProperty(key, value)
+        util.setGlobalProperty(key, value)
     return resolved
 
 

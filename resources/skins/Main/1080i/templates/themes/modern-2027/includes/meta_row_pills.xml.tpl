@@ -21,7 +21,7 @@
             <shadowcolor>00000000</shadowcolor>
             <textoffsetx>10</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
             <label>$INFO[{{ source }}(edition)]</label>
         </control>
         <control type="button">
@@ -35,7 +35,7 @@
             <shadowcolor>00000000</shadowcolor>
             <textoffsetx>10</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
             <label>$INFO[{{ source }}(edition)]</label>
         </control>
     </control>
@@ -71,7 +71,7 @@
             <shadowcolor>00000000</shadowcolor>
             <textoffsetx>21</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
             <label>$INFO[{{ source }}(remainingTime)]</label>
         </control>
         <control type="button">
@@ -85,7 +85,7 @@
             <shadowcolor>00000000</shadowcolor>
             <textoffsetx>21</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.trigger_border)]">script.plex/menu/row-border-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]">script.plex/menu/row-border-10.png</texturenofocus>
             <label>$INFO[{{ source }}(remainingTime)]</label>
         </control>
         <control type="image">

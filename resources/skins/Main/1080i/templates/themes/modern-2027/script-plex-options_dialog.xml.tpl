@@ -71,8 +71,8 @@
             <align>center</align>
             <aligny>center</aligny>
             <textoffsetx>24</textoffsetx>
-            <texturefocus colordiffuse="$INFO[Window.Property(menu.focus)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
-            <texturenofocus colordiffuse="$INFO[Window.Property(menu.chip)]" border="12">script.plex/menu/row-focus-10.png</texturenofocus>
+            <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.focus)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+            <texturenofocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]" border="12">script.plex/menu/row-focus-10.png</texturenofocus>
             <textcolor>DDFFFFFF</textcolor>
             <focusedcolor>FFFFFFFF</focusedcolor>
             <disabledcolor>55FFFFFF</disabledcolor>
@@ -101,7 +101,7 @@
             <aligny>center</aligny>
             <textoffsetx>24</textoffsetx>
             <texturefocus>-</texturefocus>
-            <texturenofocus colordiffuse="$INFO[Window.Property({{ border_prop }})]" border="12">script.plex/menu/row-border-10.png</texturenofocus>
+            <texturenofocus colordiffuse="$INFO[Window(10000).Property(script.plex.{{ border_prop }})]" border="12">script.plex/menu/row-border-10.png</texturenofocus>
             <textcolor>00000000</textcolor>
             <focusedcolor>00000000</focusedcolor>
             <disabledcolor>00000000</disabledcolor>

@@ -22,7 +22,7 @@
         <width>640</width>
         <height>1080</height>
         <texture>script.plex/white-square.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.surface)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.surface)]</colordiffuse>
     </control>
     <control type="image">
         <posx>0</posx>
@@ -30,5 +30,5 @@
         <width>1</width>
         <height>1080</height>
         <texture>script.plex/white-square.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.border)]</colordiffuse>
     </control>

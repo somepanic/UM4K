@@ -224,7 +224,7 @@ class Modern2027SelectDialogTest(KodiTestCase):
             self.assertIn('script.plex/menu/panel-border-15.png', xml, name)
             self.assertIn('script.plex/menu/toggle-track.png', xml, name)
             self.assertIn('script.plex/menu/radio-ring.png', xml, name)
-            self.assertIn('$INFO[Window.Property(menu.surface)]', xml, name)
+            self.assertIn('$INFO[Window(10000).Property(script.plex.menu.surface)]', xml, name)
 
     def test_in_place_toggle_keeps_focus_on_toggled_row_while_preserving_radio_selection(self):
         options = [

@@ -46,7 +46,7 @@
          SELECTED item whether or not the control has focus, so an ungated focus pill leaves one row
          permanently lit while the user is elsewhere on screen. Two controls because a texture's
          colordiffuse can't be switched on a condition; identical geometry, so nothing moves. -->
-    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=1694 & height=vscale(92) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=1694 & height=vscale(92) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
     <control type="image">
         <visible>!Control.HasFocus(101)</visible>
         <posx>0</posx>
