@@ -17,7 +17,7 @@
     <!-- User button at top (overlays avatar area) -->
     <!-- The user and server buttons: 9002/9003 (windowutils.SIDEBAR_*), clear of the 201/202 most screens use for
          Home and Search; Home passes its own 202/201 (sidebar_user_id/sidebar_server_id). -->
-    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_user_id|default(9002) & y=vscale(42) & height=vscale(64) & bar_y=vscale(54) & bar_h=vscale(40) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_user_id|default(9002) & y=vscale(42) & height=vscale(64) & bar_y=vscale(54) & bar_h=vscale(40) & fill="$INFO[Window(10000).Property(script.plex.menu.trigger)]" & border="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_user_id|default(9002) }}">
         <posx>8</posx>
         <!-- posy=42, not 30: measured against official Plex, the avatar's center sits at y=74, not the
@@ -109,7 +109,7 @@
     {% if sidebar_search_id %}
     <!-- Search as a button of its own above the list (Home's 203), drawn like the list's rows: Home's section list
          holds its sections alone. -->
-    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_search_id & y=vscale(132) & height=vscale(60) & bar_y=vscale(144) & bar_h=vscale(36) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_search_id & y=vscale(132) & height=vscale(60) & bar_y=vscale(144) & bar_h=vscale(36) & fill="$INFO[Window(10000).Property(script.plex.menu.trigger)]" & border="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_search_id }}">
         <posx>8</posx>
         <posy>{{ vscale(132) }}</posy>
@@ -344,7 +344,7 @@
                 <width>300</width>
                 <height>{{ vscale(88) }}</height>
                 <!-- Focus highlight pill + hairline border + right accent bar (only when list itself has focus) -->
-                {% include "includes/sidebar_focus_pill.xml.tpl" with control_id="" & y=vscale(14) & height=vscale(60) & bar_y=vscale(26) & bar_h=vscale(36) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+                {% include "includes/sidebar_focus_pill.xml.tpl" with control_id="" & y=vscale(14) & height=vscale(60) & bar_y=vscale(26) & bar_h=vscale(36) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
                 <!-- Active indicator bar (left edge) -->
                 <control type="image">
                     <visible>!String.IsEmpty(ListItem.Property(is.active))</visible>
@@ -531,7 +531,7 @@
 
     <!-- Server button at bottom of sidebar -->
     {% endwith %}
-    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_server_id|default(9003) & y=vscale(1009) & height=vscale(50) & bar_y=vscale(1019) & bar_h=vscale(30) & fill="$INFO[Window.Property(menu.trigger)]" & border="$INFO[Window.Property(menu.trigger_border)]" %}
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_server_id|default(9003) & y=vscale(1009) & height=vscale(50) & bar_y=vscale(1019) & bar_h=vscale(30) & fill="$INFO[Window(10000).Property(script.plex.menu.trigger)]" & border="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_server_id|default(9003) }}">
         <posx>8</posx>
         <!-- posy=1009, not 990: measured against official Plex, the bottom gear icon's center sits at

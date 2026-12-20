@@ -194,7 +194,7 @@
                 <posy>0</posy>
                 <!-- Both pills gated on Control.HasFocus(101) - Kodi renders the focusedlayout for
                      the selected item whether or not the list has focus (see the tracks list). -->
-                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=460 & height=vscale(92) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(101)" & x=0 & y=vscale(4) & width=460 & height=vscale(92) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
                 <control type="image">
                     <visible>!Control.HasFocus(101)</visible>
                     <posx>0</posx>

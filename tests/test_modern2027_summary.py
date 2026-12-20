@@ -115,11 +115,11 @@ class SummaryDialogTest(KodiTestCase):
         border_imgs = [
             img
             for img in drawer.findall("control[@type='image']")
-            if img.findtext('colordiffuse') == '$INFO[Window.Property(menu.border)]'
+            if img.findtext('colordiffuse') == '$INFO[Window(10000).Property(script.plex.menu.border)]'
         ]
         self.assertEqual(len(border_imgs), 1)
         self.assertEqual(border_imgs[0].findtext('posx'), '0')
         self.assertEqual(border_imgs[0].findtext('width'), '1')
         diffuses = [el.text for el in drawer.iter('colordiffuse')]
-        self.assertIn('$INFO[Window.Property(menu.surface)]', diffuses)
-        self.assertIn('$INFO[Window.Property(menu.border)]', diffuses)
+        self.assertIn('$INFO[Window(10000).Property(script.plex.menu.surface)]', diffuses)
+        self.assertIn('$INFO[Window(10000).Property(script.plex.menu.border)]', diffuses)

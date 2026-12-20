@@ -77,7 +77,7 @@
         <width>{{ pill_width }}</width>
         <height>{{ vscale(51) }}</height>
         <texture border="12">script.plex/menu/row-focus-10.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.trigger)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.trigger)]</colordiffuse>
     </control>
     <control type="image">
         <posx>-62</posx>
@@ -85,7 +85,7 @@
         <width>{{ pill_width }}</width>
         <height>{{ vscale(51) }}</height>
         <texture border="12">script.plex/menu/row-border-10.png</texture>
-        <colordiffuse>$INFO[Window.Property(menu.trigger_border)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.trigger_border)]</colordiffuse>
     </control>
     <control type="image">
         <!-- Full 70-wide box, not shrunk to just the glyph - Kodi stretches to fit, it doesn't crop.

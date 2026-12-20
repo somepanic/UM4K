@@ -59,7 +59,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -94,7 +94,7 @@
         <disabledcolor>FFFFFFFF</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>
@@ -187,7 +187,7 @@
         <focusedcolor>FFFFFFFF</focusedcolor>
         <align>center</align>
         <aligny>center</aligny>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <texturenofocus>-</texturenofocus>
         <textoffsetx>20</textoffsetx>
         <textoffsety>0</textoffsety>

@@ -25,6 +25,7 @@ from lib import providers
 from lib.util import T
 from . import dialog
 from . import kodigui
+from . import optionsdialog
 from . import windowutils
 from . import version_settings
 from .playback_support import PlaybackSupport
@@ -506,6 +507,15 @@ class KeySetting(BasicSetting):
     type = 'STRING'
 
     def value_setter(self):
+        if kodigui.themeShipsTemplates():
+            w = KeyCaptureDialog.open(
+                header=T(33085),
+                info=T(33086).format(10),
+                close_timeout=10,
+            )
+            choice = w.key
+            del w
+            return choice
         w = SchnorchelDialog()
         timeout = Timer(w.timeout, w.close)
         timeout.start()
@@ -1638,6 +1648,30 @@ class SettingsWindow(kodigui.BaseWindow, windowutils.UtilMixin):
         mli.setLabel2(str(result))
 
 
+class KeyCaptureDialog(optionsdialog.OptionsDialog):
+    """Centered Modern (2027) key-capture prompt reusing OptionsDialog chrome without action buttons."""
+
+    BUTTONS = 0
+
+    def __init__(self, *args, **kwargs):
+        optionsdialog.OptionsDialog.__init__(self, *args, **kwargs)
+        self.key = None
+
+    def onAction(self, action):
+        action_id = action.getId()
+        if action_id == xbmcgui.ACTION_MOUSE_MOVE:
+            return
+        code = action.getButtonCode()
+        self.key = None
+        if action_id not in (xbmcgui.ACTION_SELECT_ITEM, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+            self.key = None if code == 0 else actions.ActionKey(code)
+        elif action_id in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
+            self.key = None
+        else:
+            self.key = -1
+        self.doClose()
+
+
 class SchnorchelDialog(xbmcgui.WindowXMLDialog):
     """
     inspired by https://github.com/pkscout/script.keymap/blob/main/editor.py
@@ -2096,6 +2130,8 @@ class SettingsPickers(object):
         choice = self.picker(setting.label, options, selected_idx=idx, radio=True)
         if choice is not None:
             setting.set(choice)
+            if setting.ID == 'submenu_style':
+                dialog.syncFloatingMenuVisibility()
 
     def chooseValues(self, setting):
         """A multiple choice: Select toggles a value, saved as it's made; Back is done."""

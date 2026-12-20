@@ -5,18 +5,20 @@
             <posy>0</posy>
             <width>1170</width>
             <height>{{ vscale(800) }}</height>
-            <texture border="20" colordiffuse="$INFO[Window.Property(menu.surface)]">script.plex/menu/panel-fill-15.png</texture>
+            <texture border="20">script.plex/menu/panel-fill-15.png</texture>
+            <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.surface)]</colordiffuse>
         </control>
         <control type="image">
             <posx>0</posx>
             <posy>0</posy>
             <width>1170</width>
             <height>{{ vscale(800) }}</height>
-            <texture border="20" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/panel-border-15.png</texture>
+            <texture border="20">script.plex/menu/panel-border-15.png</texture>
+            <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.border)]</colordiffuse>
         </control>
 {% endblock panel_bg %}
-{% block item_divider_color %}$INFO[Window.Property(menu.divider)]{% endblock item_divider_color %}
-{% block focused_divider_color %}$INFO[Window.Property(menu.divider)]{% endblock focused_divider_color %}
+{% block item_divider_color %}$INFO[Window(10000).Property(script.plex.menu.divider)]{% endblock item_divider_color %}
+{% block focused_divider_color %}$INFO[Window(10000).Property(script.plex.menu.divider)]{% endblock focused_divider_color %}
 {% block scrollbar %}
         <control type="scrollbar" id="152">
             <left>1148</left>

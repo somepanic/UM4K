@@ -198,7 +198,7 @@
                     <texturenofocus>-</texturenofocus>
                     <texturefocus>-</texturefocus>
                 </control>
-                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(310)" & x=-5 & y=vscale(20) & width=823 & height=vscale(100) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(310)" & x=-5 & y=vscale(20) & width=823 & height=vscale(100) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
             </control>
 
             <!-- Social links (PersonWindow.setSocialLinks()): the network's icon

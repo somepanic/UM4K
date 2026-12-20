@@ -552,15 +552,15 @@ class Modern2027LegacyChromeBanlistTest(_Modern2027CompiledBase):
 
         for name in action_row_screens:
             xml = ET.tostring(self.trees[name], encoding="unicode")
-            self.assertIn("$INFO[Window.Property(menu.trigger)]", xml, name)
-            self.assertIn("$INFO[Window.Property(menu.trigger_border)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.trigger)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.trigger_border)]", xml, name)
 
         for name in badge_screens:
             xml = ET.tostring(self.trees[name], encoding="unicode")
-            self.assertIn("$INFO[Window.Property(menu.chip)]", xml, name)
-            self.assertIn("$INFO[Window.Property(menu.border)]", xml, name)
-            self.assertIn("$INFO[Window.Property(menu.focus)]", xml, name)
-            self.assertIn("$INFO[Window.Property(menu.accent_focus)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.chip)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.border)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.focus)]", xml, name)
+            self.assertIn("$INFO[Window(10000).Property(script.plex.menu.accent_focus)]", xml, name)
             self.assertNotIn("E60A0F0D", xml, name)
 
     def test_remaining_time_pill_uses_readable_chip_with_clock_icon(self):

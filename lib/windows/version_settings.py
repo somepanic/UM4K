@@ -95,7 +95,7 @@ class Editor:
             except Exception:
                 util.showNotification(T(35521, 'Could not load libraries. Please retry.'))
                 return
-        anchor = (325, util.vscalei(103), 'top-left') if kodigui.themeShipsTemplates() else None
+        anchor = (325, util.vscalei(42), 'top-left') if kodigui.themeShipsTemplates() else None
         edit_ranks(server, prefs, self.name, self.label, labels, anchor=anchor)
 
 

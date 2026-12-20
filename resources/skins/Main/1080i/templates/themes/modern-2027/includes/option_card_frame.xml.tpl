@@ -59,7 +59,7 @@
         <orientation>vertical</orientation>
         <pagecontrol>101</pagecontrol>
         {# the row as it rests, then focused: brighter, scrolling text on the focus pill #}
-        {% for focused, layout, text, detail, scroll, tick, chevron, accent, status_tint, local_tint in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window.Property(menu.accent)]', '$INFO[Window.Property(menu.chevron)]', '$INFO[Window.Property(menu.accent)]', 'CCFFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window.Property(menu.accent_focus)]', 'FFFFFFFF', 'FFFFFFFF')) %}
+        {% for focused, layout, text, detail, scroll, tick, chevron, accent, status_tint, local_tint in ((False, 'itemlayout', 'E6FFFFFF', '99FFFFFF', 0, '$INFO[Window(10000).Property(script.plex.menu.accent)]', '$INFO[Window(10000).Property(script.plex.menu.chevron)]', '$INFO[Window(10000).Property(script.plex.menu.accent)]', 'CCFFFFFF', '99FFFFFF'), (True, 'focusedlayout', 'FFFFFFFF', 'FFFFFFFF', 20, 'FFFFFFFF', 'FFFFFFFF', '$INFO[Window(10000).Property(script.plex.menu.accent_focus)]', 'FFFFFFFF', 'FFFFFFFF')) %}
         <{{ layout }} height="{{ row_height|vscale }}">
             {% include "includes/menu_rule.xml.tpl" with visible="!String.IsEmpty(ListItem.Property(divider))" & x=12 & y=0 & width=list_width - 24 %}
             <control type="group">
@@ -70,7 +70,7 @@
                 <animation effect="fade" end="55" time="0" condition="!String.IsEmpty(ListItem.Property(server.unreachable))">Conditional</animation>
                 {% if focused %}
                 <!-- Single focused row pill + hairline border -->
-                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+                {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(100)" & x=0 & y=vscale(3) & width=list_width & height=card_height|vscale & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
                 {% endif %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font8" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}
                 {% include "includes/menu_label.xml.tpl" with visible="String.IsEmpty(ListItem.Label2) + !String.IsEmpty(ListItem.Property(menu))" & x=16 & y=0 & width=text_width & height=row_height|vscale & font="font20_title" & align="left" & color=text & scroll=scroll & info="ListItem.Label" %}

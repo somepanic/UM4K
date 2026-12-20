@@ -31,7 +31,7 @@
                     <shadowcolor>00000000</shadowcolor>
                     <textoffsetx>15</textoffsetx>
                     <texturefocus>-</texturefocus>
-                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
                     <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
                 </control>
                 <control type="button">
@@ -45,7 +45,7 @@
                     <shadowcolor>00000000</shadowcolor>
                     <textoffsetx>15</textoffsetx>
                     <texturefocus>-</texturefocus>
-                    <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+                    <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
                     <label>[UPPERCASE]$ADDON[{{ core.addon_id }} 34005][/UPPERCASE]</label>
                 </control>
             </control>

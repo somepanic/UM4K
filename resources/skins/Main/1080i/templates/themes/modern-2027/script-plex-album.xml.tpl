@@ -95,7 +95,7 @@
         <textcolor>FFD2CCCE</textcolor>
         <focusedcolor>FFD2CCCE</focusedcolor>
         <texturenofocus>-</texturenofocus>
-        <texturefocus colordiffuse="$INFO[Window.Property(menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
+        <texturefocus colordiffuse="$INFO[Window(10000).Property(script.plex.menu.trigger)]" border="12">script.plex/menu/row-focus-10.png</texturefocus>
         <label>$INFO[Window.Property(artist.title)]</label>
     </control>
     <control type="label">
@@ -146,7 +146,7 @@
         <texturenofocus>-</texturenofocus>
         <texturefocus>-</texturefocus>
     </control>
-    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=466 & y=vscale(169) & width=823 & height=vscale(100) & fill="$INFO[Window.Property(menu.focus)]" & border="$INFO[Window.Property(menu.focus_border)]" %}
+    {% include "includes/menu_pill.xml.tpl" with visible="Control.HasFocus(350)" & x=466 & y=vscale(169) & width=823 & height=vscale(100) & fill="$INFO[Window(10000).Property(script.plex.menu.focus)]" & border="$INFO[Window(10000).Property(script.plex.menu.focus_border)]" %}
 
     {% block buttons %}
     <!-- The Artist screen's button row verbatim - theme.artist's 70x70 icon boxes and its

@@ -26,5 +26,5 @@
     <width>3</width>
     <height>{{ bar_h }}</height>
     <texture>script.plex/white-square.png</texture>
-    <colordiffuse>$INFO[Window.Property(menu.accent_focus)]</colordiffuse>
+    <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.accent_focus)]</colordiffuse>
 </control>

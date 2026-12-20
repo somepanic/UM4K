@@ -14,7 +14,7 @@
             <font>font20</font><align>center</align><aligny>top</aligny><textoffsety>{{ vscale(-2) }}</textoffsety><textoffsetx>10</textoffsetx>
             <disabledcolor>00000000</disabledcolor><shadowcolor>00000000</shadowcolor>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.chip)]">script.plex/menu/row-focus-10.png</texturenofocus>
             <label>$INFO[{{ source }}(content.rating)]</label>
         </control>
         <control type="button">
@@ -24,7 +24,7 @@
             <font>font20</font><align>center</align><aligny>top</aligny><textoffsety>{{ vscale(-2) }}</textoffsety><textoffsetx>10</textoffsetx>
             <disabledcolor>FFE2E2E2</disabledcolor><shadowcolor>00000000</shadowcolor>
             <texturefocus>-</texturefocus>
-            <texturenofocus border="12" colordiffuse="$INFO[Window.Property(menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
+            <texturenofocus border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.border)]">script.plex/menu/row-border-10.png</texturenofocus>
             <label>$INFO[{{ source }}(content.rating)]</label>
         </control>
     </control>

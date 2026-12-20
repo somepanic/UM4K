@@ -144,14 +144,14 @@
                         <posy>0</posy>
                         <width>1005</width>
                         <height>{{ vscale(76) }}</height>
-                        <texture border="12" colordiffuse="$INFO[Window.Property(menu.focus)]">script.plex/menu/row-focus-10.png</texture>
+                        <texture border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.focus)]">script.plex/menu/row-focus-10.png</texture>
                     </control>
                     <control type="image">
                         <posx>0</posx>
                         <posy>0</posy>
                         <width>1005</width>
                         <height>{{ vscale(76) }}</height>
-                        <texture border="12" colordiffuse="$INFO[Window.Property(menu.focus_border)]">script.plex/menu/row-border-10.png</texture>
+                        <texture border="12" colordiffuse="$INFO[Window(10000).Property(script.plex.menu.focus_border)]">script.plex/menu/row-border-10.png</texture>
                     </control>
                     {% else %}
                     <control type="image">

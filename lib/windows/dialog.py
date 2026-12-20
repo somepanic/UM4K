@@ -71,6 +71,16 @@ def unregisterFloatingMenu(window):
         top.setProperty('submenu.hidden', '')
 
 
+def syncFloatingMenuVisibility():
+    """Re-apply Replace/Cascade parent visibility to OPEN_FLOATING_MENUS after a live style switch."""
+    if not OPEN_FLOATING_MENUS:
+        return
+    hide_parents = submenuStyle() == SUBMENU_REPLACE
+    for dlg in OPEN_FLOATING_MENUS[:-1]:
+        dlg.setProperty('submenu.hidden', '1' if hide_parents else '')
+    OPEN_FLOATING_MENUS[-1].setProperty('submenu.hidden', '')
+
+
 def closeAllFloatingMenus(extra=None):
     """Close every open floating menu from top to bottom (e.g. mapped Home button unwind)."""
     dialogs = list(reversed(OPEN_FLOATING_MENUS))

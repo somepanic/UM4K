@@ -33,7 +33,7 @@
         <posy>0</posy>
         <width>137</width>
         <height>{{ vscale(50) }}</height>
-        <colordiffuse>$INFO[Window.Property(menu.chip)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.chip)]</colordiffuse>
         <texture border="12">script.plex/menu/row-focus-10.png</texture>
     </control>
     <control type="image">
@@ -42,7 +42,7 @@
         <posy>0</posy>
         <width>137</width>
         <height>{{ vscale(50) }}</height>
-        <colordiffuse>$INFO[Window.Property(menu.border)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.border)]</colordiffuse>
         <texture border="12">script.plex/menu/row-border-10.png</texture>
     </control>
     <control type="image">
@@ -51,7 +51,7 @@
         <posy>0</posy>
         <width>137</width>
         <height>{{ vscale(50) }}</height>
-        <colordiffuse>$INFO[Window.Property(menu.trigger)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.trigger)]</colordiffuse>
         <texture border="12">script.plex/menu/row-focus-10.png</texture>
     </control>
     <control type="image">
@@ -60,7 +60,7 @@
         <posy>0</posy>
         <width>137</width>
         <height>{{ vscale(50) }}</height>
-        <colordiffuse>$INFO[Window.Property(menu.trigger_border)]</colordiffuse>
+        <colordiffuse>$INFO[Window(10000).Property(script.plex.menu.trigger_border)]</colordiffuse>
         <texture border="12">script.plex/menu/row-border-10.png</texture>
     </control>
     <control type="label">
