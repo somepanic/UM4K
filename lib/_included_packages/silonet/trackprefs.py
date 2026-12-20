@@ -118,6 +118,16 @@ def _pick_subtitle(subtitles, pref):
                 hit = next((s for s in same_lang if flags_match(s)), None)
                 if hit is not None:
                     return hit
+                if has_forced:
+                    hit = next(
+                        (s for s in same_lang if source_matches(s) and _is_flag(s, 'forced') == want_forced),
+                        None,
+                    )
+                    if hit is not None:
+                        return hit
+                    hit = next((s for s in same_lang if _is_flag(s, 'forced') == want_forced), None)
+                    if hit is not None:
+                        return hit
                 hit = next((s for s in same_lang if source_matches(s)), None)
                 if hit is not None:
                     return hit

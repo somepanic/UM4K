@@ -259,6 +259,27 @@ class RememberedTracksTest(KodiTestCase):
         root = self._multi_english_detail(tracks, pref)
         self.assertEqual(selected(root, '3'), ['0', '1'])
 
+    def test_subtitles_preserve_forced_flag_before_relaxing_to_source_only_fallback(self):
+        tracks = [
+            {'index': 2, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'language': 'en', 'codec': 'subrip', 'title': 'English', 'external': True},
+        ]
+        pref = {
+            'subtitle_track_index': 0,
+            'subtitle_language': 'eng',
+            'subtitle_mode': 'always',
+            'track_signature': {
+                'codec': 'subrip',
+                'language': 'eng',
+                'label': 'English (SDH)',
+                'forced': False,
+                'hearing_impaired': True,
+                'source': 'embedded',
+            },
+        }
+        root = self._multi_english_detail(tracks, pref)
+        self.assertEqual(selected(root, '3'), ['0', '1'])
+
     def test_a_failed_answer_counts_as_none_and_is_logged(self):
         root = self.detail(audio=problem(500, 'internal_error'))
 
