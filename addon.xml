@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.8"
+       version="2.1.9"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,7 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Spoilers (Silo): Use Kodi's native image:// transform blur when System.SupportsImageBlur is available, and fall back to decoding WebP stills via Kodi's image:// VFS before Pillow GaussianBlur on Kodi builds whose Pillow lacks WebP support.
 - Spoilers (Silo and Jellyfin): Blur unwatched Silo episode thumbnails locally with Pillow (cached to disk, with spoiler-safe show art fallback) across Episodes, Playlists, Search, and OSD Play Queue, verify Jellyfin server-side blur=16 across all screens, and protect Home hero/background art from exposing unwatched episode stills on Silo and Jellyfin.
 - Manage Hubs reordering: Fix hub moves reverting on exit by clearing move-entry select debounce once moved, syncing saved hub order directly from the live Manage Hubs list, initializing custom config when opened for unloaded libraries, and stopping Silo/Jellyfin Home Continue Watching from being replaced by ghost Plex split-hub entries.
 - Modern (2027) Settings alignment: Align the Settings menu top with the sidebar user card and User Menu (y=42) in both Replace and Cascade submenu modes, top-align cascaded child submenus with their parent panel, and bump THEME_VERSION to 198.
