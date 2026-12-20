@@ -396,9 +396,11 @@
     <!-- Single ultra-low inline bottom bar (x=16..1904, y=992..1034, 32px 4K side margin):
          [Prev] [Pause/Play] [Next]  6:49  ====o====  -41:55  [VS10] [CC] [Settings]
          All 6 buttons share theme.osd_row's uniform 42x42 box with 3px cluster spacing, borderless
-         idle state, crisp white icons, and neutral translucent bordered focus pill. Left/Right chains
-         round-robin across all 6 buttons (hidden buttons skipped along their onleft/onright chain);
-         Up reaches Skip pill (791) or closes OSD; Down returns to timeline (100). -->
+         idle state, crisp white icons, and high-contrast translucent bordered focus pill. Opening the OSD
+         focuses Pause/Play (406); moving inward from either cluster (409 Right or 413 Left, skipping
+         hidden buttons) enters the seekbar (100), where Left/Right are captured for seeking until Back
+         returns to the previous button. Outer edges wrap (404 Left <-> 403 Right); Up reaches Skip pill
+         (791) or closes OSD; Down opens Chapters (501) in 1 press. -->
     <control type="group" id="400">
         <visible allowhiddenfocus="true">![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
         {% if core.panel_crossfade %}
@@ -419,9 +421,9 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft=403 & onright=406 & onup=791 & ondown=100 %}
-            {% include "includes/osd_button.xml.tpl" with id=406 & icon="pause" & alt_icon="play" & usealt="Player.Paused | Player.Forwarding | Player.Rewinding" & prop="" & onleft=404 & onright=409 & onup=791 & ondown=100 %}
-            {% include "includes/osd_button.xml.tpl" with id=409 & icon="next" & prop="nav.next" & onleft=406 & onright=413 & onup=791 & ondown=100 %}
+            {% include "includes/osd_button.xml.tpl" with id=404 & icon="previous" & prop="nav.previous" & onleft=403 & onright=406 & onup=791 & ondown=501 %}
+            {% include "includes/osd_button.xml.tpl" with id=406 & icon="pause" & alt_icon="play" & usealt="Player.Paused | Player.Forwarding | Player.Rewinding" & prop="" & onleft=404 & onright=409 & onup=791 & ondown=501 %}
+            {% include "includes/osd_button.xml.tpl" with id=409 & icon="next" & prop="nav.next" & onleft=406 & onright=100 & onup=791 & ondown=501 %}
         </control>
         <control type="grouplist" id="460">
             <defaultcontrol>403</defaultcontrol>
@@ -433,8 +435,8 @@
             <itemgap>{{ theme.osd_row.itemgap }}</itemgap>
             <orientation>horizontal</orientation>
             <usecontrolcoords>true</usecontrolcoords>
-            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 409, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, 404)) %}
-            {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=100 %}
+            {% for cid, icon, prop, left, right in ((413, "vs10", "nav.vs10", 100, 412), (412, "subtitle", "nav.quick_subtitles", 413, 403), (403, "settings", "", 412, 404)) %}
+            {% include "includes/osd_button.xml.tpl" with id=cid & icon=icon & prop=prop & onleft=left & onright=right & onup=791 & ondown=501 %}
             {% endfor %}
         </control>
     </control>
@@ -450,7 +452,7 @@
             <posy>{{ vscale(-17) }}</posy>
             <width>1404</width>
             <height>{{ vscale(42) }}</height>
-            <onup>403</onup>
+            <onup>791</onup>
             <ondown>501</ondown>
             <onleft>noop</onleft>
             <onright>noop</onright>
@@ -460,7 +462,7 @@
     </control>
 
     <!-- 1-press slide-up card drawers (Chapters 501, Play queue 511) - see includes/osd_card_row.xml.tpl. -->
-    {% include "includes/osd_card_row.xml.tpl" with group_id=500 & list_id=501 & label_prop="chapters.label" & enable_prop="has.chapters" & onup=100 & ondown=511 & letterbox=True %}
+    {% include "includes/osd_card_row.xml.tpl" with group_id=500 & list_id=501 & label_prop="chapters.label" & enable_prop="has.chapters" & onup=406 & ondown=511 & letterbox=True %}
     {% include "includes/osd_card_row.xml.tpl" with group_id=510 & list_id=511 & label_prop="queue.label" & enable_prop="has.queue" & onup=501 & ondown="noop" & letterbox=False %}
 
     <!-- Centered skinny 26px bordered pills with downward chevron directly below the inline bar (y=1042..1068,
@@ -531,48 +533,6 @@
             {% endfor %}
         </control>
     </control>
-
-    <!-- Matching compact 26px upward-chevron pills beneath left (521) and right (522) corner button clusters,
-         aligned on the same y=1042..1068 bottom hint strip. Shown only while timeline 100 has focus so pressing
-         Up to reach the inline buttons is unmistakable; dynamically centered under visible buttons by Python. -->
-    {% for pill_id, default_x in ((521, 61), (522, 1817)) %}
-    <control type="group" id="{{ pill_id }}">
-        <visible>Control.HasFocus(100) + ![Control.HasFocus(501) | Control.HasFocus(511)]</visible>
-        {% if core.panel_crossfade %}
-        <animation effect="fade" start="0" end="100" time="180">Visible</animation>
-        <animation effect="fade" start="100" end="0" time="180">Hidden</animation>
-        {% endif %}
-        <posx>{{ default_x }}</posx>
-        <posy>{{ vscale(38) }}r</posy>
-        <width>42</width>
-        <height>{{ vscale(26) }}</height>
-        <control type="image">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>42</width>
-            <height>{{ vscale(26) }}</height>
-            <texture border="10">script.plex/menu/row-focus-10.png</texture>
-            <colordiffuse>CC1E1E22</colordiffuse>
-        </control>
-        <control type="image">
-            <posx>0</posx>
-            <posy>0</posy>
-            <width>42</width>
-            <height>{{ vscale(26) }}</height>
-            <texture border="10">script.plex/menu/row-border-10.png</texture>
-            <colordiffuse>30FFFFFF</colordiffuse>
-        </control>
-        <control type="image">
-            <posx>16</posx>
-            <posy>{{ vscale(8) }}</posy>
-            <width>10</width>
-            <height>{{ vscale(10) }}</height>
-            <aspectratio>keep</aspectratio>
-            <texture flipy="true">script.plex/indicators/angle-small-down.png</texture>
-            <colordiffuse>B3FFFFFF</colordiffuse>
-        </control>
-    </control>
-    {% endfor %}
 </control>
 <!-- SEEK MARKER: white dot centred on the 71r (y=1009..1017) seekbar -> y=1002..1024 (78r). -->
 <control type="group" id="202">

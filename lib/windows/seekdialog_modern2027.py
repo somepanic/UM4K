@@ -53,8 +53,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     REMAINING_GROUP_ID = 212
     SEEKBAR_GROUP_ID = 213
     TIMELINE_GROUP_ID = 101
-    LEFT_UP_PILL_ID = 521
-    RIGHT_UP_PILL_ID = 522
     BAR_CAP = 4
     EDGE_MARGIN = 16
     BUTTON_WIDTH = 42
@@ -66,7 +64,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     REMAINING_WIDTH_LONG = 128
     LONG_TIME_THRESHOLD_MS = 3600000
     TIME_BAR_GAP = 14
-    UP_PILL_WIDTH = 42
     SCREEN_WIDTH = 1920
     # the size of the file chapters' pictures from the server (300x168 cards in the template's chapter row)
     CHAPTER_THUMB_DIM = util.scaleResolution(300, 168)
@@ -87,8 +84,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         SeekDialog.SETTINGS_BUTTON_ID,
     )
 
-    # the top of the OSD: up from the inline buttons (when no skip pill is visible) or skip pill closes it
-    OSD_TOP_IDS = OSD_BAR_BUTTON_IDS + (SeekDialog.SKIP_MARKER_BUTTON_ID,)
+    # the top of the OSD: up from the inline bar (when no skip pill is visible) or skip pill closes it
+    OSD_TOP_IDS = OSD_BAR_BUTTON_IDS + (SeekDialog.MAIN_BUTTON_ID, SeekDialog.SKIP_MARKER_BUTTON_ID)
 
     BAR_X = 250
     # the bar's mouse area matching the inline bar's 992-1034 height (42px centred on the 1009-1017 seekbar)
@@ -146,7 +143,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._rowHint = None  # the rows.hint text last set (updateRowHint())
         self._barCaps = {}  # SEEKBAR fill -> its rounded end cap (setBarPercent())
         self._playPauseInputAt = None  # when play/pause was last pressed (onPlayBackResumed() closes the OSD on it)
-        self._focusArrived = None  # the control onFocus() last moved to, until the next action (onAction())
+        self._focusArrived = None  # the control onFocus() last moved to via user nav, until the next action (onAction())
+        self._programmaticFocusID = None  # control focused by code so onFocus() does not treat it as user arrival
         self._clickAppliedSeekAt = None  # when an OK's onClick() last applied a seek: onAction() drops that OK
         # Playback paused for a scan (startScan()): None, or 'seeking' (scanning), 'trickplay' (as 'seeking',
         # but Kodi's FF/RW speed being undone first - its resume to 1x isn't one, endTrickPlay()), 'applying' (the
@@ -177,6 +175,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.hasDialog = False
         self.lastFocusID = None
         self.previousFocusID = None
+        self._seekReturnFocusID = None
         self.showChapters = False
         self._seeking = False
         self._applyingSeek = False
@@ -335,8 +334,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         remaining_ctrl = self.getControl(self.REMAINING_GROUP_ID)
         seekbar_grp = self.getControl(self.SEEKBAR_GROUP_ID)
         timeline_grp = self.getControl(self.TIMELINE_GROUP_ID)
-        left_up_ctrl = self.getControl(self.LEFT_UP_PILL_ID)
-        right_up_ctrl = self.getControl(self.RIGHT_UP_PILL_ID)
         self._layoutControls = {
             'elapsed': (elapsed_ctrl, elapsed_ctrl.getY()),
             'remaining': (remaining_ctrl, remaining_ctrl.getY()),
@@ -344,8 +341,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             'track': self.getControl(self.SEEKBAR_TRACK_ID),
             'timeline_group': (timeline_grp, timeline_grp.getY()),
             'timeline_btn': self.getControl(self.MAIN_BUTTON_ID),
-            'left_up': (left_up_ctrl, left_up_ctrl.getY()),
-            'right_up': (right_up_ctrl, right_up_ctrl.getY()),
         }
         self._lastInlineLayout = None
         self.bigSeekControl = kodigui.ManagedControlList(self, self.BIG_SEEK_LIST_ID, 12)
@@ -383,6 +378,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             # Kodi's moved focus for this action before it gets here: whether it just did, onto this control
             justArrived = self._focusArrived == controlID
             self._focusArrived = None
+            self._programmaticFocusID = None
             self.idleTime = None
             # user input means someone's actually watching
             util.MONITOR.tv_standby = False
@@ -403,14 +399,21 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 if controlID in self.ROW_LIST_IDS and action in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
                     self.hideOSD()
                     return
+                # Left/Right that just moved focus from an inline button onto the seekbar (100) only highlights the
+                # seekbar; subsequent Left/Right presses are captured on 100 to seek/scan.
+                if (justArrived and controlID == self.MAIN_BUTTON_ID
+                        and action.getId() in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT)
+                        and not getattr(self, '_scan', None)):
+                    self.setProperty('mouse.mode', '')
+                    self._holdDetector.reset()
+                    return
                 if self.scanAction(action, controlID):
                     return
 
                 if action.getId() in KEY_MOVE_SET:
                     self.setProperty('mouse.mode', '')
                     if not controlID:
-                        self.beginSeeking()
-                        self.setFocusId(self.SETTINGS_BUTTON_ID)  # the button row's first, never its last-focused
+                        self._focusProgrammatic(self.PLAY_PAUSE_BUTTON_ID)
                         return
                 elif action == xbmcgui.ACTION_MOUSE_MOVE:
                     self.setProperty('mouse.mode', '1')
@@ -486,11 +489,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             return self.skipForward() if forward else self.skipBack()
                         return self.seekByOffset(10000 if forward else -10000, auto_seek=self.useAutoSeek)
 
-                    # Up/down are plain template navigation: up to the buttons (and on to the skip button), down
-                    # to the chapter row.
+                    # Up/down are plain template navigation: up reaches the skip pill (791) or closes the OSD,
+                    # down opens the chapter/queue drawers (501/511).
 
                 # don't auto-apply the currently selected seek when moving off the timeline (up to the
-                # inline buttons or down to the card drawers): it's abandoned
+                # skip pill or down to the card drawers): it's abandoned
                 elif action in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN) \
                         and self.previousFocusID == self.MAIN_BUTTON_ID and self._seeking:
                     self.resetSeeking()
@@ -536,8 +539,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             xbmcgui.ACTION_BIG_STEP_FORWARD,
                             xbmcgui.ACTION_BIG_STEP_BACK
                     ) and not self._seekingWithoutOSD:
-                        self.selectedOffset = self.trueOffset()
-                        self.beginSeeking()
                         self.updateProgress()
                         self.showOSD()
 
@@ -590,6 +591,18 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             self.waitingForBuffer = False
                             return
 
+                        isStop = action.getId() == xbmcgui.ACTION_STOP
+                        if (not isStop and controlID == self.MAIN_BUTTON_ID and self.osdVisible()
+                                and getattr(self, '_seekReturnFocusID', None) is not None):
+                            if self._seeking and not self._ignoreInput:
+                                self.resetSeeking()
+                                self.updateCurrent()
+                                self.updateProgress()
+                            returnTarget = self._seekReturnTarget()
+                            self._seekReturnFocusID = None
+                            self._focusProgrammatic(returnTarget)
+                            return
+
                         if self._seeking and not self._ignoreInput:
                             self.resetSeeking()
                             self.updateCurrent()
@@ -599,7 +612,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                             return
 
                         if action in (xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_STOP):
-                            isStop = action.getId() == xbmcgui.ACTION_STOP
                             if not isStop and self._osdHideAnimationTimeout:
                                 if self._osdHideAnimationTimeout >= time.time():
                                     return
@@ -622,7 +634,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFocus(self, controlID):
-        self._focusArrived = controlID
+        if getattr(self, '_programmaticFocusID', None) == controlID:
+            self._programmaticFocusID = None
+            self._focusArrived = None
+        else:
+            self._focusArrived = controlID
         lastFocusID = self.lastFocusID
         self.previousFocusID = self.lastFocusID
         self.lastFocusID = controlID
@@ -640,6 +656,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if controlID == self.MAIN_BUTTON_ID:
             if lastFocusID == self.BIG_SEEK_LIST_ID and self.bigSeekChanged:
                 # OK on a chapter (bigSeekSelected()) sent focus here; bigSeekChanged holds the chapter's offset
+                self._seekReturnFocusID = None
                 offset = self.bigSeekChanged
                 self.updateProgress(set_to_current=False, offset=offset)
 
@@ -648,25 +665,36 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.hideOSD(skipMarkerFocus=True)
 
             else:
+                if lastFocusID in self.OSD_BAR_BUTTON_IDS:
+                    self._seekReturnFocusID = lastFocusID
+                elif lastFocusID != self.MAIN_BUTTON_ID:
+                    self._seekReturnFocusID = None
                 # Not seek mode: left/right start that (onAction). Until then the time bubble follows playback
                 # (updateCurrent()) and OK plays/pauses (onClick).
                 if self._seeking:
                     self.resetSeeking()
                 self.selectedOffset = None
                 self.updateProgress()
-                # the only way into the card rows is down from here: have them built and on the playing chapter/item
+                # have the card rows built and on the playing chapter/item
                 self.refreshQueueRow()
                 self.syncRows()
 
         elif controlID in self.ROW_LIST_IDS:
+            self._seekReturnFocusID = None
             # whatever the user browses to from here, the next syncRows() puts back
             self._rowPos.pop(controlID, None)
 
         elif controlID in self.OSD_BAR_BUTTON_IDS or xbmc.getCondVisibility('ControlGroup(400).HasFocus(0)'):
+            self._seekReturnFocusID = None
+            if self._seeking:
+                self.resetSeeking()
             self.selectedOffset = self.trueOffset()
             self.updateProgress()
             self.refreshQueueRow()
             self.syncRows()
+
+        else:
+            self._seekReturnFocusID = None
 
         self.updateRowHint(controlID)
 
@@ -907,7 +935,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.showScanSpeed(scan)
         self.setProperty('scan.active', '1')
         if not self.osdVisible():
-            self.showOSD()
+            self.showOSD(focusButton=False)
+            self.setFocusId(self.MAIN_BUTTON_ID)
         elif self.getFocusId() != self.MAIN_BUTTON_ID:
             self.setFocusId(self.MAIN_BUTTON_ID)
         self.updateProgress(set_to_current=False)
@@ -1375,7 +1404,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
     @classmethod
     def computeInlineLayout(cls, left_count, right_count, long_times=False):
-        """Returns (bar_x, bar_right, bar_w, elapsed_right, remaining_x, left_up_x, right_up_x) for visible buttons."""
+        """Returns (bar_x, bar_right, bar_w, elapsed_right, remaining_x) for visible buttons."""
         left_count = max(1, min(3, int(left_count)))
         right_count = max(1, min(3, int(right_count)))
         left_w = left_count * cls.BUTTON_WIDTH + (left_count - 1) * cls.BUTTON_GAP
@@ -1387,12 +1416,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         remaining_x = cls.SCREEN_WIDTH - cls.EDGE_MARGIN - right_w - cls.CLUSTER_TIME_GAP - remaining_w
         bar_right = remaining_x - cls.TIME_BAR_GAP
         bar_w = bar_right - bar_x
-        left_up_x = cls.EDGE_MARGIN + (left_w - cls.UP_PILL_WIDTH) // 2
-        right_up_x = cls.SCREEN_WIDTH - cls.EDGE_MARGIN - right_w + (right_w - cls.UP_PILL_WIDTH) // 2
-        return (bar_x, bar_right, bar_w, elapsed_right, remaining_x, left_up_x, right_up_x)
+        return (bar_x, bar_right, bar_w, elapsed_right, remaining_x)
 
     def updateInlineLayout(self):
-        """Resizes the seekbar and repositions timestamps and upward-chevron pills to fit visible corner buttons."""
+        """Resizes the seekbar and repositions timestamps to fit visible corner buttons."""
         left_count = 1 + int(bool(self.getProperty('nav.previous'))) + int(bool(self.getProperty('nav.next')))
         right_count = 1 + int(bool(self.getProperty('nav.vs10'))) + int(bool(self.getProperty('nav.quick_subtitles')))
         duration = getattr(self, '_duration', 0) or 0
@@ -1403,7 +1430,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if layout == getattr(self, '_lastInlineLayout', None):
             return
         self._lastInlineLayout = layout
-        bar_x, bar_right, bar_w, elapsed_right, remaining_x, left_up_x, right_up_x = layout
+        bar_x, bar_right, bar_w, elapsed_right, remaining_x = layout
         self.BAR_X = bar_x
         self.BAR_RIGHT = bar_right
         self.SEEK_IMAGE_WIDTH = bar_w
@@ -1415,8 +1442,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 ('remaining', remaining_x),
                 ('seekbar', bar_x),
                 ('timeline_group', bar_x),
-                ('left_up', left_up_x),
-                ('right_up', right_up_x),
             ):
                 ctrl, y = layout_controls[key]
                 ctrl.setPosition(x, y)
@@ -1526,7 +1551,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         # update cache/buffer bar
         if util.addonSettings.playerShowBuffer and self.isDirectPlay and util.KODI_VERSION_MAJOR > 18:
-            cache_w = int(xbmc.getInfoLabel("Player.ProgressCache")) * self.SEEK_IMAGE_WIDTH // 100
+            try:
+                cache_pct = int(xbmc.getInfoLabel("Player.ProgressCache"))
+            except ValueError:
+                cache_pct = 0
+            cache_w = cache_pct * self.SEEK_IMAGE_WIDTH // 100
             w = w or self._barWidths.get(self.positionControl, 0)
             self.setBarPercent(self.cacheControl, max(cache_w, w+5))
 
@@ -1984,7 +2013,27 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             if self.isDirectPlay or not self.ldTimer:
                 self.updateCurrent(update_position_control=not self._seeking and not self._applyingSeek)
 
+    def _focusProgrammatic(self, controlID):
+        """Move focus from Python without counting the resulting onFocus() as a user D-pad arrival."""
+        self._programmaticFocusID = controlID
+        self.setFocusId(controlID)
+
+    def _seekReturnTarget(self):
+        """Previous inline button to return to when Back exits the seekbar, falling back to Play/Pause if hidden."""
+        target = self._seekReturnFocusID
+        optional_props = {
+            self.PREV_BUTTON_ID: 'nav.previous',
+            self.NEXT_BUTTON_ID: 'nav.next',
+            self.VS10_BUTTON_ID: 'nav.vs10',
+            self.SUBTITLE_BUTTON_ID: 'nav.quick_subtitles',
+        }
+        prop = optional_props.get(target)
+        if prop and not self.getProperty(prop):
+            return self.PLAY_PAUSE_BUTTON_ID
+        return target or self.PLAY_PAUSE_BUTTON_ID
+
     def showOSD(self, focusButton=True):
+        self._seekReturnFocusID = None
         self.setProperty('show.OSD', '1')
         self._updateOSDSignal()
         xbmc.executebuiltin('Dialog.Close(videoosd,true)')
@@ -1992,5 +2041,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             xbmc.executebuiltin('Action(Info)')
 
         if focusButton:
-            # the timeline: OK there plays/pauses, left/right seek, up reaches the buttons, down opens chapters/queue
-            self.setFocusId(self.MAIN_BUTTON_ID)
+            # Play/Pause on the inline bar: OK toggles playback, Left/Right reach other controls and enter the
+            # seekbar (which captures Left/Right until Back returns to the previous button), Down opens chapters/queue.
+            self._focusProgrammatic(self.PLAY_PAUSE_BUTTON_ID)
+
+    def hideOSD(self, skipMarkerFocus=False, closing=False):
+        self._seekReturnFocusID = None
+        super(Modern2027SeekDialog, self).hideOSD(skipMarkerFocus=skipMarkerFocus, closing=closing)

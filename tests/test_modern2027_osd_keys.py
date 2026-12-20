@@ -93,11 +93,12 @@ class HiddenOsdTest(KeyTestCase):
 
         self.assertIsNone(self.dialog.selectedOffset)
 
-    def test_up_opens_the_osd_in_seek_mode(self):
+    def test_up_opens_the_osd_on_play_button(self):
         self.press(UP)
 
         self.assertTrue(self.osd_shown())
-        self.assertEqual((self.dialog.selectedOffset, self.dialog._seeking), (100_000, True))
+        self.dialog.setFocusId.assert_called_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.assertFalse(self.dialog._seeking)
 
     def test_up_and_down_skip_chapters(self):
         self.dialog.chapters = [chapter(0), chapter(300_000)]
@@ -109,13 +110,17 @@ class HiddenOsdTest(KeyTestCase):
 
         self.assertEqual((up, self.dialog.selectedOffset, self.osd_shown()), (300_000, 1, False))
 
-    def test_like_the_plex_client_up_only_opens_the_osd(self):
+    def test_like_the_plex_client_up_and_down_open_the_osd_on_play_button(self):
         self.dialog.clientLikePlex = True
         self.dialog.chapters = [chapter(0), chapter(300_000)]
 
-        self.press(UP)
-
-        self.assertEqual((self.osd_shown(), self.dialog.selectedOffset), (True, None))
+        for key in (UP, DOWN):
+            with self.subTest(key=key):
+                self.dialog.setFocusId.reset_mock()
+                self.dialog.setProperty('show.OSD', '')
+                self.press(key)
+                self.assertEqual((self.osd_shown(), self.dialog.selectedOffset), (True, None))
+                self.dialog.setFocusId.assert_called_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
 
     def test_back_stops_playback(self):
         self.press(BACK)
@@ -154,12 +159,12 @@ class HiddenOsdTest(KeyTestCase):
         self.assertFalse(self.stopped())
         self.assertEqual(self.passedOn, [BACK])
 
-    def test_with_nothing_focused_a_move_focuses_the_buttons(self):
+    def test_with_nothing_focused_a_move_focuses_the_play_button(self):
         self.focus = 0
 
         self.press(RIGHT)
 
-        self.dialog.setFocusId.assert_called_once_with(self.dialog.SETTINGS_BUTTON_ID)
+        self.dialog.setFocusId.assert_called_once_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
         self.assertIsNone(self.dialog.selectedOffset)
 
 
@@ -238,13 +243,80 @@ class OsdTest(KeyTestCase):
 
         self.assertEqual((self.dialog.selectedOffset, self.seeks()), (None, []))
 
-    def test_dpad_left_right_on_open_osd_seeks_instead_of_moving_focus_to_buttons(self):
-        """Simulate Kodi evaluating XML nav before Python onAction: with button.seek empty on open,
-        Left/Right must stay on MAIN_BUTTON_ID (100) and invoke timeline seeking, while Up reaches
-        all 6 inline buttons and Down opens the drawers."""
+    def test_show_osd_focuses_play_button_by_default(self):
+        self.dialog.setFocusId.reset_mock()
+
+        self.dialog.showOSD()
+
+        self.dialog.setFocusId.assert_called_once_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
+
+    def test_first_up_after_show_osd_closes_osd_when_no_skip_pill(self):
+        def track_focus(cid):
+            self.focus = cid
+            self.dialog.onFocus(cid)
+
+        self.dialog.setFocusId = mock.Mock(side_effect=track_focus)
+        self.dialog.showOSD()
+        self.assertEqual(self.focus, self.dialog.PLAY_PAUSE_BUTTON_ID)
+
+        self.press(UP)
+
+        self.assertFalse(self.osd_shown())
+
+    def test_first_up_after_back_from_seekbar_closes_osd_when_no_skip_pill(self):
+        def track_focus(cid):
+            self.focus = cid
+            self.dialog.onFocus(cid)
+
+        self.dialog.setFocusId = mock.Mock(side_effect=track_focus)
+        self.dialog.showOSD()
+        # Move onto seekbar as Kodi XML does (user D-pad, not programmatic)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+        self.press(RIGHT)
+
+        # Back returns programmatically to Play/Pause
+        self.press(BACK)
+        self.assertTrue(self.osd_shown())
+        self.assertEqual(self.focus, self.dialog.PLAY_PAUSE_BUTTON_ID)
+
+        # Single Up closes the OSD
+        self.press(UP)
+        self.assertFalse(self.osd_shown())
+
+    def test_dpad_entering_seekbar_clears_mouse_mode_so_ok_still_works(self):
+        self.dialog.setProperty('mouse.mode', '1')
+        self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+
+        # Arrival Right clears mouse.mode without seeking
+        self.press(RIGHT)
+        self.assertEqual(self.dialog.getProperty('mouse.mode'), '')
+        self.assertFalse(self.dialog._seeking)
+
+        # OK now toggles playback instead of being ignored by mouse mode
+        ENV.builtins.clear()
+        self.dialog.onClick(self.dialog.MAIN_BUTTON_ID)
+        self.assertTrue(ENV.builtin_called('PlayerControl(Play)'))
+
+    def test_dpad_opens_on_play_enters_seekbar_captures_lr_and_back_returns_to_previous(self):
+        """Simulate Kodi evaluating XML nav before Python onAction: OSD opens on Play/Pause (406);
+        Left/Right moves across buttons and onto the seekbar (100) without immediately seeking on arrival;
+        subsequent Left/Right are captured on 100 to seek until Back returns focus to the previous button."""
         from .test_modern2027_osd import InlineOsdLayoutAndFocusTest
 
         root = InlineOsdLayoutAndFocusTest.compile_modern2027('script-plex-seek_dialog.xml.tpl')
+        self.dialog.setProperty('nav.previous', '1')
+        self.dialog.setProperty('nav.next', '1')
+        self.dialog.setProperty('nav.vs10', '1')
+        self.dialog.setProperty('nav.quick_subtitles', '1')
+
+        def track_focus(cid):
+            self.focus = cid
+            self.dialog.onFocus(cid)
+
+        self.dialog.setFocusId = mock.Mock(side_effect=track_focus)
 
         def xml_target(cid, tag):
             ctrl = root.find(".//control[@id='{}']".format(cid))
@@ -265,32 +337,37 @@ class OsdTest(KeyTestCase):
             self.press(action_id)
 
         self.dialog._rowSyncTimer = mock.Mock()
-        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
-        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.dialog.showOSD()
+        self.assertEqual(self.focus, self.dialog.PLAY_PAUSE_BUTTON_ID)
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
 
-        # First Right press with button.seek empty MUST stay on 100 and seek forward +10s
+        # Right moves Play (406) -> Next (409) -> Seekbar (100), without triggering a seek on arrival
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.NEXT_BUTTON_ID)
         kodi_dpad(RIGHT)
         self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
-        self.assertEqual(self.dialog.selectedOffset, 110_000)
-        self.assertEqual(self.dialog.getProperty('button.seek'), '1')
-
-        # Reset and verify Left press with button.seek empty seeks back -10s
-        self.dialog.resetSeeking()
-        kodi_dpad(LEFT)
-        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
-        self.assertEqual(self.dialog.selectedOffset, 90_000)
-
-        # Up leaves timeline for Settings (403), abandons seek, does NOT close OSD
-        kodi_dpad(UP)
-        self.assertEqual(self.focus, self.dialog.SETTINGS_BUTTON_ID)
-        self.assertTrue(self.osd_shown())
         self.assertFalse(self.dialog._seeking)
         self.assertEqual(self.dialog.getProperty('button.seek'), '')
         self.assertIsNone(self.dialog.selectedOffset)
 
-        # Left traverses every inline button and wraps round-robin back to Settings (403);
-        # Right from Settings (403) wraps round-robin to Previous (404).
+        # Once on 100, Left and Right are captured to seek
+        kodi_dpad(RIGHT)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertEqual(self.dialog.getProperty('button.seek'), '1')
+        kodi_dpad(LEFT)
+        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        self.assertEqual(self.dialog.selectedOffset, 100_000)
+
+        # Back abandons the seek and returns focus to Next (409), keeping the OSD open
+        self.press(BACK)
+        self.assertTrue(self.osd_shown())
+        self.assertEqual(self.focus, self.dialog.NEXT_BUTTON_ID)
+        self.assertFalse(self.dialog._seeking)
+        self.assertEqual(self.dialog.getProperty('button.seek'), '')
+        self.assertEqual(self.seeks(), [])
+
+        # Traverse left from Next -> Play -> Prev -> Settings -> CC -> VS10 -> Seekbar (100)
         visited = [self.focus]
         for _ in range(6):
             kodi_dpad(LEFT)
@@ -298,25 +375,58 @@ class OsdTest(KeyTestCase):
         self.assertEqual(
             visited,
             [
-                self.dialog.SETTINGS_BUTTON_ID,
-                self.dialog.SUBTITLE_BUTTON_ID,
-                self.dialog.VS10_BUTTON_ID,
                 self.dialog.NEXT_BUTTON_ID,
                 self.dialog.PLAY_PAUSE_BUTTON_ID,
                 self.dialog.PREV_BUTTON_ID,
                 self.dialog.SETTINGS_BUTTON_ID,
+                self.dialog.SUBTITLE_BUTTON_ID,
+                self.dialog.VS10_BUTTON_ID,
+                self.dialog.MAIN_BUTTON_ID,
             ],
         )
-        kodi_dpad(RIGHT)
-        self.assertEqual(self.focus, self.dialog.PREV_BUTTON_ID)
+        # Arrival from VS10 did not seek; Back returns directly to VS10 without closing OSD
+        self.assertFalse(self.dialog._seeking)
+        self.press(BACK)
+        self.assertTrue(self.osd_shown())
+        self.assertEqual(self.focus, self.dialog.VS10_BUTTON_ID)
 
-        # Down returns to timeline (100), Down again opens Chapters (501), Down again opens Play queue (511)
-        kodi_dpad(DOWN)
-        self.assertEqual(self.focus, self.dialog.MAIN_BUTTON_ID)
+        # Down from any inline button opens Chapters (501) in 1 press -> Down opens Play queue (511)
         kodi_dpad(DOWN)
         self.assertEqual(self.focus, self.dialog.BIG_SEEK_LIST_ID)
         kodi_dpad(DOWN)
         self.assertEqual(self.focus, self.dialog.QUEUE_LIST_ID)
+        # Up returns Play queue -> Chapters -> Play/Pause (406)
+        kodi_dpad(UP)
+        self.assertEqual(self.focus, self.dialog.BIG_SEEK_LIST_ID)
+        kodi_dpad(UP)
+        self.assertEqual(self.focus, self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.assertTrue(self.osd_shown())
+
+        # Second Back from the button closes the OSD
+        self.press(BACK)
+        self.assertFalse(self.osd_shown())
+
+    def test_back_on_seekbar_falls_back_to_play_if_previous_button_hid(self):
+        self.dialog.setProperty('nav.next', '1')
+        self.dialog.onFocus(self.dialog.NEXT_BUTTON_ID)
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+        self.dialog.setProperty('nav.next', '')
+        self.dialog.setFocusId.reset_mock()
+
+        self.press(BACK)
+
+        self.assertTrue(self.osd_shown())
+        self.dialog.setFocusId.assert_called_once_with(self.dialog.PLAY_PAUSE_BUTTON_ID)
+
+    def test_stop_on_seekbar_still_stops_instead_of_returning_to_button(self):
+        self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)
+        self.dialog.onFocus(self.dialog.MAIN_BUTTON_ID)
+        self.focus = self.dialog.MAIN_BUTTON_ID
+
+        self.press(STOP)
+
+        self.assertTrue(self.stopped())
 
 
 class OtherKeysTest(KeyTestCase):
