@@ -1142,6 +1142,7 @@ class PickerTest(KodiTestCase):
         lang='English',
         source_name='',
         file_path='/media/Movie.2160p.mkv',
+        video_codec='hevc',
         bitrate='48500',
         size='24300000000',
         duration='7200000',
@@ -1157,7 +1158,7 @@ class PickerTest(KodiTestCase):
         media = node.find('Media')
         media.attrib.update(
             videoResolution=resolution,
-            videoCodec='hevc',
+            videoCodec=video_codec,
             bitrate=bitrate,
             duration=duration,
         )
@@ -1412,3 +1413,105 @@ class PickerTest(KodiTestCase):
         with mock.patch.object(version_show, 'showOptionsDialog', return_value=0):
             version_show.choose(window)
         window.openItem.assert_called_once_with(item=show_plain)
+
+    def test_file_details_setting_and_toggle_persist_across_opens(self):
+        from lib import util
+        from lib.windows import version_settings
+
+        controls = {c.ID: c for c in version_settings.controls()}
+        self.assertIn('versions_file_details', controls)
+        toggle = controls['versions_file_details']
+        self.assertFalse(toggle.get())
+
+        remux = self._rich_movie('1', library='Movies 4K', resolution='4k', bitrate='68400', size='61200000000')
+        encode = self._rich_movie('2', library='Movies 4K', resolution='1080', bitrate='12000', size='10500000000')
+        window = self._picker_window([remux, encode])
+
+        # Enable via Settings -> next picker open starts with File details checked and side-card populated
+        toggle.set(True)
+        self.assertTrue(toggle.get())
+        captured = []
+
+        def first_open(title, options, **kwargs):
+            captured.append(options)
+            # Toggle OFF inside the picker -> persists False for subsequent opens
+            kwargs['on_choice']('details')
+
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=first_open):
+            version_menu.choose(window)
+
+        self.assertEqual(next(r for r in captured[0] if r[0] == 'details')[3].get('checked'), '1')
+        self.assertEqual(next(r for r in captured[0] if r[0] == 0)[3].get('detail.file'), 'Movie.2160p.mkv')
+        self.assertFalse(bool(util.getSetting('versions_file_details', False)))
+
+        # Next open starts OFF again
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured.append(opts)):
+            version_menu.choose(window)
+        self.assertEqual(next(r for r in captured[1] if r[0] == 'details')[3].get('checked'), '')
+        self.assertNotIn('detail.title', next(r for r in captured[1] if r[0] == 0)[3])
+
+    def test_colliding_versions_append_differing_tech_details_to_row_subtitles(self):
+        remux = self._rich_movie(
+            '1',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='68400',
+            size='61200000000',
+            file_path='/movies/Film.Remux.mkv',
+        )
+        encode = self._rich_movie(
+            '2',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='av1',
+            bitrate='18500',
+            size='16400000000',
+            file_path='/movies/Film.AV1.mkv',
+        )
+        window = self._picker_window([remux, encode])
+
+        captured = []
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured.append(opts)):
+            version_menu.choose(window)
+
+        row0 = next(r for r in captured[0] if r[0] == 0)
+        row1 = next(r for r in captured[0] if r[0] == 1)
+        self.assertNotEqual(row0[1], row1[1])
+        self.assertIn('HEVC', row0[1][1])
+        self.assertIn('68.4 Mbps', row0[1][1])
+        self.assertIn('61.2 GB', row0[1][1])
+        self.assertIn('AV1', row1[1][1])
+        self.assertIn('18.5 Mbps', row1[1][1])
+        self.assertIn('16.4 GB', row1[1][1])
+
+    def test_identically_specced_versions_disambiguate_by_filename(self):
+        first = self._rich_movie(
+            '1',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/movies/Film.IMAX.mkv',
+        )
+        second = self._rich_movie(
+            '2',
+            library='Movies 4K',
+            resolution='4k',
+            video_codec='hevc',
+            bitrate='48500',
+            size='24300000000',
+            file_path='/movies/Film.OpenMatte.mkv',
+        )
+        window = self._picker_window([first, second])
+
+        captured = []
+        with mock.patch.object(version_menu, 'showOptionsDialog', side_effect=lambda t, opts, **kw: captured.append(opts)):
+            version_menu.choose(window)
+
+        row0 = next(r for r in captured[0] if r[0] == 0)
+        row1 = next(r for r in captured[0] if r[0] == 1)
+        self.assertNotEqual(row0[1], row1[1])
+        self.assertIn('Film.IMAX.mkv', row0[1][1])
+        self.assertIn('Film.OpenMatte.mkv', row1[1][1])
