@@ -20,7 +20,7 @@ from lib import player  # noqa: E402
 from lib.util import T  # noqa: E402
 from lib.windows import kodigui, playersettings, seekdialog, seekdialog_modern2027  # noqa: E402
 
-from .base import KodiTestCase  # noqa: E402
+from .base import MEDIA_DIR, KodiTestCase  # noqa: E402
 
 
 MODERN_BUTTONS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -465,23 +465,33 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
         ):
             self.assertIn(cid, cls.OSD_TOP_IDS)
 
-    def test_focus_hints_distinguish_browsing_from_seeking_and_name_the_tools(self):
+    def test_timeline_glows_on_focus_even_before_ok_without_floating_labels(self):
         root = self.compile_modern2027('script-plex-seek_dialog.xml.tpl')
-        hints = {}
-        for label in root.findall(".//control[@type='label']"):
-            text = label.findtext('label', '')
-            if text.startswith('$ADDON[script.plexmod '):
-                hints[label.findtext('visible')] = ENV.strings()[int(text.split()[-1][:-1])]
+        for label in root.findall(".//control[@id='801']//control[@type='label']"):
+            self.assertNotIn('Control.HasFocus(', label.findtext('visible', ''))
 
-        inactive = 'String.IsEmpty(Window.Property(timeline.active))'
-        self.assertEqual(hints.get('Control.HasFocus(100) + ' + inactive), 'OK to seek')
-        self.assertEqual(hints.get('Control.HasFocus(100) + !' + inactive), 'Left / Right to seek')
-        show_play = '[Player.Paused | Player.Forwarding | Player.Rewinding]'
-        self.assertEqual(hints.get('Control.HasFocus(406) + ' + show_play), 'Play')
-        self.assertEqual(hints.get('Control.HasFocus(406) + !' + show_play), 'Pause')
-        self.assertEqual(hints.get('Control.HasFocus(413)'), 'VS10 Mode')
-        self.assertEqual(hints.get('Control.HasFocus(412)'), 'Subtitles')
-        self.assertEqual(hints.get('Control.HasFocus(403)'), 'Settings')
+        timeline = root.find(".//control[@id='101']")
+        glow = timeline.find("control[@type='image']")
+        self.assertIsNotNone(glow)
+        self.assertEqual(int(glow.get('id')), seekdialog_modern2027.Modern2027SeekDialog.SEEKBAR_GLOW_ID)
+        self.assertEqual(glow.findtext('visible'), 'Control.HasFocus(100)')
+        fade = glow.find("animation[@effect='fade']")
+        self.assertGreater(int(fade.get('end')), 50)
+        self.assertEqual(fade.get('condition'), 'String.IsEmpty(Window.Property(timeline.active))')
+        track = root.find(".//control[@id='209']")
+        for size, offset in (('width', 'posx'), ('height', 'posy')):
+            self.assertEqual(int(glow.findtext(size)) + 2 * int(glow.findtext(offset)), int(track.findtext(size)))
+
+        # The center stays clear, with a thin edge and a soft falloff beyond the track.
+        with Image.open(os.path.join(MEDIA_DIR, glow.findtext('texture'))) as image:
+            alpha = image.getchannel('A')
+            profile = [alpha.getpixel((image.width // 2, y)) for y in range(image.height // 2)]
+            self.assertEqual(profile[0], 0)
+            self.assertEqual(profile[-4:], [0] * 4)
+            self.assertGreater(max(profile), 100)
+            self.assertGreaterEqual(len(set(profile[: profile.index(max(profile))])), 4)
+            self.assertEqual(alpha.tobytes(), ImageOps.flip(alpha).tobytes())
+            self.assertEqual(alpha.tobytes(), ImageOps.mirror(alpha).tobytes())
 
     def test_skinny_drawer_pills_and_one_press_slide_up_animation(self):
         animated = self.compile_modern2027('script-plex-seek_dialog.xml.tpl', panel_crossfade=True)
@@ -584,6 +594,7 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 win.REMAINING_GROUP_ID,
                 win.SEEKBAR_GROUP_ID,
                 win.SEEKBAR_TRACK_ID,
+                win.SEEKBAR_GLOW_ID,
                 win.TIMELINE_GROUP_ID,
                 win.MAIN_BUTTON_ID,
                 win.SEEK_IMAGE_ID,
@@ -600,6 +611,7 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             'remaining': (controls[win.REMAINING_GROUP_ID], 1000),
             'seekbar': (controls[win.SEEKBAR_GROUP_ID], 1009),
             'track': controls[win.SEEKBAR_TRACK_ID],
+            'glow': controls[win.SEEKBAR_GLOW_ID],
             'timeline_group': (controls[win.TIMELINE_GROUP_ID], 1009),
             'timeline_btn': controls[win.MAIN_BUTTON_ID],
         }
@@ -631,6 +643,7 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                     win.CACHE_IMAGE_ID,
                 ):
                     self.assertEqual(controls[cid].width, bar_w, cid)
+                self.assertEqual(controls[win.SEEKBAR_GLOW_ID].width, bar_w + 16)
                 self.assertEqual(win._barWidths, {})
 
         # 3-hour movie (duration >= 1h) or multipart time.add widens elapsed/remaining slots to 116/128
@@ -654,4 +667,5 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 self.assertEqual(controls[win.REMAINING_GROUP_ID].position, (remaining_x, 1000))
                 self.assertEqual(controls[win.SEEKBAR_GROUP_ID].position, (bar_x, 1009))
                 self.assertEqual(controls[win.SEEKBAR_TRACK_ID].width, bar_w)
+                self.assertEqual(controls[win.SEEKBAR_GLOW_ID].width, bar_w + 16)
                 self.assertEqual(win._barWidths, {})

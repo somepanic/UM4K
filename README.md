@@ -40,8 +40,9 @@ Set the environment variable `INSTALLATION_DIR_AVOID_WRITE` to any value before 
 The controls open on **Play/Pause**. Use **Left** and **Right** to move across
 the timeline to VS10, Subtitles and Settings. Press **Down** for chapters or the play queue.
 
-To seek, highlight the timeline and press **OK**. Use **Left** or **Right** to
-choose a position. Press **OK** to jump there or **Back** to cancel a pending jump.
+The timeline glows when you highlight it. Press **OK** to start seeking.
+Use **Left** or **Right** to choose a position. Press **OK** to jump there
+or **Back** to cancel a pending jump.
 If auto-seek is on, the jump also happens after your chosen delay.
 On the highlighted timeline, **Step Forward** or **Step Back** starts seeking directly.
 With the controls hidden, **Left** and **Right** still seek directly.

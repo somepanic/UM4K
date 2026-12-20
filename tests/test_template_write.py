@@ -11,16 +11,61 @@ import os
 import shutil
 import tempfile
 import time
+from pathlib import Path
 from unittest import mock
 
-from tests.base import make_engine
-
-from .base import KodiTestCase
+from .base import MEDIA_DIR, KodiTestCase, make_engine
 
 BULLET = chr(0x2022)
 
 
 class TemplateWriteTest(KodiTestCase):
+    def test_read_only_upgrade_adds_missing_artwork_without_overwriting_profile_images(self):
+        from lib import util
+        from lib.templating import core
+
+        with (
+            tempfile.TemporaryDirectory() as install,
+            tempfile.TemporaryDirectory() as profile,
+            mock.patch.dict(os.environ, INSTALLATION_DIR_AVOID_WRITE='1'),
+            mock.patch.object(core, 'PROFILE', profile),
+            mock.patch.object(os, 'symlink', side_effect=OSError('Symlinks unavailable')),
+        ):
+            target = os.path.join(install, '1080i')
+            indicators = Path(install, 'media', 'script.plex', 'indicators')
+            indicators.mkdir(parents=True)
+            marker = indicators / 'seek-marker.png'
+            marker.write_bytes(b'original marker')
+            make_engine(target)
+
+            copied = Path(profile, 'resources', 'skins', 'Main', 'media', 'script.plex', 'indicators')
+            self.assertEqual((copied / marker.name).read_bytes(), marker.read_bytes())
+            (copied / marker.name).write_bytes(b'custom marker')
+            glow = indicators / 'seekbar-glow.png'
+            shutil.copyfile(Path(MEDIA_DIR, 'script.plex', 'indicators', glow.name), glow)
+            util.setSetting('theme_version', 203)
+            make_engine(target)
+
+            self.assertEqual((copied / glow.name).read_bytes(), glow.read_bytes())
+            self.assertEqual((copied / marker.name).read_bytes(), b'custom marker')
+
+    def test_unwritable_profile_artwork_does_not_block_window_updates(self):
+        from lib.templating import core
+
+        with (
+            tempfile.TemporaryDirectory() as install,
+            tempfile.TemporaryDirectory() as profile,
+            mock.patch.dict(os.environ, INSTALLATION_DIR_AVOID_WRITE='1'),
+            mock.patch.object(core, 'PROFILE', profile),
+        ):
+            media = Path(install, 'media')
+            media.mkdir()
+            (media / 'new.png').write_bytes(b'new artwork')
+            (Path(profile) / 'resources/skins/Main/media').mkdir(parents=True)
+            with mock.patch.object(shutil, 'copy2', side_effect=PermissionError('Read-only artwork')):
+                engine = make_engine(os.path.join(install, '1080i'))
+            self.assertTrue(engine.write('seek_dialog', '<window />'))
+
     def test_rebuilding_an_identical_window_preserves_the_existing_file(self):
         with tempfile.TemporaryDirectory() as target:
             engine = make_engine(target)
@@ -96,7 +141,7 @@ class TemplateWriteTest(KodiTestCase):
             with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
                 self.assertIn('id="304"', window.read())
 
-    def test_upgrade_from_theme_version_201_regenerates_modern2027_seek_dialog(self):
+    def test_upgrade_from_theme_version_202_regenerates_modern2027_seek_dialog(self):
         from lib.templating import render
 
         for theme in ('modern-2027', 'modern-2027-compact'):
@@ -105,7 +150,7 @@ class TemplateWriteTest(KodiTestCase):
                 for name in engine.templates_for(theme):
                     engine.write(name, '<window><old-cached-osd /></window>')
                 settings = {
-                    'theme_version': 201,
+                    'theme_version': 202,
                     'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
                     'panel_dither': 'test-mode',
                     'last_template_theme': theme,
@@ -122,6 +167,8 @@ class TemplateWriteTest(KodiTestCase):
                 self.assertNotIn('old-cached-osd', xml)
                 self.assertIn('F25A5A64', xml)
                 self.assertIn('<onright>100</onright>', xml)
+                self.assertIn('seekbar-glow.png', xml)
+                self.assertNotIn('$ADDON[script.plexmod 35649]', xml)
 
     def test_non_ascii_window_is_written_without_waiting(self):
         target = tempfile.mkdtemp(prefix="um4k-write-")

@@ -5277,11 +5277,3 @@ msgstr ""
 msgctxt "#35648"
 msgid "How nested menus open. Replace hides the previous menu cleanly and shows the next one in its place. Cascade opens each submenu outward beside the previous menu."
 msgstr ""
-
-msgctxt "#35649"
-msgid "OK to seek"
-msgstr ""
-
-msgctxt "#35650"
-msgid "Left / Right to seek"
-msgstr ""
