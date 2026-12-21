@@ -450,12 +450,13 @@
         <!-- The transparent center leaves the 8px track clear. Keep the rounded ends at their native width. -->
         <control type="image" id="214">
             <visible>Control.HasFocus(100)</visible>
-            <animation effect="fade" start="100" end="76" time="0" condition="String.IsEmpty(Window.Property(timeline.active))">Conditional</animation>
+            <!-- The halo peaks at 30% opacity. Use 70% of that (21%) until OK selects the timeline. -->
+            <animation effect="fade" start="100" end="70" time="0" condition="String.IsEmpty(Window.Property(timeline.active))">Conditional</animation>
             <posx>-8</posx>
             <posy>{{ vscale(-8) }}</posy>
             <width>1420</width>
             <height>{{ vscale(24) }}</height>
-            <texture border="12,0,12,0">script.plex/indicators/seekbar-glow.png</texture>
+            <texture border="12,0,12,0">script.plex/indicators/seekbar-glow-v2.png</texture>
         </control>
         <control type="button" id="100">
             <posx>0</posx>
