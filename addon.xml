@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.12"
+       version="2.1.13"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,8 +35,10 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
-- Modern (2027) Now Playing OSD: Open on Play/Pause and let Left/Right cross the timeline to Previous, Next, VS10, Subtitles and Settings; press OK on the timeline to seek with Left/Right (OK confirms, Back cancels and returns to the previous button), show a centered focus hint, keep direct Left/Right seeking with the OSD hidden and dedicated Step keys seeking on the timeline, let Back cancel a pending seek before any skip countdown, consume the OK that a button or menu already handled so it cannot also skip an intro or end the episode, and bump THEME_VERSION to 202.
-- Modern (2027) Now Playing OSD: Focus Play/Pause by default when opening the OSD (via OK or Up/Down), brighten inline button focus pills and icon contrast, allow Left/Right from the inline buttons onto the seekbar without seeking on arrival (capturing Left/Right for seeking until Back returns to the previous button), keep blank Left/Right direct seeking unchanged, open Chapters in one Down press, and bump THEME_VERSION to 201.
+- In Modern (2027) and Compact, a thin outline and soft glow highlight the timeline before you press OK. The glow brightens while seeking. The floating labels above the controls are gone.
+- Playback controls open on Play/Pause. Use Left and Right to reach VS10, Subtitles and Settings. Press OK on the timeline to seek, then OK to confirm or Back to cancel. With the controls hidden, Left and Right still seek directly.
+- Back cancels a pending seek during a skip countdown. Opening a menu no longer skips an intro or credits. Dedicated step keys keep focus on the timeline.
+- Older custom layouts can open without the glow. Read-only installations that copy artwork into the profile now add missing images on upgrade and keep existing ones.
 - Stream Info: Render Stream Info as a regular button row instead of an On/Off slider in Modern (2027), and open Kodi's native playerprocessinfo window on CoreELEC and LibreELEC builds (clearing any active player debug or PPI overlay first).
 - OSD robustness: Guard empty Player.ProgressCache info labels in both classic and Modern (2027) updateCurrent() so startup/buffering transitions never raise ValueError.
 - Subtitles (Silo and Jellyfin): Share remembered subtitle track matching across Silo and Jellyfin using saved index, signature (forced, hearing-impaired, external/embedded, label, codec), and forced-mode/show_forced_subtitles handling, preventing Forced-first shows or untagged tracks from reverting to Forced subtitles.
