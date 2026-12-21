@@ -135,7 +135,7 @@
                         <popup>false</popup>
                     </control>
                 </setting>
-                <setting id="auto_seek" type="boolean" label="32466" help="32900">
+                <setting id="auto_seek" type="boolean" label="32466" help="35649">
                     <level>0</level>
                     <default>true</default>
                     <control type="toggle"/>
