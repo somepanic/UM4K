@@ -44,12 +44,14 @@ class TemplateWriteTest(KodiTestCase):
             glow = indicators / 'seekbar-glow-v2.png'
             shutil.copyfile(Path(MEDIA_DIR, 'script.plex', 'indicators', glow.name), glow)
             util.setSetting('theme_version', 204)
+            util.setSetting('profile_media_version', 204)
             make_engine(target)
 
             self.assertEqual((copied / glow.name).read_bytes(), glow.read_bytes())
             self.assertEqual((copied / old_glow.name).read_bytes(), b'custom glow')
 
-    def test_unwritable_profile_artwork_does_not_block_window_updates(self):
+    def test_failed_glow_copy_allows_window_updates_and_retries_on_next_start(self):
+        from lib import util
         from lib.templating import core
 
         with (
@@ -58,13 +60,23 @@ class TemplateWriteTest(KodiTestCase):
             mock.patch.dict(os.environ, INSTALLATION_DIR_AVOID_WRITE='1'),
             mock.patch.object(core, 'PROFILE', profile),
         ):
-            media = Path(install, 'media')
-            media.mkdir()
-            (media / 'new.png').write_bytes(b'new artwork')
-            (Path(profile) / 'resources/skins/Main/media').mkdir(parents=True)
+            target = os.path.join(install, '1080i')
+            glow = Path('script.plex', 'indicators', 'seekbar-glow-v2.png')
+            source = Path(install, 'media', glow)
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b'new artwork')
+            copied = Path(profile, 'resources/skins/Main/media', glow)
+            copied.parent.mkdir(parents=True)
+            util.setSetting('theme_version', 204)
             with mock.patch.object(shutil, 'copy2', side_effect=PermissionError('Read-only artwork')):
-                engine = make_engine(os.path.join(install, '1080i'))
+                engine = make_engine(target)
             self.assertTrue(engine.write('seek_dialog', '<window />'))
+            self.assertFalse(copied.exists())
+
+            # Rendering completed even though the profile temporarily rejected the new image.
+            util.setSetting('theme_version', util.THEME_VERSION)
+            make_engine(target)
+            self.assertEqual(copied.read_bytes(), source.read_bytes())
 
     def test_rebuilding_an_identical_window_preserves_the_existing_file(self):
         with tempfile.TemporaryDirectory() as target:

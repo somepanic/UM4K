@@ -11,7 +11,7 @@ from lib.logging import log as LOG, log_error as ERROR
 from .context import theme_lineage
 from .util import deep_update
 from lib import skin_fonts
-from ..util import PROFILE, THEME_VERSION, getSetting
+from ..util import PROFILE, THEME_VERSION, getSetting, setSetting
 from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
 from .filters import *
 
@@ -76,6 +76,7 @@ def prepare_template_data(thm, context):
 
 def _copy_missing_media(source, target):
     """Add new bundled artwork to a profile copy without replacing local artwork or following profile links."""
+    complete = True
     with os.scandir(source) as entries:
         for entry in entries:
             dest = os.path.join(target, entry.name)
@@ -84,12 +85,15 @@ def _copy_missing_media(source, target):
             try:
                 if entry.is_dir(follow_symlinks=False):
                     os.makedirs(dest, exist_ok=True)
-                    _copy_missing_media(entry.path, dest)
+                    if not _copy_missing_media(entry.path, dest):
+                        complete = False
                 elif entry.is_file(follow_symlinks=False) and not os.path.exists(dest):
                     shutil.copy2(entry.path, dest)
             except OSError:
                 # A protected profile image or folder should not prevent the windows from loading.
+                complete = False
                 ERROR("Could not update profile artwork", hide_tb=True)
+    return complete
 
 
 class TemplateEngine(object):
@@ -125,9 +129,12 @@ class TemplateEngine(object):
                 except (OSError, NotImplementedError):
                     # If symlink fails (eg on windows without admin access), copy instead
                     shutil.copytree(media_src, link_path)
-            elif not os.path.islink(link_path) and getSetting('theme_version', 0) != THEME_VERSION:
-                # A copied media directory does not pick up new files when the add-on is upgraded.
-                _copy_missing_media(media_src, link_path)
+                    setSetting('profile_media_version', THEME_VERSION)
+            elif not os.path.islink(link_path):
+                # Windows can render even if artwork is unwritable. Retry missing images on the next start.
+                media_version = getSetting('profile_media_version', 0)
+                if media_version != THEME_VERSION and _copy_missing_media(media_src, link_path):
+                    setSetting('profile_media_version', THEME_VERSION)
             self.target_dir = writable_base
         self.template_dir = template_dir
         self.custom_template_dir = custom_template_dir
