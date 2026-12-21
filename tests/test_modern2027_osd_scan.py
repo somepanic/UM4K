@@ -238,16 +238,22 @@ class HoldTest(ScanTestCase):
         self.assertEqual(self.scanning()[0], '')
         self.assertEqual(self.dialog.selectedOffset, 100_000 - 4 * 10_000)
 
-    def test_a_timeline_steps_auto_seek_waits_for_the_hold(self):
+    def test_a_timeline_step_does_not_auto_seek_while_hidden_osd_step_waits_for_hold(self):
         self.dialog.onClick(self.focus)
-        # a short auto-seek delay: the press's step isn't applied before its repeats can show it's a hold
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.3
 
         self.at(0, RIGHT)
-        first = self.dialog.autoSeekTimeout - self.now.now
-        self.at(0.9, RIGHT)
+        self.assertIsNone(self.dialog.autoSeekTimeout)
 
-        self.assertEqual([round(first, 3), round(self.dialog.autoSeekTimeout - self.now.now, 3)], [1.0, 0.5])
+        # Hidden-OSD seeking still uses auto-seek and waits at least FIRST_SEEK_STEP_DELAY for a hold.
+        self.dialog.hideOSD()
+        self.showing(False)
+        self.focus = self.dialog.NO_OSD_BUTTON_ID
+        self.at(1.0, RIGHT)
+        first = self.dialog._delayedSeekTimeout - self.now.now
+        self.at(1.9, RIGHT)
+
+        self.assertEqual([round(first, 3), round(self.dialog._delayedSeekTimeout - self.now.now, 3)], [1.0, 0.5])
 
     def test_arriving_on_timeline_from_button_does_not_skip_or_seed_hold(self):
         self.dialog.onFocus(self.dialog.PLAY_PAUSE_BUTTON_ID)

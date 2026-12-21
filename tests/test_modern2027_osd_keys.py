@@ -1,8 +1,8 @@
 """
 Keys, focus and clicks in the Modern (2027) theme's OSD (lib/windows/seekdialog_modern2027.py, onAction(), onFocus(), onClick()): with
 the OSD hidden, left/right seek by the skip steps and up/down skip chapters or open it; after OK selects the timeline left/right
-seek from where playback is, as in PM4K's own OSD (10 seconds a step, or the skip steps with "Use Plex/Kodi steps for
-timeline", applied by the tick once the auto-seek delay is up), and OK applies the seek; the skip
+seek from where playback is (10 seconds a step, or the skip steps with "Use Plex/Kodi steps for timeline"), waiting for OK to
+apply or Back to cancel; the skip
 button's OK skips (or ends the video on a final marker), Back tucks it into the OSD; Back abandons a seek, cancels a
 buffer wait, closes the OSD or stops playback; a skip countdown can be cancelled or skipped at once; next/previous
 item, tempo and play/pause keys.
@@ -223,7 +223,7 @@ class OsdTest(KeyTestCase):
         self.assertFalse(ENV.builtin_called('PlayerControl(Play)'))
         self.assertEqual(self.seeks(), [])
 
-    def test_the_tick_applies_a_timeline_step_once_the_delay_is_up(self):
+    def test_osd_timeline_does_not_auto_apply_steps(self):
         clock = self.clock()
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
         self.dialog.syncRows = mock.Mock()
@@ -232,15 +232,61 @@ class OsdTest(KeyTestCase):
 
         self.dialog.onClick(self.focus)
         self.press(RIGHT)
-        clock.now += 0.9
-        self.dialog.tick()
-        early = self.seeks()
-        clock.now += 0.2
+        clock.now += 2.0
         self.dialog.tick()
 
-        self.assertEqual((early, self.seeks()), ([], [110_000]))
+        self.assertEqual(self.seeks(), [])
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertIsNone(self.dialog.autoSeekTimeout)
 
-    def test_back_cancels_auto_seek_even_when_preview_has_an_intro_countdown(self):
+        # Explicit OK commits the seek.
+        self.dialog.onClick(self.focus)
+        self.press(OK)
+        self.assertEqual(self.seeks(), [110_000])
+
+    def test_osd_timeout_does_not_cancel_pending_seek_awaiting_confirmation(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 1.0
+        self.dialog.syncRows = mock.Mock()
+        self.player.position = 100.0
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+        self.dialog.timeout = clock.now + 4.0
+        clock.now += 5.0
+        self.dialog.tick()
+
+        self.assertTrue(self.osd_shown())
+        self.assertEqual(self.dialog.selectedOffset, 110_000)
+        self.assertEqual(self.seeks(), [])
+
+    def test_osd_timeline_with_dynamic_steps_does_not_auto_apply(self):
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.5
+        self.dialog.useDynamicStepsForTimeline = True
+        self.dialog.delayedSeek = mock.Mock()
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+
+        self.assertEqual(self.dialog.selectedOffset, 130_000)
+        self.dialog.delayedSeek.assert_not_called()
+        self.assertIsNone(self.dialog.autoSeekTimeout)
+
+    def test_non_osd_seeking_still_auto_applies(self):
+        self.dialog.hideOSD()
+        self.dialog._osdHideAnimationTimeout = 0
+        self.showing(False)
+        self.focus = self.dialog.NO_OSD_BUTTON_ID
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.5
+        self.dialog.delayedSeek = mock.Mock()
+
+        self.press(RIGHT)
+
+        self.assertEqual(self.dialog.selectedOffset, 130_000)
+        self.dialog.delayedSeek.assert_called_once_with()
+
+    def test_scrubbing_across_intro_on_osd_timeline_does_not_show_countdown_or_auto_seek(self):
         clock = self.clock()
         self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
         self.patch(util.addonSettings, 'autoSkipOffset', 3)
@@ -256,11 +302,13 @@ class OsdTest(KeyTestCase):
         self.dialog.onClick(self.focus)
         self.press(OK)
         self.press(RIGHT)
-        self.assertTrue(self.dialog.countingDownMarker)
-        self.press(BACK)
         self.assertFalse(self.dialog.countingDownMarker)
+        self.assertEqual(self.dialog.getProperty('show.markerSkip'), '')
         clock.now += 1.2
         self.dialog.tick()
+        self.assertEqual(self.seeks(), [])
+        self.assertFalse(self.dialog.countingDownMarker)
+        self.press(BACK)
 
         self.assertEqual(self.seeks(), [])
         self.dialog.setFocusId.assert_called_with(self.dialog.PLAY_PAUSE_BUTTON_ID)

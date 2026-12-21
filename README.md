@@ -43,9 +43,9 @@ the timeline to VS10, Subtitles and Settings. Press **Down** for chapters or the
 The timeline glows when you highlight it. Press **OK** to start seeking.
 Use **Left** or **Right** to choose a position. Press **OK** to jump there
 or **Back** to cancel a pending jump.
-If auto-seek is on, the jump also happens after your chosen delay.
 On the highlighted timeline, **Step Forward** or **Step Back** starts seeking directly.
-With the controls hidden, **Left** and **Right** still seek directly.
+With the controls hidden, **Left** and **Right** seek directly (and jump automatically
+after your chosen delay if auto-seek is on).
 
 ## Choose a version
 Open **Versions** beside Play or hold Play and select **Choose Version**.

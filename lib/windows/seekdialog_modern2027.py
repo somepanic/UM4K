@@ -105,6 +105,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     SCAN_TICK = 0.1
     SCAN_BIF_STEP = 2000
     SCAN_BIF_INTERVAL = 0.4
+    # Throttle preview thumbnail updates while scrubbing so held keys neither stall input with
+    # synchronous disk extraction nor queue a decode/HTTP backlog in Kodi.
+    PREVIEW_LOCAL_INTERVAL = 0.1
+    PREVIEW_REMOTE_INTERVAL = 0.35
     SCAN_KEYS = {
         xbmcgui.ACTION_MOVE_RIGHT: seek_scan.FORWARD,
         xbmcgui.ACTION_STEP_FORWARD: seek_scan.FORWARD,
@@ -160,8 +164,16 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._holdDetector = seek_scan.HoldDetector()
         self._scan = None
         self._scanLock = threading.Lock()
-        self._scanBifUrl = None
-        self._scanBifAt = 0
+        self._bifUrl = ''
+        self._bifUpdatedAt = 0
+        self._previewLock = threading.Lock()
+        self._previewCondition = threading.Condition(self._previewLock)
+        self._previewPending = None
+        self._previewGeneration = 0
+        self._previewThread = None
+        self._markerX = None
+        self._bifX = None
+        self._seekTimeProps = {}
         # this item's preview index download has been started (startPreviews(); previews.store has it)
         self._previewsStarted = False
         # spoilers, for the item playing (spoilerHiding()): no moving preview and a placeholder on every chapter card;
@@ -292,6 +304,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.bigSeekChanged = False
         self.selectedOffset = None
         self._navigatedViaMarkerOrChapter = False
+        self._clearPreview(force=True)
+        self._markerX = None
+        self._bifX = None
+        self._seekTimeProps.clear()
         self.setProperty('button.seek', '')
         self.setProperty('marker.countdown', '')
         self.resetAutoSeekTimer(None)
@@ -492,12 +508,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if not self._seeking:
                             self.selectedOffset = self.trueOffset()
                         forward = action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_STEP_FORWARD)
-                        # PM4K's timeline steps: the OSD-hidden seek's (skipSteps: +30/-10, or Kodi's own with
-                        # kodi_skip_stepping) with dynamic_timeline_seek on, else 10 seconds, which the tick applies
-                        # once the auto-seek delay is up
+                        # On a deliberately opened OSD seekbar, never auto-apply steps: the viewer commits with OK
+                        # or cancels with Back. Non-OSD seeking keeps auto-seek.
                         if self.useDynamicStepsForTimeline:
-                            return self.skipForward() if forward else self.skipBack()
-                        return self.seekByOffset(10000 if forward else -10000, auto_seek=self.useAutoSeek)
+                            return self.skipForward(auto_seek=False) if forward else self.skipBack(auto_seek=False)
+                        return self.seekByOffset(10000 if forward else -10000, auto_seek=False)
 
                     # Up/down are plain template navigation: up reaches the skip pill (791) or closes the OSD,
                     # down opens the chapter/queue drawers (501/511).
@@ -591,7 +606,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if self._playerNativePPIActive:
                             self._playerNativePPIActive = False
 
-                    # A preview can have its own countdown. Back must disarm the pending seek first.
+                    # While a seek is pending, Back must disarm it before cancelling any playhead countdown.
                     if not self._seeking and self._handleCountdownAction(action, controlID):
                         return
 
@@ -793,6 +808,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             util.setGlobalProperty('show_osd', '')
             util.setGlobalProperty('osd_active', '')
         self._endScan()
+        self._clearPreview(force=True)
         previews.store.clear()
         if delete:
             # only once it's done with: a closed (hidden) dialog is shown again for the next video (onReInit()), and
@@ -837,12 +853,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if not self._delayedSeekThread or not self._delayedSeekThread.is_alive():
             self._delayedSeekThread = threading.Thread(target=self._delayedSeek)
             self._delayedSeekThread.start()
-
-    def resetAutoSeekTimer(self, value="not_set"):
-        # a timeline step's auto-seek (the tick applies it) waits for a hold as delayedSeek()'s does
-        if value == "not_set" and self.holdToScan:
-            value = self.holdSafeSeekAt(self.autoSeekTimeout)
-        super(Modern2027SeekDialog, self).resetAutoSeekTimer(value)
 
     def scanAction(self, action, controlID):
         """
@@ -953,8 +963,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._holdDetector.held(direction, now)
         with self._scanLock:
             self._scan = scan
-        self._scanBifUrl = None
-        self._scanBifAt = 0
         self.selectedOffset = scan.offset
         self._seekingWithoutOSD = False
         self.beginSeeking()
@@ -1496,6 +1504,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         bar_widths = getattr(self, '_barWidths', None)
         if bar_widths is not None:
             bar_widths.clear()
+        self._markerX = None
+        self._bifX = None
 
     def updateChapters(self):
         items = []
@@ -1694,6 +1704,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         found = previews.part_at([(part.id, part.duration.asInt()) for part in playerObject.media.parts], offset)
         return found and previews.store.picture(*found) or None
 
+    def _remotePreviewUrl(self, offset, scanning=False):
+        if scanning:
+            offset -= offset % self.SCAN_BIF_STEP
+        return self.handler.player.playerObject.getBifUrl(offset)
+
     def previewImage(self, offset, scanning=False):
         """
         The preview picture at offset, and whether it's local: the downloaded index's (localPreview()), else one
@@ -1703,9 +1718,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         local = self.localPreview(offset)
         if local:
             return local, True
-        if scanning:
-            offset -= offset % self.SCAN_BIF_STEP
-        return self.handler.player.playerObject.getBifUrl(offset), False
+        return self._remotePreviewUrl(offset, scanning=scanning), False
 
     def spoilerHiding(self, video):
         """
@@ -1738,6 +1751,138 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 if local and mli.thumbnailImage != local:
                     mli.setThumbnailImage(local)
 
+    def _localPreviewPeek(self, offset):
+        """Non-blocking check for a downloaded preview: (special_path_or_None, index_ready)."""
+        playerObject = self.handler.player.playerObject
+        if not playerObject:
+            return None, False
+        media = getattr(playerObject, 'media', None)
+        parts = getattr(media, 'parts', None)
+        if not parts:
+            return None, False
+        found = previews.part_at([(part.id, part.duration.asInt()) for part in parts], offset)
+        if not found:
+            return None, False
+        return previews.store.peek(*found)
+
+    def _clearPreview(self, force=False):
+        """Cancel any pending preview extraction and clear the preview image if shown."""
+        with self._previewLock:
+            self._previewGeneration += 1
+            self._previewPending = None
+            had_bif = bool(self._bifUrl)
+            self._bifUrl = ''
+            self._bifUpdatedAt = 0
+            if force or had_bif:
+                self.setProperty('bif.image', '')
+            self._previewCondition.notify_all()
+
+    def _schedulePreview(self, offset, scanning=False, delay=0.0, interval=None):
+        """Coalesce preview extraction/updates onto a single background worker."""
+        if self._closing:
+            return
+        if interval is None:
+            interval = self.PREVIEW_LOCAL_INTERVAL
+        ready_at = time.time() + max(0.0, delay)
+        with self._previewLock:
+            self._previewGeneration += 1
+            self._previewPending = (self._previewGeneration, offset, scanning, ready_at, interval)
+            if self._previewThread is None or not self._previewThread.is_alive():
+                thread_ref = []
+                thread = threading.Thread(target=self._previewLoop, args=(thread_ref,), name='SeekDialog.preview')
+                thread.daemon = True
+                thread_ref.append(thread)
+                self._previewThread = thread
+                thread.start()
+            else:
+                self._previewCondition.notify()
+
+    def _previewLoop(self, thread_ref):
+        my_thread = thread_ref[0] if thread_ref else None
+        try:
+            while not self._closing and util.MONITOR.abortRequested() is not True:
+                with self._previewLock:
+                    pending = self._previewPending
+                    if pending is None:
+                        if self._previewThread is my_thread:
+                            self._previewThread = None
+                        return
+                    gen, offset, scanning, ready_at, interval = pending
+                    if gen != self._previewGeneration or not self._seeking:
+                        self._previewPending = None
+                        continue
+                    if self._bifUrl:
+                        ready_at = max(ready_at, self._bifUpdatedAt + interval)
+                    wait = ready_at - time.time()
+                    if wait > 0:
+                        self._previewCondition.wait(timeout=wait)
+                        continue
+                    self._previewPending = None
+
+                if not self.initialized or not self.handler.player or not self.handler.player.playerObject:
+                    continue
+                bifUrl, _ = self.previewImage(offset, scanning=scanning)
+                bifUrl = bifUrl or ''
+                with self._previewLock:
+                    if self._closing or gen != self._previewGeneration or not self._seeking:
+                        continue
+                    if bifUrl != self._bifUrl:
+                        self._bifUrl = bifUrl
+                        self._bifUpdatedAt = time.time() if bifUrl else 0
+                        self.setProperty('bif.image', bifUrl)
+        except Exception:
+            util.ERROR()
+        finally:
+            with self._previewLock:
+                if self._previewThread is my_thread:
+                    self._previewThread = None
+
+    def _updatePreview(self, offset, scanning=False):
+        now = time.time()
+        cached_path, has_local_index = self._localPreviewPeek(offset)
+        interval = self.PREVIEW_LOCAL_INTERVAL if has_local_index else (
+            self.SCAN_BIF_INTERVAL if scanning else self.PREVIEW_REMOTE_INTERVAL
+        )
+
+        if has_local_index:
+            with self._previewLock:
+                current_bif = self._bifUrl
+                elapsed = now - self._bifUpdatedAt
+                first_preview = not current_bif
+                if cached_path:
+                    if cached_path == current_bif:
+                        self._previewGeneration += 1
+                        self._previewPending = None
+                        return
+                    if first_preview or elapsed >= interval:
+                        self._previewGeneration += 1
+                        self._previewPending = None
+                        self._bifUrl = cached_path
+                        self._bifUpdatedAt = now
+                        self.setProperty('bif.image', cached_path)
+                        return
+            delay = 0.0 if first_preview else max(0.0, interval - elapsed)
+            self._schedulePreview(offset, scanning=scanning, delay=delay, interval=interval)
+            return
+
+        bifUrl = self._remotePreviewUrl(offset, scanning=scanning) or ''
+        with self._previewLock:
+            current_bif = self._bifUrl
+            elapsed = now - self._bifUpdatedAt
+            first_preview = not current_bif
+            if bifUrl == current_bif:
+                self._previewGeneration += 1
+                self._previewPending = None
+                return
+            if first_preview or elapsed >= interval:
+                self._previewGeneration += 1
+                self._previewPending = None
+                self._bifUrl = bifUrl
+                self._bifUpdatedAt = now if bifUrl else 0
+                self.setProperty('bif.image', bifUrl)
+                return
+        self._schedulePreview(offset, scanning=scanning, delay=max(0.0, interval - elapsed), interval=interval)
+
     def updateProgress(self, set_to_current=True, offset=None, onlyTimeIndicator=False, no_osd=False):
         """
         Updates the progress bars (seek and position) and the currently-selected-time-label for the current position or
@@ -1760,29 +1905,17 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         # the thumbnail's left edge runs from the bar's left end to its width short of its right end
         bifx = (w - int(ratio * self.BIF_WIDTH)) + self.BAR_X
         # the seek marker, centred on the bar at the point
-        self.selectionIndicator.setPosition(self.BAR_X + w, self._markerY)
+        marker_x = self.BAR_X + w
+        if marker_x != self._markerX:
+            self._markerX = marker_x
+            self.selectionIndicator.setPosition(marker_x, self._markerY)
 
-        # a scan keeps its thumbnail until it changes, rather than blanking it ten times a second
-        scanning = self._scan is not None
-        if not scanning:
-            self.setProperty('bif.image', "")
         if onlyTimeIndicator:
+            self._clearPreview()
             return
 
-        if not no_osd or (no_osd and not self.no_time_no_osd_spoilers):
-            if self.hasBif and not self.hidePreviews:
-                bifUrl, local = self.previewImage(offset, scanning=scanning)
-                setBif = True
-                if scanning:
-                    now = time.time()
-                    setBif = bifUrl != self._scanBifUrl and (local or now - self._scanBifAt >= self.SCAN_BIF_INTERVAL)
-                    if setBif:
-                        self._scanBifUrl, self._scanBifAt = bifUrl, now
-                if setBif:
-                    self.setProperty('bif.image', bifUrl or '')
-                self.bifImageControl.setPosition(bifx, self._bifY)
-
         if set_to_current:
+            self._clearPreview()
             self.setBarPercent(self.seekbarControl, w)
             self.setPlayed(w)
         else:
@@ -1790,11 +1923,23 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             if not self.selectedOffset:
                 return
 
+            if not no_osd or (no_osd and not self.no_time_no_osd_spoilers):
+                if self.hasBif and not self.hidePreviews:
+                    if bifx != self._bifX:
+                        self._bifX = bifx
+                        self.bifImageControl.setPosition(bifx, self._bifY)
+                    self._updatePreview(offset, scanning=self._scan is not None)
+
             # the times either side of the bar show the seek point's while seeking (the template's TIMES)
             remaining = max(0, self.duration - offset)
-            self.setProperty('time.seek.current', util.simplifiedTimeDisplay(offset))
-            self.setProperty('time.seek.left', util.simplifiedTimeDisplay(remaining))
-            self.setProperty('time.seek.end', self.endTimeDisplay(remaining))
+            for key, value in (
+                ('time.seek.current', util.simplifiedTimeDisplay(offset)),
+                ('time.seek.left', util.simplifiedTimeDisplay(remaining)),
+                ('time.seek.end', self.endTimeDisplay(remaining)),
+            ):
+                if self._seekTimeProps.get(key) != value:
+                    self._seekTimeProps[key] = value
+                    self.setProperty(key, value)
 
             # the played fill (hidden while seeking, by the template) stays at the video's position for after; the
             # gold scrubber in its place runs to the seek point
@@ -1897,12 +2042,6 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         # after updateProgress(): the seek look and the seek point's times show with this step's values
         self.setProperty('button.seek', '1')
         self.beginSeeking()
-        # the skip button follows the seek point straight away, not on the next tick (about a second)
-        if self.initialized and not (self.handler.seekOnStart or self.handler.waitingForSOS or self.handler.seekBackTo):
-            try:
-                self.displayMarkers(offset=self.selectedOffset)
-            except Exception:
-                util.ERROR()
         if auto_seek:
             self.resetAutoSeekTimer()
 
@@ -2003,14 +2142,12 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.syncTimeKeeper()
 
             cancelTick = False
-            # don't auto skip while we're initializing and waiting for the handler to seek on start. Paused too -
-            # which a scan is - and while seeking, the seek point's marker: the skip button follows where you're
-            # going.
+            # don't auto skip while we're initializing and waiting for the handler to seek on start.
+            # Evaluate markers at the real playhead, not at an uncommitted seek preview position.
             if (offset is None and not self.handler.seekOnStart and not self.handler.waitingForSOS
                     and not self.handler.seekBackTo
                     and self.player.playState in (self.player.STATE_PLAYING, self.player.STATE_PAUSED)):
-                cancelTick = self.displayMarkers(
-                    offset=self.selectedOffset if self._seeking and self.selectedOffset else None)
+                cancelTick = self.displayMarkers()
 
             if cancelTick:
                 return
@@ -2024,12 +2161,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.syncRows()
 
                 t = time.time()
-                # with a customizable OSD hide timeout, OSD hide timeout might happen before a pending auto-seek
-                # (delayedSeek()'s, or this tick's own autoSeekTimeout); in case we're still waiting for a seek,
-                # postpone OSD hiding
+                # Keep the OSD open while an uncommitted seek or scan is awaiting confirmation (or an auto-seek is due).
                 pendingSeek = self._delayedSeekTimeout or self.autoSeekTimeout
                 if (self.timeout is not None and t > self.timeout and (not pendingSeek or pendingSeek < self.timeout < t)
-                        and not self._scan):
+                        and not self._seeking and not self._scan):
                     xbmc.executebuiltin('Dialog.Close(videoosd,true)')
                     xbmc.executebuiltin('Dialog.Close(seekbar,true)')
                     if not xbmc.getCondVisibility('Window.IsActive(videoosd) | Player.Rewinding | Player.Forwarding'):

@@ -1377,24 +1377,24 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.skipByOffset(chapter.startTime() - lastSelectedOffset, without_osd=without_osd)
         return True
 
-    def skipForward(self, without_osd=False, immediate=False):
-        self.skipByStep("positive", without_osd, immediate=immediate)
+    def skipForward(self, without_osd=False, immediate=False, auto_seek=None):
+        self.skipByStep("positive", without_osd, immediate=immediate, auto_seek=auto_seek)
 
-    def skipBack(self, without_osd=False, immediate=False):
-        self.skipByStep("negative", without_osd, immediate=immediate)
+    def skipBack(self, without_osd=False, immediate=False, auto_seek=None):
+        self.skipByStep("negative", without_osd, immediate=immediate, auto_seek=auto_seek)
 
-    def skipByStep(self, direction="positive", without_osd=False, immediate=False):
+    def skipByStep(self, direction="positive", without_osd=False, immediate=False, auto_seek=None):
         step = self.determineSkipStep(direction)
-        self.skipByOffset(step, without_osd, immediate=immediate)
+        self.skipByOffset(step, without_osd, immediate=immediate, auto_seek=auto_seek)
 
-    def skipByOffset(self, offset, without_osd=False, immediate=False):
+    def skipByOffset(self, offset, without_osd=False, immediate=False, auto_seek=None):
         self.cancelMarkerTimerForSeek()
 
         if offset is not None:
             if not self.seekByOffset(offset, without_osd=without_osd):
                 return
 
-        if self.useAutoSeek:
+        if self.useAutoSeek if auto_seek is None else auto_seek:
             self.delayedSeek()
         elif immediate:
             self._performSeek()
