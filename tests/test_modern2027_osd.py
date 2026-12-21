@@ -488,7 +488,11 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
             profile = [alpha.getpixel((image.width // 2, y)) for y in range(image.height // 2)]
             self.assertEqual(profile[0], 0)
             self.assertEqual(profile[-4:], [0] * 4)
+            # Sample the glow just outside the one-pixel outline, before and after OK.
             self.assertGreater(max(profile), 100)
+            halo = profile[profile.index(max(profile)) - 1] / 255
+            self.assertEqual(round(halo * int(fade.get('end'))), 21)
+            self.assertEqual(round(halo * 100), 30)
             self.assertGreaterEqual(len(set(profile[: profile.index(max(profile))])), 4)
             self.assertEqual(alpha.tobytes(), ImageOps.flip(alpha).tobytes())
             self.assertEqual(alpha.tobytes(), ImageOps.mirror(alpha).tobytes())

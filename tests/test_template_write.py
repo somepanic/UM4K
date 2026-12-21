@@ -34,20 +34,20 @@ class TemplateWriteTest(KodiTestCase):
             target = os.path.join(install, '1080i')
             indicators = Path(install, 'media', 'script.plex', 'indicators')
             indicators.mkdir(parents=True)
-            marker = indicators / 'seek-marker.png'
-            marker.write_bytes(b'original marker')
+            old_glow = indicators / 'seekbar-glow.png'
+            old_glow.write_bytes(b'original glow')
             make_engine(target)
 
             copied = Path(profile, 'resources', 'skins', 'Main', 'media', 'script.plex', 'indicators')
-            self.assertEqual((copied / marker.name).read_bytes(), marker.read_bytes())
-            (copied / marker.name).write_bytes(b'custom marker')
-            glow = indicators / 'seekbar-glow.png'
+            self.assertEqual((copied / old_glow.name).read_bytes(), old_glow.read_bytes())
+            (copied / old_glow.name).write_bytes(b'custom glow')
+            glow = indicators / 'seekbar-glow-v2.png'
             shutil.copyfile(Path(MEDIA_DIR, 'script.plex', 'indicators', glow.name), glow)
-            util.setSetting('theme_version', 203)
+            util.setSetting('theme_version', 204)
             make_engine(target)
 
             self.assertEqual((copied / glow.name).read_bytes(), glow.read_bytes())
-            self.assertEqual((copied / marker.name).read_bytes(), b'custom marker')
+            self.assertEqual((copied / old_glow.name).read_bytes(), b'custom glow')
 
     def test_unwritable_profile_artwork_does_not_block_window_updates(self):
         from lib.templating import core
@@ -141,7 +141,7 @@ class TemplateWriteTest(KodiTestCase):
             with open(os.path.join(target, 'script-plex-posters-small.xml'), encoding='utf-8') as window:
                 self.assertIn('id="304"', window.read())
 
-    def test_upgrade_from_theme_version_202_regenerates_modern2027_seek_dialog(self):
+    def test_upgrade_from_theme_version_204_regenerates_modern2027_seek_dialog(self):
         from lib.templating import render
 
         for theme in ('modern-2027', 'modern-2027-compact'):
@@ -150,7 +150,7 @@ class TemplateWriteTest(KodiTestCase):
                 for name in engine.templates_for(theme):
                     engine.write(name, '<window><old-cached-osd /></window>')
                 settings = {
-                    'theme_version': 202,
+                    'theme_version': 204,
                     'last_resolution': 'x'.join(map(str, render.DISPLAY_RESOLUTION)),
                     'panel_dither': 'test-mode',
                     'last_template_theme': theme,
@@ -167,7 +167,7 @@ class TemplateWriteTest(KodiTestCase):
                 self.assertNotIn('old-cached-osd', xml)
                 self.assertIn('F25A5A64', xml)
                 self.assertIn('<onright>100</onright>', xml)
-                self.assertIn('seekbar-glow.png', xml)
+                self.assertIn('seekbar-glow-v2.png', xml)
                 self.assertNotIn('$ADDON[script.plexmod 35649]', xml)
 
     def test_non_ascii_window_is_written_without_waiting(self):
