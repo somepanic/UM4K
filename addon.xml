@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.13"
+       version="2.1.14"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,8 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Modern (2027) and Compact seekbar: Move preview thumbnail extraction off Kodi's input thread, keep the current preview visible between steps, and throttle updates so holding Left or Right scrubs smoothly without flickering or overshooting.
+- Modern (2027) and Compact seekbar: When you open the playback controls and seek on the timeline, wait for explicit OK or Back confirmation instead of auto-applying or auto-hiding, and stop flashing the intro or credits auto-skip button while scrubbing across markers. Non-OSD seeking still applies automatically when auto-seek is on.
 - In Modern (2027) and Compact, a thin outline and soft glow highlight the timeline before you press OK. The glow brightens while seeking. The floating labels above the controls are gone.
 - Playback controls open on Play/Pause. Use Left and Right to reach VS10, Subtitles and Settings. Press OK on the timeline to seek, then OK to confirm or Back to cancel. With the controls hidden, Left and Right still seek directly.
 - Back cancels a pending seek during a skip countdown. Opening a menu no longer skips an intro or credits. Dedicated step keys keep focus on the timeline.
