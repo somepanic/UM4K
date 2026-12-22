@@ -318,6 +318,68 @@ class OsdTest(KeyTestCase):
         self.press(RIGHT)
         self.assertEqual(self.dialog.selectedOffset, 160_000)
 
+    def test_dropped_repeats_extend_pending_auto_seek_deadline(self):
+        clock = self.clock(1000.0)
+        self.dialog.hideOSD()
+        self.dialog._osdHideAnimationTimeout = 0
+        self.showing(False)
+        self.focus = self.dialog.NO_OSD_BUTTON_ID
+        self.dialog.useAutoSeek = True
+        self.dialog._autoSeekDelay = 0.1
+        self.dialog._delayedSeek = mock.Mock()
+
+        # Five Right presses, 83ms apart, with a 100ms auto-seek delay:
+        # deadline must never expire between presses during the hold.
+        for i in range(5):
+            clock.now = 1000.0 + i * 0.083
+            if i > 0:
+                self.assertGreater(self.dialog._delayedSeekTimeout, clock.now)
+            self.press(RIGHT)
+            self.assertAlmostEqual(self.dialog._delayedSeekTimeout, clock.now + 0.1, places=3)
+
+        # At 101ms after press 1 (while press 2 arrived at 83ms), deadline is still in the future.
+        self.assertGreater(self.dialog._delayedSeekTimeout, 1000.0 + 4 * 0.083)
+        if self.dialog._delayedSeekThread:
+            self.dialog._delayedSeekThread.join(5)
+
+    def test_zero_delay_auto_seek_still_throttles_fast_repeats(self):
+        clock = self.clock(1000.0)
+        self.dialog.hideOSD()
+        self.dialog._osdHideAnimationTimeout = 0
+        self.showing(False)
+        self.focus = self.dialog.NO_OSD_BUTTON_ID
+        self.dialog.useAutoSeek = True
+        self.dialog._autoSeekDelay = 0.0
+
+        for i in range(5):
+            clock.now = 1000.0 + i * 0.020
+            self.press(RIGHT)
+
+        self.assertEqual(len(self.seeks()), 1)
+
+        # After the throttle window passes, the next press seeks again.
+        clock.now = 1000.15
+        self.press(RIGHT)
+        self.assertEqual(len(self.seeks()), 2)
+
+    def test_deliberate_taps_spaced_150ms_with_50ms_gui_work_all_register(self):
+        clock = self.clock(1000.0)
+        self.dialog.onClick(self.focus)
+        orig_update = self.dialog.updateProgress
+
+        def gui_work(*args, **kwargs):
+            clock.now += 0.050
+            return orig_update(*args, **kwargs)
+
+        self.dialog.updateProgress = gui_work
+
+        # Tap 1 starts at 0ms, finishes at 50ms; Tap 2 starts at 150ms (150ms tap spacing).
+        self.press(RIGHT)
+        clock.now = 1000.150
+        self.press(RIGHT)
+
+        self.assertEqual(self.dialog.selectedOffset, 120_000)
+
     def test_osd_timeout_does_not_cancel_pending_seek_awaiting_confirmation(self):
         clock = self.clock()
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 1.0
