@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.14"
+       version="2.1.15"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,8 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Modern (2027) and Compact seekbar: Throttle held Left and Right repeats so fast-repeating remotes like the native UR02 no longer overshoot after release, while keeping deliberate taps responsive and extending pending auto-seek deadlines during holds.
+- Silo connect screen: Fix the hidden Username input stealing focus from the Server address bar after closing and reopening the text dialog, guard connect and sign-in actions by active mode, and bump THEME_VERSION to 206.
 - Modern (2027) and Compact seekbar: Move preview thumbnail extraction off Kodi's input thread, keep the current preview visible between steps, and throttle updates so holding Left or Right scrubs smoothly without flickering or overshooting.
 - Modern (2027) and Compact seekbar: When you open the playback controls and seek on the timeline, wait for explicit OK or Back confirmation instead of auto-applying or auto-hiding, and stop flashing the intro or credits auto-skip button while scrubbing across markers. Non-OSD seeking still applies automatically when auto-seek is on.
 - In Modern (2027) and Compact, a thin outline and soft glow highlight the timeline before you press OK. The glow brightens while seeking. The floating labels above the controls are gone.
