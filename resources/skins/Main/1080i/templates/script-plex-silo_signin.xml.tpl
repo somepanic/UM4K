@@ -1,5 +1,5 @@
 {% extends "base.xml.tpl" %}
-{% block headers %}<defaultcontrol always="true">201</defaultcontrol>{% endblock %}
+{% block headers %}<defaultcontrol>100</defaultcontrol>{% endblock %}
 {% block controls %}
 <control type="image">
     <posx>0</posx>
@@ -25,8 +25,9 @@
 </control>
 
 <!-- SERVER CONNECT VIEW (mode == 'connect') -->
+<control type="group" id="100">
 <control type="group">
-    <visible allowhiddenfocus="true">String.IsEqual(Window.Property(mode),connect)</visible>
+    <visible>String.IsEqual(Window.Property(mode),connect)</visible>
     <control type="group">
         <posx>140</posx>
         <posy>0</posy>
@@ -83,6 +84,7 @@
             <texture colordiffuse="24FFFFFF" border="10">script.plex/white-square-rounded.png</texture>
         </control>
         <control type="button" id="301">
+            <visible>String.IsEqual(Window.Property(mode),connect)</visible>
             <posx>0</posx>
             <posy>{{ vscale(398) }}</posy>
             <width>760</width>
@@ -120,6 +122,7 @@
             <label>$INFO[Window.Property(error)]</label>
         </control>
         <control type="button" id="302">
+            <visible>String.IsEqual(Window.Property(mode),connect)</visible>
             <posx>0</posx>
             <posy>{{ vscale(588) }}</posy>
             <width>760</width>
@@ -138,7 +141,7 @@
             <label>$INFO[Window.Property(label.connect)]</label>
         </control>
         <control type="button" id="303">
-            <visible>!String.IsEmpty(Window.Property(cancel.enabled))</visible>
+            <visible>String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(cancel.enabled))</visible>
             <posx>0</posx>
             <posy>{{ vscale(692) }}</posy>
             <width>760</width>
@@ -165,7 +168,7 @@
         <texture colordiffuse="1FFFFFFF">script.plex/white-square.png</texture>
     </control>
     <control type="group">
-        <visible allowhiddenfocus="true">!String.IsEmpty(Window.Property(discovered.has))</visible>
+        <visible>!String.IsEmpty(Window.Property(discovered.has))</visible>
         <posx>1060</posx>
         <posy>0</posy>
         <control type="label">
@@ -178,6 +181,7 @@
             <label>$INFO[Window.Property(label.discovered)]</label>
         </control>
         <control type="list" id="310">
+            <visible>String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(discovered.has))</visible>
             <posx>0</posx>
             <posy>{{ vscale(360) }}</posy>
             <width>720</width>
@@ -260,7 +264,7 @@
 
 <!-- SIGN-IN VIEW (mode != 'connect') -->
 <control type="group">
-    <visible allowhiddenfocus="true">!String.IsEqual(Window.Property(mode),connect)</visible>
+    <visible>!String.IsEqual(Window.Property(mode),connect)</visible>
     <control type="group">
         <posx>140</posx>
         <posy>0</posy>
@@ -306,6 +310,7 @@
             <label>$INFO[Window.Property(label.username)]</label>
         </control>
         <control type="button" id="201">
+            <visible>!String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(password.enabled))</visible>
             <posx>0</posx>
             <posy>{{ vscale(412) }}</posy>
             <width>760</width>
@@ -330,6 +335,7 @@
             <label>$INFO[Window.Property(label.password)]</label>
         </control>
         <control type="button" id="202">
+            <visible>!String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(password.enabled))</visible>
             <posx>0</posx>
             <posy>{{ vscale(564) }}</posy>
             <width>760</width>
@@ -346,6 +352,7 @@
             <label>$INFO[Window.Property(password)]</label>
         </control>
         <control type="button" id="203">
+            <visible>!String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(password.enabled))</visible>
             <posx>0</posx>
             <posy>{{ vscale(712) }}</posy>
             <width>760</width>
@@ -475,6 +482,7 @@
     <onright condition="!String.IsEqual(Window.Property(mode),connect)">204</onright>
     <onright condition="String.IsEqual(Window.Property(mode),connect) + !String.IsEmpty(Window.Property(discovered.has))">310</onright>
     <label>$INFO[Window.Property(label.changetype)]</label>
+</control>
 </control>
 
 <!-- BUSY OVERLAY -->

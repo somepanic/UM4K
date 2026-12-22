@@ -39,12 +39,18 @@ class PinLoginWindow(kodigui.BaseWindow):
     selectedDiscoveredIndex = 0
     _initialAddress = ""
 
-    def onFirstInit(self):
-        self._syncDiscoveredControl()
+    def _focusActiveMode(self):
         if self.mode == self.MODE_CONNECT:
             self._focusConnect()
         else:
             self._focusSignIn(bool(self.getProperty("password.enabled")))
+
+    def onFirstInit(self):
+        self._syncDiscoveredControl()
+        self._focusActiveMode()
+
+    def onReInit(self):
+        self._focusActiveMode()
 
     def _safeSetFocus(self, controlID):
         try:
@@ -77,6 +83,11 @@ class PinLoginWindow(kodigui.BaseWindow):
         self.address = self._initialAddress
         self.setProperty("mode", self.MODE_CONNECT)
         self.setProperty("error", error or "")
+        self.setProperty("password.enabled", "")
+        self.setProperty("password", "")
+        self.setProperty("pin", "")
+        self.setProperty("qr", "")
+        self.setProperty("instructions", "")
         self.setProperty("change.type", "1" if changeType else "")
         self.setProperty("cancel.enabled", "1" if allowCancel else "")
         for name, label in (
@@ -200,6 +211,35 @@ class PinLoginWindow(kodigui.BaseWindow):
         self.setProperty("qr", qrImage(code.verificationUriComplete))
 
     def onClick(self, controlID):
+        if controlID == self.CHANGE_TYPE_ID:
+            self.changeType = True
+            if self.mode == self.MODE_CONNECT and self.closeOnConnect:
+                self.doClose()
+            return
+        if self.mode == self.MODE_CONNECT:
+            if controlID == self.ADDRESS_ID:
+                self.setProperty("error", "")
+                entered = xbmcgui.Dialog().input(
+                    util.T(35641, "Server address"), self.address
+                )
+                if entered:
+                    self.address = entered.strip()
+                    self.setProperty("address", self.address)
+                self._safeSetFocus(self.ADDRESS_ID)
+            elif controlID == self.CONNECT_ID:
+                self._connect()
+            elif controlID == self.DISCOVERED_LIST_ID:
+                picked = self._selectedDiscovered()
+                if picked is not None:
+                    self.address = picked.baseUrl
+                    self.setProperty("address", self.address)
+                    self._connect()
+            elif controlID == self.CANCEL_ID:
+                self.cancelled = True
+                if self.closeOnConnect:
+                    self.doClose()
+            return
+
         if controlID in (self.USERNAME_ID, self.PASSWORD_ID, self.SIGN_IN_ID):
             self.setProperty(
                 "error", ""
@@ -210,39 +250,17 @@ class PinLoginWindow(kodigui.BaseWindow):
                 or self.username
             )
             self.setProperty("username", self.username)
+            self._safeSetFocus(self.USERNAME_ID)
         elif controlID == self.PASSWORD_ID:
             self.password = xbmcgui.Dialog().input(
                 util.T(35302, "Password"), option=xbmcgui.ALPHANUM_HIDE_INPUT
             )
             self.setProperty("password", "\N{BULLET}" * len(self.password))
+            self._safeSetFocus(self.PASSWORD_ID)
         elif controlID == self.SIGN_IN_ID:
             self.submitted = True
         elif controlID == self.CHANGE_ID:
             self.change = True
-        elif controlID == self.CHANGE_TYPE_ID:
-            self.changeType = True
-            if self.mode == self.MODE_CONNECT and self.closeOnConnect:
-                self.doClose()
-        elif controlID == self.ADDRESS_ID:
-            self.setProperty("error", "")
-            entered = xbmcgui.Dialog().input(
-                util.T(35641, "Server address"), self.address
-            )
-            if entered:
-                self.address = entered.strip()
-                self.setProperty("address", self.address)
-        elif controlID == self.CONNECT_ID:
-            self._connect()
-        elif controlID == self.DISCOVERED_LIST_ID:
-            picked = self._selectedDiscovered()
-            if picked is not None:
-                self.address = picked.baseUrl
-                self.setProperty("address", self.address)
-                self._connect()
-        elif controlID == self.CANCEL_ID:
-            self.cancelled = True
-            if self.closeOnConnect:
-                self.doClose()
 
     def onCloseSignal(self, *args, **kwargs):
         self.abort = True
