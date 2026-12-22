@@ -816,3 +816,116 @@ class SiloConnectTest(KodiTestCase):
             ("Media Silo", "http://192.168.1.50:8090"),
         )
         self.assertEqual(window.focused, window.DISCOVERED_LIST_ID)
+
+    def test_template_prevents_signin_controls_from_stealing_focus_in_connect_mode(self):
+        engine = make_engine(self.mktemp())
+        engine.apply("modern-2027", lambda *args: None, templates=["silo_signin"])
+        with open(
+            os.path.join(engine.target_dir, "script-plex-silo_signin.xml"),
+            encoding="utf-8",
+        ) as fp:
+            root = ET.fromstring(fp.read())
+
+        default_ctrl = root.find("defaultcontrol")
+        self.assertIsNotNone(default_ctrl)
+        self.assertNotEqual(
+            (default_ctrl.text or "").strip(), str(signin.PinLoginWindow.USERNAME_ID)
+        )
+        self.assertNotEqual(default_ctrl.get("always"), "true")
+
+        for vis in root.iter("visible"):
+            self.assertNotEqual(
+                vis.get("allowhiddenfocus"),
+                "true",
+                f"hidden view group must not allow hidden focus: {vis.text}",
+            )
+
+        controls = {c.get("id"): c for c in root.iter("control") if c.get("id")}
+        for cid in (
+            signin.PinLoginWindow.USERNAME_ID,
+            signin.PinLoginWindow.PASSWORD_ID,
+            signin.PinLoginWindow.SIGN_IN_ID,
+        ):
+            vis = controls[str(cid)].find("visible")
+            self.assertIsNotNone(vis, f"sign-in control {cid} needs its own <visible>")
+            self.assertIn("!String.IsEqual(Window.Property(mode),connect)", vis.text or "")
+            self.assertIn("Window.Property(password.enabled)", vis.text or "")
+
+        for cid in (
+            signin.PinLoginWindow.ADDRESS_ID,
+            signin.PinLoginWindow.CONNECT_ID,
+            signin.PinLoginWindow.CANCEL_ID,
+            signin.PinLoginWindow.DISCOVERED_LIST_ID,
+        ):
+            vis = controls[str(cid)].find("visible")
+            self.assertIsNotNone(vis, f"connect control {cid} needs its own <visible>")
+            self.assertIn("String.IsEqual(Window.Property(mode),connect)", vis.text or "")
+            self.assertNotIn("!String.IsEqual(Window.Property(mode),connect)", vis.text or "")
+
+    def test_connect_mode_ignores_signin_control_clicks_and_clears_password_enabled(self):
+        from silonet.server_info import LoginOptions
+
+        window = pinWindow()
+        window.setOptions(LoginOptions("Silo", "", True), "http://silo.lan:8090", "jordan")
+        self.assertEqual(ENV.window_props[13001].get("password.enabled"), "1")
+
+        window.setConnect(address="")
+        self.assertEqual(ENV.window_props[13001].get("password.enabled"), "")
+
+        ENV.dialog_answers = deque(["should-not-be-read"])
+        window.onClick(window.USERNAME_ID)
+        window.onClick(window.PASSWORD_ID)
+        window.onClick(window.SIGN_IN_ID)
+        window.onClick(window.CHANGE_ID)
+
+        self.assertEqual([c for c in ENV.dialog_calls if c[0] == "input"], [])
+        self.assertFalse(window.submitted)
+        self.assertFalse(window.change)
+
+    def test_signin_mode_ignores_connect_control_clicks(self):
+        from silonet.server_info import LoginOptions
+
+        window = pinWindow()
+        window.connector = mock.Mock()
+        window.setOptions(LoginOptions("Silo", "", True), "http://silo.lan:8090", "jordan")
+
+        ENV.dialog_answers = deque(["should-not-be-read"])
+        window.onClick(window.ADDRESS_ID)
+        window.onClick(window.CONNECT_ID)
+        window.onClick(window.CANCEL_ID)
+        window.onClick(window.DISCOVERED_LIST_ID)
+
+        self.assertEqual([c for c in ENV.dialog_calls if c[0] == "input"], [])
+        window.connector.assert_not_called()
+        self.assertFalse(window.cancelled)
+
+    def test_reopening_server_address_after_typing_keeps_focus_on_address(self):
+        window = pinWindow()
+        window.setConnect(address="")
+        ENV.dialog_answers = deque(["192.168.1.50", "", "192.168.1.60"])
+
+        window.focused = None
+        window.onClick(window.ADDRESS_ID)
+        self.assertEqual(window.address, "192.168.1.50")
+        self.assertEqual(window.focused, window.ADDRESS_ID)
+
+        # Closing/canceling the text dialog also keeps focus on ADDRESS_ID.
+        window.focused = None
+        window.onClick(window.ADDRESS_ID)
+        self.assertEqual(window.address, "192.168.1.50")
+        self.assertEqual(window.focused, window.ADDRESS_ID)
+
+        # Opening it again asks for Server address, never Username.
+        window.onClick(window.ADDRESS_ID)
+        self.assertEqual(window.address, "192.168.1.60")
+        input_headings = [c[1][0] for c in ENV.dialog_calls if c[0] == "input"]
+        self.assertEqual(input_headings, ["Server address", "Server address", "Server address"])
+
+    def test_on_reinit_restores_active_mode_focus(self):
+        window = pinWindow()
+        window.setConnect(address="")
+        window.focused = window.USERNAME_ID
+
+        window.onReInit()
+
+        self.assertEqual(window.focused, window.ADDRESS_ID)
