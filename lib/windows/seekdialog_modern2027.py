@@ -109,6 +109,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     # synchronous disk extraction nor queue a decode/HTTP backlog in Kodi.
     PREVIEW_LOCAL_INTERVAL = 0.1
     PREVIEW_REMOTE_INTERVAL = 0.35
+    # Minimum post-step cooldown before another same-direction seek step is accepted.
+    # Stamped after each step completes so repeats queued in Kodi's callback FIFO while a
+    # frame renders drain as immediate no-ops instead of overshooting after button release.
+    SEEK_STEP_INTERVAL = 0.12
     SCAN_KEYS = {
         xbmcgui.ACTION_MOVE_RIGHT: seek_scan.FORWARD,
         xbmcgui.ACTION_STEP_FORWARD: seek_scan.FORWARD,
@@ -122,6 +126,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     }
     _resetMarkersOnExit = True
     _restartMarkerTimerOnOSD = True
+    _lastSeekStepAt = None
+    _lastSeekStepAction = None
 
     def __init__(self, *args, **kwargs):
         super(SeekDialog, self).__init__(*args, **kwargs)
@@ -174,6 +180,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._markerX = None
         self._bifX = None
         self._seekTimeProps = {}
+        self._lastSeekStepAt = None
+        self._lastSeekStepAction = None
         # this item's preview index download has been started (startPreviews(); previews.store has it)
         self._previewsStarted = False
         # spoilers, for the item playing (spoilerHiding()): no moving preview and a placeholder on every chapter card;
@@ -308,6 +316,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self._markerX = None
         self._bifX = None
         self._seekTimeProps.clear()
+        self._lastSeekStepAt = None
+        self._lastSeekStepAction = None
         self.setProperty('button.seek', '')
         self.setProperty('marker.countdown', '')
         self.resetAutoSeekTimer(None)
@@ -391,7 +401,32 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         self.setBoolProperty("initialized", True)
 
+    def _recordSeekStep(self, actionID):
+        self._lastSeekStepAction = actionID
+        self._lastSeekStepAt = time.monotonic()
+
     def onAction(self, action):
+        getId = getattr(action, 'getId', None)
+        actionID = getId() if getId is not None else action
+        lastAt = self._lastSeekStepAt
+        lastAction = self._lastSeekStepAction
+        if (
+            actionID in self.SCAN_KEYS
+            and getattr(self, '_seeking', False)
+            and lastAt is not None
+            and actionID == lastAction
+            and not self._ignoreInput
+            and not getattr(self, '_scan', None)
+            and not (getattr(self, 'holdToScan', False) and self.canScan())
+        ):
+            if time.monotonic() - lastAt < self.SEEK_STEP_INTERVAL:
+                self.resetTimeout()
+                self.idleTime = None
+                return
+        elif actionID != lastAction:
+            self._lastSeekStepAt = None
+            self._lastSeekStepAction = None
+
         if kodigui.forwardSelectDialogAction(action):
             return
 
@@ -511,8 +546,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         # On a deliberately opened OSD seekbar, never auto-apply steps: the viewer commits with OK
                         # or cancels with Back. Non-OSD seeking keeps auto-seek.
                         if self.useDynamicStepsForTimeline:
-                            return self.skipForward(auto_seek=False) if forward else self.skipBack(auto_seek=False)
-                        return self.seekByOffset(10000 if forward else -10000, auto_seek=False)
+                            result = self.skipForward(auto_seek=False) if forward else self.skipBack(auto_seek=False)
+                        else:
+                            result = self.seekByOffset(10000 if forward else -10000, auto_seek=False)
+                        self._recordSeekStep(actionID)
+                        return result
 
                     # Up/down are plain template navigation: up reaches the skip pill (791) or closes the OSD,
                     # down opens the chapter/queue drawers (501/511).
@@ -542,6 +580,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
                         else:
                             self.skipBack(without_osd=True)
+                        self._recordSeekStep(actionID)
                     elif action in (xbmcgui.ACTION_MOVE_UP,
                                     xbmcgui.ACTION_MOVE_DOWN,
                                     xbmcgui.ACTION_PAGE_UP,
@@ -667,6 +706,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         kodigui.BaseDialog.onAction(self, action)
 
     def onFocus(self, controlID):
+        self._lastSeekStepAt = None
+        self._lastSeekStepAction = None
         if getattr(self, '_programmaticFocusID', None) == controlID:
             self._programmaticFocusID = None
             self._focusArrived = None
@@ -734,6 +775,8 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         self.updateRowHint(controlID)
 
     def onClick(self, controlID):
+        self._lastSeekStepAt = None
+        self._lastSeekStepAction = None
         # Kodi can deliver a control click before onAction forwards Select to the chooser.
         if self._ignoreInput or xbmc.getCondVisibility('Window.IsActive(selectdialog)'):
             return
@@ -2224,5 +2267,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
     def hideOSD(self, skipMarkerFocus=False, closing=False):
         self._seekReturnFocusID = None
+        self._lastSeekStepAt = None
+        self._lastSeekStepAction = None
         self.setProperty('timeline.active', '')
         super(Modern2027SeekDialog, self).hideOSD(skipMarkerFocus=skipMarkerFocus, closing=closing)

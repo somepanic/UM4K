@@ -146,6 +146,9 @@ class Clock:
     def time(self):
         return self.now
 
+    def monotonic(self):
+        return self.now
+
     def __getattr__(self, name):
         return getattr(time, name)
 
