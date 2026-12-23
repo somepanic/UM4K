@@ -2848,6 +2848,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             util.setGlobalProperty('update_source_changed', self._updateSourceChanged, wait=True)
             self._updateSourceChanged = False
 
+        if (self.is_active and getattr(self, '_accountOnlineRefresh', False)
+                and not self._checkingForExit and not self._closing
+                and xbmcgui.getCurrentWindowDialogId() in (0, 9999)):
+            self._accountOnlineRefresh = False
+            self.applyPendingReload()
+
         if not plexapp.SERVERMANAGER.selectedServer and time.time() - getattr(self, '_lastServerRetry', 0) > 30:
             self._lastServerRetry = time.time()
             plexapp.refreshResources()
@@ -3623,10 +3629,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
     def onAccountOnline(self, *args, **kwargs):
         """plex.tv answers after the account went offline (MyPlexAccount.scheduleOfflineRetry()): what offline mode
-        turned off - the Watchlist's sidebar entry and rows - comes back as Home is shown again (onReInit()'s
-        serverRefresh()), as when the Watchlist setting comes on. The item screens show its buttons when shown again
+        turned off - the Watchlist's sidebar entry and rows - comes back on Home's next tick when active, or as Home
+        is shown again (onReInit()'s serverRefresh()). The item screens show its buttons when shown again
         (WatchlistUtilsMixin.watchlist_reinit())."""
         self.setDirty()
+        self._accountOnlineRefresh = True
 
     def setHostsDirty(self, *args, **kwargs):
         self._recheckPD = True

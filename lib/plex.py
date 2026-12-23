@@ -503,6 +503,12 @@ def init(local=False):
 
     if not timed_out:
         util.DEBUG_LOG('Account initialized: {}', plexapp.ACCOUNT.ID)
+    elif not local and plexapp.ACCOUNT.authToken and not plexapp.ACCOUNT.isSignedIn and not plexapp.ACCOUNT.isOffline:
+        util.LOG('Account verification timed out at start-up; entering offline mode with retry')
+        plexapp.ACCOUNT.isOffline = True
+        if not plexapp.ACCOUNT.isAuthenticated and not plexapp.ACCOUNT.isProtected:
+            plexapp.ACCOUNT.isAuthenticated = True
+        plexapp.ACCOUNT.scheduleOfflineRetry()
 
     if local:
         # no plex.tv resources will arrive; kick the server search from stored/manual/GDM data
