@@ -176,8 +176,8 @@
         <!-- height=880 (10 items x 88): raised from 792 (9 items) to fit a 10th sidebar entry - the
              hard ceiling before overlapping the server button (posy=1009) is 1009-118=891 (this
              list's own posy is 118), so 880 leaves 11px of margin, no pitch/icon shrink needed. -->
-        <!-- with the Search row a button of its own (sidebar_search_id), the list starts a row lower and holds 9 -->
-        <height>{% if sidebar_search_id %}{{ vscale(792) }}{% else %}{{ vscale(880) }}{% endif %}</height>
+        <!-- with the Search row a button of its own (sidebar_search_id), the list starts a row lower and fills down to the bottom-anchored server button -->
+        <height>{% if sidebar_search_id %}{{ sub(1080, vscale(288)) }}{% else %}{{ sub(1080, vscale(200)) }}{% endif %}</height>
         {% include "includes/sidebar_right.xml.tpl" %}
         {% if sidebar_search_id %}<onup>{{ sidebar_search_id }}</onup>{% else %}<onup>{{ sidebar_user_id|default(9002) }}</onup>{% endif %}
         <ondown>{{ sidebar_server_id|default(9003) }}</ondown>
@@ -531,13 +531,12 @@
 
     <!-- Server button at bottom of sidebar -->
     {% endwith %}
-    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_server_id|default(9003) & y=vscale(1009) & height=vscale(50) & bar_y=vscale(1019) & bar_h=vscale(30) & fill="$INFO[Window(10000).Property(script.plex.menu.trigger)]" & border="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]" %}
+    {% include "includes/sidebar_focus_pill.xml.tpl" with control_id=sidebar_server_id|default(9003) & bottom=vscale(21) & height=vscale(50) & bar_bottom=vscale(31) & bar_h=vscale(30) & fill="$INFO[Window(10000).Property(script.plex.menu.trigger)]" & border="$INFO[Window(10000).Property(script.plex.menu.trigger_border)]" %}
     <control type="button" id="{{ sidebar_server_id|default(9003) }}">
         <posx>8</posx>
-        <!-- posy=1009, not 990: measured against official Plex, the bottom gear icon's center sits at
-             y=1034, not the 1015 this (and the icon+name overlay group below, which this button
-             overlays) computed to. -->
-        <posy>{{ vscale(1009) }}</posy>
+        <!-- bottom=21 (1080 - 21 - 50 = 1009 at 16:9): keeps the server button anchored to the bottom
+             edge on narrower aspect ratios (16:10, 4:3) instead of floating mid-screen. -->
+        <bottom>{{ vscale(21) }}</bottom>
         <width>284</width>
         <height>{{ vscale(50) }}</height>
         <font>font10</font>
@@ -556,10 +555,7 @@
     <!-- Server icon + name overlay -->
     <control type="group">
         <posx>10</posx>
-        <!-- posy=1009, not 990: see the server button's own comment above - moves the icon (itself at posy=10
-             within this group) down 19px so its center lands at y=1034, matching official Plex's own
-             measured gear position (was y=1015). -->
-        <posy>{{ vscale(1009) }}</posy>
+        <bottom>{{ vscale(21) }}</bottom>
         <width>280</width>
         <height>{{ vscale(50) }}</height>
         <control type="image">

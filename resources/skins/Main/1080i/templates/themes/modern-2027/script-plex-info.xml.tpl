@@ -2,7 +2,7 @@
 {% block scrollbar %}
         <control type="scrollbar" id="152">
             <left>1784</left>
-            <top>157</top>
+            <top>{{ vscale(157) }}</top>
             <width>36</width>
             <height>{{ vscale(718) }}</height>
             <visible>true</visible>

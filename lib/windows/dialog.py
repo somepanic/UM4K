@@ -116,10 +116,11 @@ def _cascadedPanelOrigin(parent, panel_w, panel_h):
     if cascade_dir not in ('left', 'right'):
         cascade_dir = 'left' if (px + pw / 2.0) > 960 else 'right'
 
+    cascade_gap = util.hscalei(CASCADE_GAP)
     if cascade_dir == 'left':
-        raw_x = px - CASCADE_GAP - panel_w
+        raw_x = px - cascade_gap - panel_w
     else:
-        raw_x = px + pw + CASCADE_GAP
+        raw_x = px + pw + cascade_gap
 
     parent_anchor = getattr(parent, 'anchor', None)
     bottom_aligned = (
@@ -142,6 +143,8 @@ def _anchoredPanelOrigin(anchor, panel_w, panel_h):
         ax, ay, align = anchor[0], anchor[1], anchor[2]
     else:
         ax, ay, align = anchor[0], anchor[1], 'top-left'
+    if util.NEEDS_H_SCALING and anchor in (SERVER_MENU_ANCHOR, (1904, 976, 'bottom-right')):
+        ax = util.hxi(ax)
     if align == 'top-right':
         raw_x, raw_y = ax - panel_w, ay
     elif align == 'bottom-left':
@@ -170,7 +173,12 @@ def fitFloatingFrame(window, rows, list_control, has_heading=True):
     if not window.hasFrame:
         return False
 
-    list_height = min(rows * window.ROW_HEIGHT, util.vscalei(window.LIST_HEIGHT))
+    row_height = util.vscalei(64) if window.ROW_HEIGHT == FloatingMenuFrameMixin.ROW_HEIGHT else window.ROW_HEIGHT
+    panel_w = util.hscalei(window.PANEL_WIDTH)
+    pad_x = util.hscalei(window.PAD_X)
+    shadow_pad_x = util.hscalei(window.PAD_X + 40)
+
+    list_height = min(rows * row_height, util.vscalei(window.LIST_HEIGHT))
     top_pad = util.vscalei(window.HEADER_HEIGHT if has_heading else window.PAD_Y)
     bottom_pad = util.vscalei(window.PAD_Y)
     panel_height = list_height + top_pad + bottom_pad
@@ -188,38 +196,38 @@ def fitFloatingFrame(window, rows, list_control, has_heading=True):
     shadow.setHeight(panel_height + util.vscalei(80))
 
     if not has_heading and window.HEADER_HEIGHT != window.PAD_Y:
-        backdrop.setPosition(-window.PAD_X, -top_pad)
+        backdrop.setPosition(-pad_x, -top_pad)
         if border is not None:
-            border.setPosition(-window.PAD_X, -top_pad)
-        shadow.setPosition(-(window.PAD_X + 40), -top_pad - util.vscalei(40))
+            border.setPosition(-pad_x, -top_pad)
+        shadow.setPosition(-shadow_pad_x, -top_pad - util.vscalei(40))
 
     parent = _parentFloatingMenu(window)
     if submenuStyle() == SUBMENU_CASCADE and parent is not None and getattr(parent, '_frameRect', None):
-        clamped_x, clamped_y, cascade_dir = _cascadedPanelOrigin(parent, window.PANEL_WIDTH, panel_height)
+        clamped_x, clamped_y, cascade_dir = _cascadedPanelOrigin(parent, panel_w, panel_height)
         window._cascadeDir = cascade_dir
         if getattr(window, '_besideSidebar', False):
             window._besideSidebar = False
             window.setProperty('beside_sidebar', '')
-        group_x = clamped_x + window.PAD_X
+        group_x = clamped_x + pad_x
         group_y = clamped_y + top_pad
         panel_x = clamped_x
     else:
         anchor = getattr(window, 'anchor', None)
         window._cascadeDir = None
         if anchor:
-            clamped_x, clamped_y = _anchoredPanelOrigin(anchor, window.PANEL_WIDTH, panel_height)
-            group_x = clamped_x + window.PAD_X
+            clamped_x, clamped_y = _anchoredPanelOrigin(anchor, panel_w, panel_height)
+            group_x = clamped_x + pad_x
             group_y = clamped_y + top_pad
             panel_x = clamped_x
         else:
             if getattr(window, '_wantsBesideSidebar', False) and not getattr(window, '_besideSidebar', False):
                 window._besideSidebar = True
                 window.setProperty('beside_sidebar', '1')
-            group_x = window.FRAME_X
+            group_x = util.hxi(window.FRAME_X)
             group_y = util.vscalei(window.FRAME_TOP) + top_pad
-            panel_x = 325 if getattr(window, '_besideSidebar', False) else (group_x - window.PAD_X)
+            panel_x = util.hxi(325) if getattr(window, '_besideSidebar', False) else (group_x - pad_x)
 
-    window._frameRect = (panel_x, group_y - top_pad, window.PANEL_WIDTH, panel_height)
+    window._frameRect = (panel_x, group_y - top_pad, panel_w, panel_height)
     window._listTop = group_y
     window.getControl(window.FRAME_GROUP_ID).setPosition(group_x, group_y)
     return True
@@ -509,23 +517,26 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
                     self.getControl(self.DETAIL_SHADOW_ID).setHeight(scaled_h + util.vscalei(80))
                     if file_h:
                         file_ctrl = self.getControl(self.DETAIL_FILE_ID)
-                        file_ctrl.setPosition(20, util.vscalei(file_y))
-                        file_ctrl.setHeight(util.vscalei(file_h))
+                        file_ctrl.setPosition(util.hscalei(20), util.vscalei(file_y))
+                        file_ctrl.setHeight(file_h if util.NEEDS_V_SCALING else util.vscalei(file_h))
                 except (RuntimeError, SystemError):
                     pass
 
             frame_rect = getattr(self, '_frameRect', None)
+            detail_w = util.hscalei(self.DETAIL_WIDTH)
+            detail_gap = util.hscalei(self.DETAIL_GAP)
             if frame_rect:
                 panel_x, _, panel_w, _ = frame_rect
             else:
-                panel_x, panel_w = self.FRAME_X - self.PAD_X, self.PANEL_WIDTH
-            right_x = panel_x + panel_w + self.DETAIL_GAP
-            if right_x + self.DETAIL_WIDTH <= 1920 - 24:
+                panel_x, panel_w = util.hxi(self.FRAME_X - self.PAD_X), util.hscalei(self.PANEL_WIDTH)
+            right_x = panel_x + panel_w + detail_gap
+            max_right = util.hxi(1920 - 24) if util.NEEDS_H_SCALING else (1920 - 24)
+            if right_x + detail_w <= max_right:
                 card_x = right_x
             else:
-                card_x = panel_x - self.DETAIL_GAP - self.DETAIL_WIDTH
+                card_x = panel_x - detail_gap - detail_w
             target_y = self._focusedDetailRowY(pos)
-            clamped = kodigui.clampMenuRect(card_x, target_y, self.DETAIL_WIDTH, util.vscalei(card_h))
+            clamped = kodigui.clampMenuRect(card_x, target_y, detail_w, util.vscalei(card_h))
             if clamped != getattr(self, '_detailPos', None):
                 self._detailPos = clamped
                 try:

@@ -1945,12 +1945,12 @@ class SettingsPickerDialog(dialog.SelectDialog):
     def _companionX(self):
         rect = getattr(self, '_frameRect', None)
         if rect:
-            return rect[0] + rect[2] + 20
-        return self.DESC_X
+            return rect[0] + rect[2] + util.hscalei(20)
+        return util.hxi(self.DESC_X)
 
     def _positionCompanion(self, control_id, attr, pos, card_height):
         target_y = self._focusedRowY(pos)
-        clamped = kodigui.clampMenuRect(self._companionX(), target_y, self.DESC_WIDTH, util.vscalei(card_height))
+        clamped = kodigui.clampMenuRect(self._companionX(), target_y, util.hscalei(self.DESC_WIDTH), util.vscalei(card_height))
         if clamped == getattr(self, attr, None):
             return
         setattr(self, attr, clamped)
@@ -1990,7 +1990,8 @@ class SettingsPickerDialog(dialog.SelectDialog):
                 if height != self._descHeight:
                     self._descHeight = height
                     try:
-                        self.getControl(self.DESC_TEXT_ID).setHeight(util.vscalei(text + self.DESCENDER_ROOM))
+                        desc_h = (text + self.DESCENDER_ROOM) if util.NEEDS_V_SCALING else util.vscalei(text + self.DESCENDER_ROOM)
+                        self.getControl(self.DESC_TEXT_ID).setHeight(desc_h)
                         self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
                         self.getControl(self.DESC_BORDER_ID).setHeight(util.vscalei(height))
                         self.getControl(self.DESC_SHADOW_ID).setHeight(util.vscalei(height + 80))

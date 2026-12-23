@@ -24,7 +24,7 @@
             {% include "includes/ar16x9_card_shadow.xml.tpl" %}
             <control type="group">
                 <posx>3</posx>
-                <posy>3</posy>
+                <posy>{{ vscale(3) }}</posy>
                 <control type="image">
                     <!-- See hub_itemlayout_ar16x9.xml.tpl's own copy of this control for the full
                          reasoning. -->
@@ -66,7 +66,7 @@
             <control type="image">
                 <visible>Control.HasFocus({{ hub_id }})</visible>
                 <posx>0</posx>
-                <posy>0.5</posy>
+                <posy>{{ vscale(0.5) }}</posy>
                 <width>518</width>
                 <height>{{ vscale(294) }}</height>
                 <texture>script.plex/masks/ring-mask-ar16x9.png</texture>

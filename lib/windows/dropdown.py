@@ -72,6 +72,8 @@ class DropdownDialog(kodigui.BaseDialog):
 
     @property
     def x(self):
+        if util.NEEDS_H_SCALING:
+            return min(util.hxi(self.width - self.dropWidth - self.borderOff), self.pos[0])
         return min(self.width - self.dropWidth - self.borderOff, self.pos[0])
 
     @property
@@ -143,16 +145,17 @@ class DropdownDialog(kodigui.BaseDialog):
             y = util.vperci(util.vscale(ol_height))
 
         if modern:
-            panel_w = 640 if self.header else 324
+            panel_w = util.hscalei(640 if self.header else 324)
             panel_h = (
                 util.vscalei(fixed_frame_h)
                 if fixed_frame_h
                 else ((height + 6) if self.header else (ol_height + util.vscalei(20)))
             )
-            left_pad = 20 if self.header else 12
+            left_pad = util.hscalei(20 if self.header else 12)
             top_pad = util.vscalei(66) if self.header else util.vscalei(10)
+            base_x = util.hxi(self.pos[0]) if (util.NEEDS_H_SCALING and self.header) else self.x
             px, py = kodigui.clampMenuRect(
-                int(self.x) - left_pad,
+                int(base_x) - left_pad,
                 int(y) - top_pad,
                 panel_w,
                 panel_h,
@@ -162,13 +165,13 @@ class DropdownDialog(kodigui.BaseDialog):
             x = px + left_pad
             y = py + top_pad
         else:
-            x = self.x
+            x = util.hxi(self.pos[0]) if (util.NEEDS_H_SCALING and self.header) else self.x
 
         self._adjustedX = int(x)
         self._adjustedY = int(y)
         self.getControl(100).setPosition(int(x), int(y))
         if self.header:
-            shadowControl.setPosition(-60, util.vscalei(-106))
+            shadowControl.setPosition(util.hscalei(-60), util.vscalei(-106))
 
         self.setProperty('initialized', '1')
         self.setProperty('show', '1')
@@ -475,7 +478,7 @@ class DropdownDialog(kodigui.BaseDialog):
                     visual_row = self.optionsList.getSelectedPos()
                 list_x = self._adjustedX if self._adjustedX is not None else self.x
                 list_y = self._adjustedY if self._adjustedY is not None else int(self.y)
-                sub_x = list_x + self.dropWidth - 40  # between content edge and shadow edge of main list
+                sub_x = list_x + util.hscalei(self.dropWidth - 40)  # between content edge and shadow edge of main list
                 sub_y = list_y + visual_row * self.optionHeight
 
                 # disable scrollbar temporarily

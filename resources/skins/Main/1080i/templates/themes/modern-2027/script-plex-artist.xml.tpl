@@ -625,7 +625,7 @@
                     {% include "includes/square_card_shadow.xml.tpl" %}
                     <control type="group">
                         <posx>3</posx>
-                        <posy>3</posy>
+                        <posy>{{ vscale(3) }}</posy>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                         {% include "includes/square_card_art.xml.tpl" %}
                         <!-- Single caption line, flat (no wrapper group): the second line this row
@@ -709,7 +709,7 @@
                         </control>
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             {% include "includes/square_card_art.xml.tpl" %}
                             <!-- See the itemlayout's own copy above for why there's only one line. -->

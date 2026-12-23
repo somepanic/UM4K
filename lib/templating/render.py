@@ -6,14 +6,18 @@ import copy
 
 from .core import engine
 # noinspection PyUnresolvedReferences
+from lib import util as _util
 from lib.util import (DEF_THEME, ADDON, PROFILE, getSetting, translatePath, THEME_VERSION, setSetting, DEBUG_LOG, LOG,
-                      T, MONITOR, xbmcvfs, addonSettings, DISPLAY_RESOLUTION, NEEDS_SCALING)
+                      T, MONITOR, xbmcvfs, addonSettings)
 from .context import TEMPLATE_CONTEXTS
 from lib import panel_texture
 from lib import skin_fonts
 from .util import deep_update
 from lib.os_utils import fast_glob
 from lib.windows.busy import ProgressDialog
+
+DISPLAY_RESOLUTION = _util.DISPLAY_RESOLUTION
+NEEDS_SCALING = _util.NEEDS_SCALING
 
 
 STEP_MAP = {
@@ -24,6 +28,11 @@ STEP_MAP = {
 
 
 def render_templates(theme=None, templates=None, force=False):
+    # Re-read the active display/window resolution so window resizes or monitor switches recompile cleanly.
+    global DISPLAY_RESOLUTION, NEEDS_SCALING
+    _util.refreshDisplayResolution()
+    DISPLAY_RESOLUTION = display_resolution = _util.DISPLAY_RESOLUTION
+    NEEDS_SCALING = needs_scaling = _util.NEEDS_SCALING
     # apply theme if version changed
     theme = theme or getSetting('theme', DEF_THEME)
     target_dir = os.path.join(translatePath(ADDON.getAddonInfo('path')), "resources", "skins", "Main", "1080i")
@@ -70,8 +79,8 @@ def render_templates(theme=None, templates=None, force=False):
 
             overrides = {
                 "core": {
-                    "resolution": DISPLAY_RESOLUTION,
-                    "needs_scaling": NEEDS_SCALING,
+                    "resolution": display_resolution,
+                    "needs_scaling": needs_scaling,
                     "hub_count": hub_count,
                     "addon_id": ADDON.getAddonInfo('id'),
                     "panel_dither": panelDither,
@@ -99,7 +108,7 @@ def render_templates(theme=None, templates=None, force=False):
     lastSeenRes = [int(lastRes[0]), int(lastRes[1])]
 
     # a Kodi update can bring its own dither, or Pillow: the Modern (2027) panel's template then draws it another way
-    rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != DISPLAY_RESOLUTION
+    rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != display_resolution
                or getSetting('panel_dither', '') != panelDither or addonSettings.alwaysCompileTemplates
                or getSetting('last_template_theme', theme) != theme
                # another skin or font set: other fonts to stand in for the ones it lacks, other line heights
@@ -113,7 +122,7 @@ def render_templates(theme=None, templates=None, force=False):
         apply()
         if templates is None:
             setSetting('theme_version', THEME_VERSION)
-            setSetting('last_resolution', "x".join(list(map(str, DISPLAY_RESOLUTION))))
+            setSetting('last_resolution', "x".join(list(map(str, display_resolution))))
             setSetting('panel_dither', panelDither)
             setSetting('last_template_theme', theme)
             setSetting('skin_font_map', fontMapKey)
