@@ -223,9 +223,26 @@ class OsdTest(KeyTestCase):
         self.assertFalse(ENV.builtin_called('PlayerControl(Play)'))
         self.assertEqual(self.seeks(), [])
 
-    def test_osd_timeline_does_not_auto_apply_steps(self):
+    def test_osd_timeline_auto_applies_steps_when_auto_seek_enabled(self):
         clock = self.clock()
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
+        self.dialog.syncRows = mock.Mock()
+        self.player.position = 100.0
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+        self.assertIsNotNone(self.dialog.autoSeekTimeout)
+        self.assertEqual(self.seeks(), [])
+
+        clock.now += 1.2
+        self.dialog.tick()
+
+        self.assertEqual(self.seeks(), [110_000])
+
+    def test_osd_timeline_waits_for_ok_when_auto_seek_disabled(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = False, 1.0, None
         self.dialog.syncRows = mock.Mock()
         self.player.position = 100.0
         ENV.infolabels['Player.ProgressCache'] = '0'
@@ -382,7 +399,7 @@ class OsdTest(KeyTestCase):
 
     def test_osd_timeout_does_not_cancel_pending_seek_awaiting_confirmation(self):
         clock = self.clock()
-        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 1.0
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = False, 1.0
         self.dialog.syncRows = mock.Mock()
         self.player.position = 100.0
         ENV.infolabels['Player.ProgressCache'] = '0'
@@ -397,7 +414,7 @@ class OsdTest(KeyTestCase):
         self.assertEqual(self.dialog.selectedOffset, 110_000)
         self.assertEqual(self.seeks(), [])
 
-    def test_osd_timeline_with_dynamic_steps_does_not_auto_apply(self):
+    def test_osd_timeline_with_dynamic_steps_auto_applies_when_auto_seek_enabled(self):
         self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 0.5
         self.dialog.useDynamicStepsForTimeline = True
         self.dialog.delayedSeek = mock.Mock()
@@ -406,8 +423,7 @@ class OsdTest(KeyTestCase):
         self.press(RIGHT)
 
         self.assertEqual(self.dialog.selectedOffset, 130_000)
-        self.dialog.delayedSeek.assert_not_called()
-        self.assertIsNone(self.dialog.autoSeekTimeout)
+        self.dialog.delayedSeek.assert_called_once_with()
 
     def test_non_osd_seeking_still_auto_applies(self):
         self.dialog.hideOSD()
@@ -422,14 +438,14 @@ class OsdTest(KeyTestCase):
         self.assertEqual(self.dialog.selectedOffset, 130_000)
         self.dialog.delayedSeek.assert_called_once_with()
 
-    def test_scrubbing_across_intro_on_osd_timeline_does_not_show_countdown_or_auto_seek(self):
+    def test_scrubbing_across_intro_on_osd_timeline_does_not_show_countdown(self):
         clock = self.clock()
         self.patch(util.addonSettings, 'skipMarkerTimerCancel', True)
         self.patch(util.addonSettings, 'autoSkipOffset', 3)
         self.dialog.autoSkipIntro = True
         self.player.video.markers = [marker('intro', 110_000, 140_000)]
         self.dialog.markers = None
-        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 1.0
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay = True, 2.0
         self.player.position = 100.0
         ENV.infolabels['Player.ProgressCache'] = '0'
 
@@ -440,7 +456,7 @@ class OsdTest(KeyTestCase):
         self.press(RIGHT)
         self.assertFalse(self.dialog.countingDownMarker)
         self.assertEqual(self.dialog.getProperty('show.markerSkip'), '')
-        clock.now += 1.2
+        clock.now += 0.8
         self.dialog.tick()
         self.assertEqual(self.seeks(), [])
         self.assertFalse(self.dialog.countingDownMarker)

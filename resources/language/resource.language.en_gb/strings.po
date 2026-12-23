@@ -5277,7 +5277,3 @@ msgstr ""
 msgctxt "#35648"
 msgid "How nested menus open. Replace hides the previous menu cleanly and shows the next one in its place. Cascade opens each submenu outward beside the previous menu."
 msgstr ""
-
-msgctxt "#35649"
-msgid "Automatically seek to the selected position after a delay instead of having to confirm the selection. In Modern (2027) and Compact, opening the controls and using the timeline still waits for OK or Back."
-msgstr ""
