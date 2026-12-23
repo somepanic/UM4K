@@ -300,10 +300,12 @@ class OfflineRecoveryBehaviorTest(KodiTestCase):
 
         self.assertFalse(self.account.isOffline)
         self.assertFalse(self.account.isSignedIn)
+        self.assertFalse(self.account.isAuthenticated)
         self.assertTrue(self.account.isExpired)
         self.assertIn("account:session_ended", triggered)
 
     def test_manual_signout_clears_offline_without_session_ended(self):
+        self.account.isAuthenticated = True
         triggered = []
         with mock.patch.object(pnUtil.APP, "trigger", side_effect=lambda sig, **kw: triggered.append(sig)), \
                 mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
@@ -311,7 +313,58 @@ class OfflineRecoveryBehaviorTest(KodiTestCase):
             self.account.signOut(expired=False)
 
         self.assertFalse(self.account.isOffline)
+        self.assertFalse(self.account.isAuthenticated)
         self.assertNotIn("account:session_ended", triggered)
+
+    def test_signout_clears_authentication_so_relinked_protected_account_requires_pin(self):
+        from xml.etree import ElementTree
+
+        self.account.isAuthenticated = True
+        self.account.isProtected = False
+        with mock.patch.object(pnUtil.APP, "trigger"), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(self.account, "saveState"):
+            self.account.signOut(expired=True)
+
+        self.assertFalse(self.account.isAuthenticated)
+        self.assertFalse(self.account.isProtected)
+
+        protected_resp = mock.Mock()
+        protected_resp.isSuccess.return_value = True
+        protected_resp.getStatus.return_value = 200
+        protected_resp.getBodyXml.return_value = ElementTree.fromstring(
+            '<user id="2" title="Protected" username="prot" email="prot@example.invalid" '
+            'pin="1234" authenticationToken="new-tok"><profile_settings/></user>'
+        )
+        with mock.patch.object(pnUtil.APP, "clearInitializer"), \
+                mock.patch.object(pnUtil.APP, "trigger"), \
+                mock.patch.object(pnUtil, "MANAGER", mock.Mock(), create=True), \
+                mock.patch.object(plexapp, "refreshResources"), \
+                mock.patch.object(self.account, "saveState"), \
+                mock.patch.object(self.account, "updateHomeUsers"):
+            self.account.onAccountResponse(None, protected_resp, context(background=False))
+
+        self.assertTrue(self.account.isProtected)
+        self.assertFalse(self.account.isAuthenticated)
+
+    def test_unauthorized_while_offline_does_not_emit_online_or_duplicate_change_user(self):
+        self.account.isOffline = True
+        self.account.isAuthenticated = True
+        triggered = []
+        with mock.patch.object(pnUtil.APP, "clearInitializer"), \
+                mock.patch.object(pnUtil.APP, "trigger", side_effect=lambda sig, **kw: triggered.append(sig)), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(self.account, "saveState"):
+            self.account.onAccountResponse(None, response(401), context(background=False))
+
+        self.assertIsNone(self.account.authToken)
+        self.assertFalse(self.account.isSignedIn)
+        self.assertFalse(self.account.isOffline)
+        self.assertFalse(self.account.isAuthenticated)
+        self.assertTrue(self.account.isExpired)
+        self.assertIn("account:session_ended", triggered)
+        self.assertNotIn("account:online", triggered)
+        self.assertEqual(triggered.count("change:user"), 1)
 
     def test_set_admin_by_chu_reads_raw_admin_attribute_when_isAdmin_missing(self):
         self.account.isAdmin = False
