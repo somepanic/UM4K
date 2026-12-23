@@ -935,7 +935,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self.hasHero:
             self.setupArtworkHeader(util.PROFILE)
         if self.hasRail:
-            self.sectionList = windowutils.SidebarButtonList(self, self.SECTION_LIST_ID)
+            self.sectionList = windowutils.SidebarButtonList(self, self.SECTION_LIST_ID,
+                                                             visible_rows=windowutils.SIDEBAR_HOME_ROWS)
         else:
             self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
@@ -2989,6 +2990,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 if self.hasRail:
                     from . import windowutils
                     if isinstance(self.sectionList, windowutils.SidebarButtonList):
+                        if not self.movingSection and self.sectionList.handleAction(action, controlID):
+                            return
                         self.sectionList.noteFocus(controlID)
                 if self.movingSection:
                     self.sectionMover(self.movingSection, action)
@@ -3211,12 +3214,12 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 is_btn_list = isinstance(self.sectionList, windowutils.SidebarButtonList)
                 entering_from_outside = (self._previousSidebarFocus not in self.RAIL_BUTTON_IDS
                                          and not self.isSectionControl(self._previousSidebarFocus))
-                if windowutils.isSidebarRowControl(controlID) and is_btn_list:
-                    self.sectionList.noteFocus(controlID, entering_from_outside=entering_from_outside)
-                elif self._previousSidebarFocus == self.SERVER_BUTTON_ID:
+                if self._previousSidebarFocus == self.SERVER_BUTTON_ID:
                     self.sectionList.selectItem(self.bottomItem)
                 elif self._previousSidebarFocus in (self.SEARCH_BUTTON_ID, self.USER_BUTTON_ID):
                     self.sectionList.selectItem(0)
+                elif windowutils.isSidebarRowControl(controlID) and is_btn_list:
+                    self.sectionList.noteFocus(controlID, entering_from_outside=entering_from_outside)
                 elif controlID == self.SECTION_LIST_ID and is_btn_list:
                     target = self.sectionList.focusButtonId()
                     if target != controlID:

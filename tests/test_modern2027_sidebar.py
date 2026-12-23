@@ -210,6 +210,72 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
             lib_win.onAction(action)
         lib_win.showPanelControl.getSelectedPos.assert_not_called()
 
+    def test_virtualized_sidebar_supports_over_40_items_scroll_and_selection(self):
+        extra = [SimpleNamespace(key=str(i), title='Library {0}'.format(i), type='movie') for i in range(1, 56)]
+        windowutils.HOME.sectionList = [
+            home.kodigui.ManagedListItem('Home', data_source=home.home_section),
+        ] + [
+            home.kodigui.ManagedListItem(s.title, data_source=s) for s in extra
+        ]
+        # 57 total items on subscreen: Search + Home + 55 libraries
+        screen = Screen(section_key='45')
+        screen.setFocusId = mock.Mock()
+        screen.setupSidebar()
+        self.assertEqual(len(screen.sidebarList), 57)
+
+        # Active section '45' (index 46: Search=0, Home=1, Library 45=46) is selected and visible in the viewport
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 46)
+        self.assertEqual(screen.sidebarList.getSelectedItem().dataSource.key, '45')
+        slot = screen.sidebarList.focusButtonId() - windowutils.SIDEBAR_ROW_BUTTON_BASE
+        self.assertEqual(screen.getProperty('sidebar.row.{0}.label'.format(slot)), 'Library 45')
+        self.assertEqual(screen.getProperty('sidebar.can_scroll_up'), '1')
+        self.assertEqual(screen.getProperty('sidebar.can_scroll_down'), '1')
+
+        # Clicking the focused slot opens Library 45, not item 40 or item `slot`
+        screen.goRecommended.reset_mock()
+        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_ROW_BUTTON_BASE + slot))
+        screen.goRecommended.assert_called_once_with('45', focus_sidebar=True)
+
+        # Scrolling down from the bottom slot reaches the very last library (index 56, key '55')
+        last_slot = screen.sidebarList.visibleRows - 1
+        screen.sidebarList.selectItem(55)
+        screen.getFocusId = lambda: windowutils.SIDEBAR_ROW_BUTTON_BASE + last_slot
+        self.assertEqual(screen.getProperty('sidebar.can_scroll_down'), '1')
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_MOVE_DOWN))
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 56)
+        self.assertEqual(screen.sidebarList.getSelectedItem().dataSource.key, '55')
+        self.assertEqual(screen.getProperty('sidebar.can_scroll_down'), '')
+        # At the real end, Down returns False so Kodi moves focus to the Server button
+        self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_MOVE_DOWN))
+
+        # Scrolling up from slot 0 steps back to item 0 and clears can_scroll_up
+        screen.sidebarList.selectItem(1)
+        screen.getFocusId = lambda: windowutils.SIDEBAR_ROW_BUTTON_BASE
+        screen.sidebarList.selectItem(20)
+        # Ensure offset > 0, then move to top of current window and step up
+        screen.sidebarList.selectItem(screen.sidebarList._scrollOffset)
+        prev_pos = screen.sidebarList.getSelectedPos()
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_MOVE_UP))
+        self.assertEqual(screen.sidebarList.getSelectedPos(), prev_pos - 1)
+
+        screen.sidebarList.selectItem(0)
+        self.assertEqual(screen.getProperty('sidebar.can_scroll_up'), '')
+        self.assertFalse(screen.backFromSidebar(windowutils.xbmcgui.ACTION_MOVE_UP))
+
+    def test_sidebar_template_control_count_and_xml_size_stay_lean(self):
+        target = self.mktemp()
+        engine = make_engine(target)
+        engine.apply('modern-2027', lambda *args: None)
+        total_bytes = sum(
+            os.path.getsize(os.path.join(target, name))
+            for name in os.listdir(target)
+            if name.endswith('.xml')
+        )
+        home_group = ET.parse(os.path.join(target, 'script-plex-home.xml')).find(".//control[@id='9000']")
+        home_controls = len(list(home_group.iter('control')))
+        self.assertLessEqual(home_controls, 200, 'Home sidebar control count too high: {}'.format(home_controls))
+        self.assertLessEqual(total_bytes, 10 * 1024 * 1024, 'Generated XML too large: {}'.format(total_bytes))
+
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
         for item in (None, SimpleNamespace(), SimpleNamespace(librarySectionID='')):

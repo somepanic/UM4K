@@ -180,7 +180,8 @@
         <scrolltime>200</scrolltime>
         <orientation>vertical</orientation>
         <itemgap>0</itemgap>
-        {% for i in range(core.sidebar_max_rows) %}
+        {% for i in range(core.sidebar_sub_rows) %}
+        {% if not sidebar_search_id or i < core.sidebar_home_rows %}
         {% with btn_id = 9500 + i & grp_id = 9600 + i & pfx = "sidebar.row." %}
         <control type="group" id="{{ grp_id }}">
             <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.item))</visible>
@@ -196,8 +197,9 @@
                 <font>font10</font>
                 <textcolor>00000000</textcolor>
                 <focusedcolor>00000000</focusedcolor>
+                {% if i == 0 %}<onup condition="!String.IsEmpty(Window.Property(sidebar.can_scroll_up))">noop</onup>{% endif %}
                 <onup>{% if i == 0 %}{% if sidebar_search_id %}{{ sidebar_search_id }}{% else %}{{ sidebar_user_id|default(9002) }}{% endif %}{% else %}{{ btn_id - 1 }}{% endif %}</onup>
-                {% if i + 1 < core.sidebar_max_rows %}<ondown condition="Control.IsVisible({{ grp_id + 1 }})">{{ btn_id + 1 }}</ondown>{% endif %}
+                {% if i + 1 < core.sidebar_home_rows %}<ondown condition="Control.IsVisible({{ grp_id + 1 }})">{{ btn_id + 1 }}</ondown>{% elif sidebar_search_id %}<ondown condition="!String.IsEmpty(Window.Property(sidebar.can_scroll_down))">noop</ondown>{% elif i + 1 < core.sidebar_sub_rows %}<ondown condition="Control.IsVisible({{ grp_id + 1 }})">{{ btn_id + 1 }}</ondown>{% else %}<ondown condition="!String.IsEmpty(Window.Property(sidebar.can_scroll_down))">noop</ondown>{% endif %}
                 <ondown>{{ bottom_target }}</ondown>
                 <onleft>noop</onleft>
                 {% include "includes/sidebar_right.xml.tpl" %}
@@ -224,34 +226,19 @@
                 <colordiffuse>FFE5A00D</colordiffuse>
             </control>
             <control type="image">
-                <visible>[!{{ sidebar_open }} | !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))] + !Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.active))</visible>
+                <visible>!Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.active))</visible>
+                <animation effect="fade" start="100" end="15" time="0" condition="!{{ sidebar_open }} | !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
+                <animation effect="fade" start="100" end="60" time="0" condition="{{ sidebar_open }} + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
                 <posx>26</posx>
                 <posy>{{ vscale(30) }}</posy>
                 <width>28</width>
                 <height>{{ vscale(28) }}</height>
                 <texture>$INFO[Window.Property({{ pfx }}{{ i }}.icon)]</texture>
-                <colordiffuse>26FFFFFF</colordiffuse>
+                <colordiffuse>FFFFFFFF</colordiffuse>
             </control>
             <control type="image">
-                <visible>{{ sidebar_open }} + !Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.active)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))</visible>
-                <posx>26</posx>
-                <posy>{{ vscale(30) }}</posy>
-                <width>28</width>
-                <height>{{ vscale(28) }}</height>
-                <texture>$INFO[Window.Property({{ pfx }}{{ i }}.icon)]</texture>
-                <colordiffuse>99FFFFFF</colordiffuse>
-            </control>
-            <control type="image">
-                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken)) + !Control.HasFocus({{ btn_id }})</visible>
-                <posx>46</posx>
-                <posy>{{ vscale(26) }}</posy>
-                <width>8</width>
-                <height>{{ vscale(8) }}</height>
-                <texture>script.plex/white-square-rounded-4r.png</texture>
-                <colordiffuse>FF666666</colordiffuse>
-            </control>
-            <control type="image">
-                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken)) + Control.HasFocus({{ btn_id }})</visible>
+                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken))</visible>
+                <animation effect="fade" start="100" end="60" time="0" condition="!Control.HasFocus({{ btn_id }})">Conditional</animation>
                 <posx>46</posx>
                 <posy>{{ vscale(26) }}</posy>
                 <width>8</width>
@@ -260,16 +247,8 @@
                 <colordiffuse>AAFFFFFF</colordiffuse>
             </control>
             <control type="image">
-                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken)) + !Control.HasFocus({{ btn_id }})</visible>
-                <posx>46</posx>
-                <posy>{{ vscale(26) }}</posy>
-                <width>8</width>
-                <height>{{ vscale(8) }}</height>
-                <texture>script.plex/white-square-rounded-4r.png</texture>
-                <colordiffuse>FFCC2222</colordiffuse>
-            </control>
-            <control type="image">
-                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken)) + Control.HasFocus({{ btn_id }})</visible>
+                <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.mapped.broken))</visible>
+                <animation effect="fade" start="100" end="80" time="0" condition="!Control.HasFocus({{ btn_id }})">Conditional</animation>
                 <posx>46</posx>
                 <posy>{{ vscale(26) }}</posy>
                 <width>8</width>
@@ -280,7 +259,9 @@
             <control type="group">
                 <visible>{{ sidebar_open }}</visible>
                 <control type="label">
-                    <visible>String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + Control.HasFocus({{ btn_id }})</visible>
+                    <visible>String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name))</visible>
+                    <animation effect="fade" start="100" end="60" time="0" condition="!Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
+                    <animation effect="fade" start="100" end="25" time="0" condition="!Control.HasFocus({{ btn_id }}) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
                     <posx>68</posx>
                     <posy>0</posy>
                     <width>220</width>
@@ -292,7 +273,9 @@
                     <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
                 </control>
                 <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + Control.HasFocus({{ btn_id }})</visible>
+                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name))</visible>
+                    <animation effect="fade" start="100" end="60" time="0" condition="!Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
+                    <animation effect="fade" start="100" end="25" time="0" condition="!Control.HasFocus({{ btn_id }}) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
                     <posx>68</posx>
                     <posy>{{ vscale(19) }}</posy>
                     <width>220</width>
@@ -304,7 +287,9 @@
                     <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
                 </control>
                 <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + Control.HasFocus({{ btn_id }})</visible>
+                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name))</visible>
+                    <animation effect="fade" start="100" end="67" time="0" condition="!Control.HasFocus({{ btn_id }}) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
+                    <animation effect="fade" start="100" end="33" time="0" condition="!Control.HasFocus({{ btn_id }}) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline))">Conditional</animation>
                     <posx>68</posx>
                     <posy>{{ vscale(48) }}</posy>
                     <width>220</width>
@@ -313,83 +298,12 @@
                     <align>left</align>
                     <aligny>center</aligny>
                     <textcolor>99FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.server.name)]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>0</posy>
-                    <width>220</width>
-                    <height>{{ vscale(88) }}</height>
-                    <font>font10</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>99FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>220</width>
-                    <height>{{ vscale(28) }}</height>
-                    <font>font10</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>99FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>{{ vscale(48) }}</posy>
-                    <width>220</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>66FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.server.name)]</label>
-                </control>
-                <control type="label">
-                    <visible>String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>0</posy>
-                    <width>220</width>
-                    <height>{{ vscale(88) }}</height>
-                    <font>font10</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>40FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>{{ vscale(19) }}</posy>
-                    <width>220</width>
-                    <height>{{ vscale(28) }}</height>
-                    <font>font10</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>40FFFFFF</textcolor>
-                    <label>$INFO[Window.Property({{ pfx }}{{ i }}.label)]</label>
-                </control>
-                <control type="label">
-                    <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.server.name)) + !String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.offline)) + !Control.HasFocus({{ btn_id }})</visible>
-                    <posx>68</posx>
-                    <posy>{{ vscale(48) }}</posy>
-                    <width>220</width>
-                    <height>{{ vscale(20) }}</height>
-                    <font>font8</font>
-                    <align>left</align>
-                    <aligny>center</aligny>
-                    <textcolor>33FFFFFF</textcolor>
                     <label>$INFO[Window.Property({{ pfx }}{{ i }}.server.name)]</label>
                 </control>
             </control>
         </control>
         {% endwith %}
+        {% endif %}
         {% endfor %}
     </control>
     {% endwith %}
@@ -411,7 +325,7 @@
         <disabledcolor>00000000</disabledcolor>
         <align>center</align>
         <aligny>center</aligny>
-        {% with last_row = sub(core.sidebar_max_rows, 1) %}{% for i in range(core.sidebar_max_rows) %}{% with rev = sub(last_row, i) %}<onup condition="Control.IsVisible({{ add(9600, rev) }})">{{ add(9500, rev) }}</onup>{% endwith %}{% endfor %}{% endwith %}
+        {% if sidebar_search_id %}{% with last_row = sub(core.sidebar_home_rows, 1) %}{% for i in range(core.sidebar_home_rows) %}{% with rev = sub(last_row, i) %}<onup condition="Control.IsVisible({{ add(9600, rev) }})">{{ add(9500, rev) }}</onup>{% endwith %}{% endfor %}{% endwith %}{% else %}{% with last_row = sub(core.sidebar_sub_rows, 1) %}{% for i in range(core.sidebar_sub_rows) %}{% with rev = sub(last_row, i) %}<onup condition="Control.IsVisible({{ add(9600, rev) }})">{{ add(9500, rev) }}</onup>{% endwith %}{% endfor %}{% endwith %}{% endif %}
         <onup>{% if sidebar_search_id %}{{ sidebar_search_id }}{% else %}{{ sidebar_user_id|default(9002) }}{% endif %}</onup>
         {% include "includes/sidebar_right.xml.tpl" %}
         <ondown>{{ sidebar_user_id|default(9002) }}</ondown>

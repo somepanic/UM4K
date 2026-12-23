@@ -32,7 +32,9 @@ SIDEBAR_USER_BUTTON_ID = 9002
 SIDEBAR_SERVER_BUTTON_ID = 9003
 SIDEBAR_ROW_BUTTON_BASE = 9500
 SIDEBAR_ROW_GROUP_BASE = 9600
-SIDEBAR_MAX_ROWS = 40
+SIDEBAR_HOME_ROWS = 9
+SIDEBAR_SUB_ROWS = 10
+SIDEBAR_MAX_ROWS = SIDEBAR_SUB_ROWS
 SIDEBAR_ROW_PROPS = ('item', 'is.active', 'is.offline', 'is.mapped', 'is.mapped.broken', 'server.name')
 SEARCH_ENTRY = 'search'  # sidebarSectionKey() of a screen that is Search
 # The user menu's options a screen other than Home runs where it is (SidebarMixin.showSidebarUserMenu()): each opens a
@@ -153,7 +155,7 @@ class _SidebarRowProxy(object):
     def _sync(self):
         pos = self._manager.getManagedItemPosition(self._item)
         if pos is not None:
-            self._manager._writeRow(pos, self._item)
+            self._manager._syncItemAt(pos)
 
     def setProperty(self, key, value):
         if key in SIDEBAR_ROW_PROPS:
@@ -197,19 +199,23 @@ class _SidebarControlCompat(object):
 
 
 class SidebarButtonList(object):
-    """ManagedControlList-compatible controller for the Modern (2027) sidebar's vertical grouplist of button rows.
+    """ManagedControlList-compatible virtualized controller for the Modern (2027) sidebar's button rail.
 
     Replaces <control type="list"> so Kodi's CGUIBaseContainer hold-scroll accumulator never runs on held Up/Down:
     each key repeat steps one button (1 move = 1 navigation click) and wraps cleanly through User/Search and Server.
+    Only the visible viewport (9 slots on Home, 10 on sub-screens) is materialized in XML; any number of libraries
+    scrolls smoothly through the viewport via _scrollOffset.
     """
 
-    def __init__(self, window, control_id, max_rows=SIDEBAR_MAX_ROWS):
+    def __init__(self, window, control_id, visible_rows=SIDEBAR_SUB_ROWS):
         self._window = window
         self.controlID = control_id
-        self._maxRows = max_rows
+        self.visibleRows = visible_rows
+        self._maxRows = visible_rows
         self.items = []
         self._properties = {}
         self._selectedPos = 0
+        self._scrollOffset = 0
         self._hasFocusedRow = False
         self._written = {}
         self._activeSlots = 0
@@ -221,19 +227,24 @@ class SidebarButtonList(object):
             self._written[key] = val
             self._window.setProperty(key, val)
 
-    def _writeRow(self, idx, item):
-        if idx < 0 or idx >= self._maxRows:
+    def _writeRow(self, slot, item):
+        if slot < 0 or slot >= self.visibleRows:
             return
-        pfx = 'sidebar.row.{0}.'.format(idx)
+        pfx = 'sidebar.row.{0}.'.format(slot)
         self._setProp(pfx + 'label', item.getLabel())
         self._setProp(pfx + 'icon', item.iconImage or item.thumbnailImage or '')
         for key in SIDEBAR_ROW_PROPS:
             self._setProp(pfx + key, item.getProperty(key))
 
-    def _clearRow(self, idx):
-        if idx < 0 or idx >= self._maxRows:
+    def _syncItemAt(self, pos):
+        slot = pos - self._scrollOffset
+        if 0 <= slot < self.visibleRows and 0 <= pos < len(self.items):
+            self._writeRow(slot, self.items[pos])
+
+    def _clearRow(self, slot):
+        if slot < 0 or slot >= self.visibleRows:
             return
-        pfx = 'sidebar.row.{0}.'.format(idx)
+        pfx = 'sidebar.row.{0}.'.format(slot)
         self._setProp(pfx + 'item', '')
         self._setProp(pfx + 'label', '')
         self._setProp(pfx + 'icon', '')
@@ -247,14 +258,41 @@ class SidebarButtonList(object):
         item._shown = True
         self._properties.update(item.properties)
 
+    def _clampWindow(self):
+        if not self.items:
+            self._selectedPos = 0
+            self._scrollOffset = 0
+            return
+        self._selectedPos = max(0, min(self._selectedPos, len(self.items) - 1))
+        max_offset = max(0, len(self.items) - self.visibleRows)
+        if self._selectedPos < self._scrollOffset:
+            self._scrollOffset = self._selectedPos
+        elif self._selectedPos >= self._scrollOffset + self.visibleRows:
+            self._scrollOffset = self._selectedPos - self.visibleRows + 1
+        self._scrollOffset = max(0, min(self._scrollOffset, max_offset))
+
+    def _syncScrollFlags(self):
+        can_up = '1' if self._scrollOffset > 0 else ''
+        can_down = '1' if self._scrollOffset + self.visibleRows < len(self.items) else ''
+        self._setProp('sidebar.can_scroll_up', can_up)
+        self._setProp('sidebar.can_scroll_down', can_down)
+
+    def _selectedSlot(self):
+        if not self.items:
+            return 0
+        return max(0, min(self._selectedPos - self._scrollOffset, min(len(self.items), self.visibleRows) - 1))
+
     def _syncAll(self):
-        visible_count = min(len(self.items), self._maxRows)
-        for idx in range(visible_count):
-            self._writeRow(idx, self.items[idx])
+        self._clampWindow()
+        visible_count = min(len(self.items) - self._scrollOffset, self.visibleRows) if self.items else 0
+        for slot in range(visible_count):
+            self._writeRow(slot, self.items[self._scrollOffset + slot])
         clear_to = max(self._activeSlots, visible_count)
-        for idx in range(visible_count, min(clear_to, self._maxRows)):
-            self._clearRow(idx)
+        for slot in range(visible_count, min(clear_to, self.visibleRows)):
+            self._clearRow(slot)
         self._activeSlots = visible_count
+        self._syncScrollFlags()
+        self._setProp('sidebar.selected', str(self._selectedSlot()))
 
     def getListItemFromManagedItem(self, item):
         return _SidebarRowProxy(self, item)
@@ -268,9 +306,9 @@ class SidebarButtonList(object):
     def reset(self):
         self.items = []
         self._selectedPos = 0
+        self._scrollOffset = 0
         self._hasFocusedRow = False
         self._syncAll()
-        self._setProp('sidebar.selected', '0')
 
     def addItem(self, item):
         self._bind(item)
@@ -289,7 +327,6 @@ class SidebarButtonList(object):
         if self._selectedPos >= pos and len(self.items) > 1:
             self._selectedPos += 1
         self._syncAll()
-        self._setProp('sidebar.selected', str(self._selectedPos))
         self._focusSelectedIfRowFocused()
 
     def removeItem(self, pos):
@@ -298,7 +335,6 @@ class SidebarButtonList(object):
             if self._selectedPos >= len(self.items):
                 self._selectedPos = max(0, len(self.items) - 1)
             self._syncAll()
-            self._setProp('sidebar.selected', str(self._selectedPos))
 
     def moveItem(self, item, pos):
         old = self.getManagedItemPosition(item)
@@ -318,19 +354,62 @@ class SidebarButtonList(object):
         except Exception:
             return
         if isSidebarRowControl(focused) or focused == self.controlID:
-            target = SIDEBAR_ROW_BUTTON_BASE + self._selectedPos
+            target = SIDEBAR_ROW_BUTTON_BASE + self._selectedSlot()
             if focused != target:
                 set_focus(target)
 
     def focusButtonId(self):
         if not self.items:
             return self.controlID
-        idx = min(max(0, self._selectedPos), min(len(self.items), self._maxRows) - 1)
-        return SIDEBAR_ROW_BUTTON_BASE + idx
+        return SIDEBAR_ROW_BUTTON_BASE + self._selectedSlot()
+
+    def handleAction(self, action, control_id):
+        """Scroll the virtualized viewport when pressing Up/Down at its edges or wheel/page keys."""
+        if not self.items:
+            return False
+        slot = sidebarRowIndex(control_id)
+        if slot is None:
+            return False
+        if action == xbmcgui.ACTION_MOVE_DOWN:
+            if slot == self.visibleRows - 1 and self._scrollOffset + self.visibleRows < len(self.items):
+                self._scrollOffset += 1
+                self._selectedPos = self._scrollOffset + slot
+                self._syncAll()
+                return True
+        elif action == xbmcgui.ACTION_MOVE_UP:
+            if slot == 0 and self._scrollOffset > 0:
+                self._scrollOffset -= 1
+                self._selectedPos = self._scrollOffset
+                self._syncAll()
+                return True
+        elif action == xbmcgui.ACTION_MOUSE_WHEEL_DOWN:
+            if self._scrollOffset + self.visibleRows < len(self.items):
+                self._scrollOffset += 1
+                self._selectedPos = min(len(self.items) - 1, self._scrollOffset + slot)
+                self._syncAll()
+                return True
+        elif action == xbmcgui.ACTION_MOUSE_WHEEL_UP:
+            if self._scrollOffset > 0:
+                self._scrollOffset -= 1
+                self._selectedPos = self._scrollOffset + slot
+                self._syncAll()
+                return True
+        elif action == xbmcgui.ACTION_PAGE_DOWN:
+            if self._selectedPos < len(self.items) - 1:
+                self.selectItem(min(len(self.items) - 1, self._selectedPos + self.visibleRows))
+                return True
+        elif action == xbmcgui.ACTION_PAGE_UP:
+            if self._selectedPos > 0:
+                self.selectItem(max(0, self._selectedPos - self.visibleRows))
+                return True
+        return False
 
     def noteFocus(self, control_id, entering_from_outside=False):
-        idx = sidebarRowIndex(control_id)
-        if idx is None or idx >= len(self.items):
+        slot = sidebarRowIndex(control_id)
+        if slot is None or not self.items:
+            return None
+        abs_idx = self._scrollOffset + slot
+        if abs_idx >= len(self.items):
             return None
         if entering_from_outside and not self._hasFocusedRow:
             target = self.focusButtonId()
@@ -341,18 +420,24 @@ class SidebarButtonList(object):
                     set_focus(target)
                     return self._selectedPos
         self._hasFocusedRow = True
-        self._selectedPos = idx
-        self._setProp('sidebar.selected', str(idx))
-        return idx
+        self._selectedPos = abs_idx
+        self._setProp('sidebar.selected', str(slot))
+        return abs_idx
 
     def selectItem(self, pos):
         if not self.items:
             self._selectedPos = 0
-            self._setProp('sidebar.selected', '0')
+            self._scrollOffset = 0
+            self._syncAll()
             return
-        pos = max(0, min(pos, min(len(self.items), self._maxRows) - 1))
-        self._selectedPos = pos
-        self._setProp('sidebar.selected', str(pos))
+        old_offset = self._scrollOffset
+        self._selectedPos = max(0, min(pos, len(self.items) - 1))
+        self._clampWindow()
+        if self._scrollOffset != old_offset:
+            self._syncAll()
+        else:
+            self._syncScrollFlags()
+            self._setProp('sidebar.selected', str(self._selectedSlot()))
         self._focusSelectedIfRowFocused()
 
     def setSelectedItem(self, item):
@@ -369,11 +454,13 @@ class SidebarButtonList(object):
         get_focus = getattr(self._window, 'getFocusId', None)
         if get_focus is not None:
             try:
-                idx = sidebarRowIndex(get_focus())
+                slot = sidebarRowIndex(get_focus())
             except Exception:
-                idx = None
-            if idx is not None and idx < len(self.items):
-                self._selectedPos = idx
+                slot = None
+            if slot is not None:
+                abs_idx = self._scrollOffset + slot
+                if abs_idx < len(self.items):
+                    self._selectedPos = abs_idx
         return max(0, min(self._selectedPos, len(self.items) - 1))
 
     def getSelectedItem(self):
@@ -427,7 +514,7 @@ class SidebarMixin(object):
                 or hasControl(self, SIDEBAR_LIST_ID)):
             return False
         setSidebarFocus('')
-        self.sidebarList = SidebarButtonList(self, SIDEBAR_LIST_ID)
+        self.sidebarList = SidebarButtonList(self, SIDEBAR_LIST_ID, visible_rows=SIDEBAR_SUB_ROWS)
         self.buildSidebar()
         if HOME:
             for key in SIDEBAR_USER_PROPERTIES:
@@ -471,10 +558,9 @@ class SidebarMixin(object):
     def sidebarClicked(self, controlID):
         """In onClick(): True when the click was the sidebar's, and handled."""
         if (controlID == SIDEBAR_LIST_ID or isSidebarRowControl(controlID)) and self.sidebarList:
-            idx = sidebarRowIndex(controlID)
-            if idx is not None and isinstance(self.sidebarList, SidebarButtonList):
-                self.sidebarList.noteFocus(controlID)
-                mli = self.sidebarList[idx] if idx < len(self.sidebarList) else None
+            if isSidebarRowControl(controlID) and isinstance(self.sidebarList, SidebarButtonList):
+                abs_idx = self.sidebarList.noteFocus(controlID)
+                mli = self.sidebarList[abs_idx] if abs_idx is not None and abs_idx < len(self.sidebarList) else None
             else:
                 mli = self.sidebarList.getSelectedItem()
             if mli:
@@ -566,8 +652,17 @@ class SidebarMixin(object):
         if choice:
             choices[choice['key']][1]()
 
+    def scrollSidebar(self, action):
+        if isinstance(self.sidebarList, SidebarButtonList):
+            return self.sidebarList.handleAction(action, self.getFocusId())
+        return False
+
     def backFromSidebar(self, action):
-        if action not in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) or self.sidebarList is None:
+        if self.sidebarList is None:
+            return False
+        if self.scrollSidebar(action):
+            return True
+        if action not in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU):
             return False
         focused = self.getFocusId()
         if focused not in (SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID) and not isSidebarRowControl(focused):
@@ -589,12 +684,12 @@ class SidebarMixin(object):
             if self.sidebarList:
                 is_btn_list = isinstance(self.sidebarList, SidebarButtonList)
                 entering_from_outside = not self.sidebarHasFocus(self._previousSidebarFocus)
-                if isSidebarRowControl(controlID) and is_btn_list:
-                    self.sidebarList.noteFocus(controlID, entering_from_outside=entering_from_outside)
-                elif self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
+                if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
                     self.sidebarList.selectItem(self.sidebarList.size() - 1)
                 elif self._previousSidebarFocus == SIDEBAR_USER_BUTTON_ID:
                     self.sidebarList.selectItem(0)
+                elif isSidebarRowControl(controlID) and is_btn_list:
+                    self.sidebarList.noteFocus(controlID, entering_from_outside=entering_from_outside)
                 elif controlID == SIDEBAR_LIST_ID and is_btn_list:
                     set_focus = getattr(self, 'setFocusId', None)
                     if set_focus is not None:
