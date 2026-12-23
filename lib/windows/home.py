@@ -934,7 +934,10 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self._heroTextures = header_art.HeroTexturePrefetch()
         if self.hasHero:
             self.setupArtworkHeader(util.PROFILE)
-        self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
+        if self.hasRail:
+            self.sectionList = windowutils.SidebarButtonList(self, self.SECTION_LIST_ID)
+        else:
+            self.sectionList = kodigui.ManagedControlList(self, self.SECTION_LIST_ID, 7)
         self.serverList = kodigui.ManagedControlList(self, self.SERVER_LIST_ID, 10)
         self.userList = kodigui.ManagedControlList(self, self.USER_LIST_ID, 5)
         if self.hasRail and windowutils.hasControl(self, self.TAB_LIST_ID):
@@ -1014,7 +1017,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             if not reloaded and not self.hasRail:
                 self.sectionList.setSelectedItemByPos(0)
             # somehow we need to do this as well.
-            xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
+            if self.hasRail:
+                from . import windowutils
+                xbmc.executebuiltin('Control.SetFocus({0})'.format(windowutils.SIDEBAR_ROW_BUTTON_BASE))
+            else:
+                xbmc.executebuiltin('Control.SetFocus({0}, {1})'.format(self.SECTION_LIST_ID, 0))
             if not reloaded:
                 self._refreshDirtyOnDeckHubs()
             # set the hold deadline AT THE END so the 150ms window is measured from when the
@@ -2949,6 +2956,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             except:
                 util.LOG("Couldn't store last background")
 
+    def isSectionControl(self, controlID):
+        if controlID == self.SECTION_LIST_ID:
+            return True
+        if getattr(self, 'hasRail', False):
+            from . import windowutils
+            return windowutils.isSidebarRowControl(controlID)
+        return False
+
     def onAction(self, action):
         controlID = self.getFocusId()
         if self._ignoreInput or self._shuttingDown:
@@ -2970,7 +2985,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     self.setFocusId(self.lastFocusID)
                 self._focusHomeOnLoad = False
 
-            if controlID == self.SECTION_LIST_ID:
+            if self.isSectionControl(controlID):
+                if self.hasRail:
+                    from . import windowutils
+                    if isinstance(self.sectionList, windowutils.SidebarButtonList):
+                        self.sectionList.noteFocus(controlID)
                 if self.movingSection:
                     self.sectionMover(self.movingSection, action)
                     return
@@ -2986,7 +3005,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                     else:
                         self.serverRefresh(section=show_section)
                         return
-                self.checkSectionItem(action=action)
+                if not self.hasRail or action not in (xbmcgui.ACTION_MOVE_UP, xbmcgui.ACTION_MOVE_DOWN):
+                    self.checkSectionItem(action=action)
 
             if controlID == self.SERVER_BUTTON_ID:
                 if action == xbmcgui.ACTION_SELECT_ITEM:
@@ -3076,7 +3096,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                         self.setFocusId(self.SERVER_BUTTON_ID)
                         return
 
-                    if self.hasRail and (controlID == self.SECTION_LIST_ID or controlID in self.RAIL_BUTTON_IDS):
+                    if self.hasRail and (self.isSectionControl(controlID) or controlID in self.RAIL_BUTTON_IDS):
                         if self.sectionList.getSelectedPos() or self.lastSection is not home_section:
                             self._previousSidebarFocus = None
                             self.go_root = True
@@ -3155,9 +3175,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
 
         if controlID == self.TAB_LIST_ID:
             self.sectionTabClicked()
-        elif controlID == self.SECTION_LIST_ID:
+        elif self.isSectionControl(controlID):
+            clicked_idx = None
+            if self.hasRail:
+                from . import windowutils
+                if isinstance(self.sectionList, windowutils.SidebarButtonList):
+                    clicked_idx = self.sectionList.noteFocus(controlID)
             if not self.movingSection:
-                self.sectionClicked()
+                self.sectionClicked(pos=clicked_idx)
         # elif controlID == self.SERVER_BUTTON_ID:
         #     self.showServers()
         elif controlID == self.SERVER_LIST_ID:
@@ -3178,16 +3203,26 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
             self.searchButtonClicked()
 
     def onFocus(self, controlID):
+        is_section = self.isSectionControl(controlID)
         if self.hasRail:
             from . import windowutils
             windowutils.restoreActiveTabOnLeave(self.tabList, self.TAB_LIST_ID, self._previousSidebarFocus, controlID)
-            if controlID == self.SECTION_LIST_ID and getattr(self, 'sectionList', None):
-                if self._previousSidebarFocus == self.SERVER_BUTTON_ID:
+            if is_section and getattr(self, 'sectionList', None):
+                is_btn_list = isinstance(self.sectionList, windowutils.SidebarButtonList)
+                entering_from_outside = (self._previousSidebarFocus not in self.RAIL_BUTTON_IDS
+                                         and not self.isSectionControl(self._previousSidebarFocus))
+                if windowutils.isSidebarRowControl(controlID) and is_btn_list:
+                    self.sectionList.noteFocus(controlID, entering_from_outside=entering_from_outside)
+                elif self._previousSidebarFocus == self.SERVER_BUTTON_ID:
                     self.sectionList.selectItem(self.bottomItem)
                 elif self._previousSidebarFocus in (self.SEARCH_BUTTON_ID, self.USER_BUTTON_ID):
                     self.sectionList.selectItem(0)
+                elif controlID == self.SECTION_LIST_ID and is_btn_list:
+                    target = self.sectionList.focusButtonId()
+                    if target != controlID:
+                        self.setFocusId(target)
             self._previousSidebarFocus = controlID
-            windowutils.setSidebarFocus('list' if controlID == self.SECTION_LIST_ID else
+            windowutils.setSidebarFocus('list' if is_section else
                                         'other' if controlID in self.RAIL_BUTTON_IDS else '')
 
         # within the 150ms hold window after go_root, any non-section-list focus event is the
@@ -3195,12 +3230,14 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         # recorded. Snap it back and consume the deadline so user input (which arrives well
         # after the window closes) passes through unblipped.
         if (time.time() < self._goRootHoldUntil
-                and 100 < controlID < 500 and controlID != self.SECTION_LIST_ID):
+                and 100 < controlID < 500 and not is_section):
             self._goRootHoldUntil = 0
             self.setFocusId(self.SECTION_LIST_ID)
             return
 
-        if controlID != 204 and controlID < 500:
+        if is_section:
+            self.lastFocusID = self.SECTION_LIST_ID
+        elif controlID != 204 and controlID < 500:
             # don't store focus for mini music player
             self.lastFocusID = controlID
 
@@ -3216,7 +3253,7 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         if self.movingSection:
             return
 
-        if (controlID == self.SECTION_LIST_ID and not self.changingServer and not self._checkingForExit and not
+        if (is_section and not self.changingServer and not self._checkingForExit and not
         self._shuttingDown):
             self.checkSectionItem()
 
@@ -4644,10 +4681,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
                 self.sectionList.selectItem(self.bottomItem)
                 item = self.sectionList[self.bottomItem]
 
-        if item.getProperty('is.home'):
+        changed = item.dataSource != self.lastSection or force
+        if item.getProperty('is.home') and changed:
             self.storeLastBG()
 
-        if item.dataSource != self.lastSection or force:
+        if changed:
             self.sectionChanged(force=force)
 
     def wrapHubLeft(self, controlID, control):
@@ -6224,8 +6262,11 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         finally:
             self._openingSidebarSection = False
 
-    def sectionClicked(self):
-        item = self.sectionList.getSelectedItem()
+    def sectionClicked(self, pos=None):
+        if pos is not None and pos < len(self.sectionList):
+            item = self.sectionList[pos]
+        else:
+            item = self.sectionList.getSelectedItem()
         if not item:
             return
 

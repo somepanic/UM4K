@@ -134,11 +134,9 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
         screen = Screen(section_key='1')
         screen.setupSidebar()
         screen.getFocusId = lambda: windowutils.SIDEBAR_LIST_ID
-        select = screen.sidebarList.control.selectItem
-        select.reset_mock()
         screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
         screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
-        select.assert_called_once_with(3)
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 3)
         self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
         screen.goHomeRoot.assert_called_once()
         screen.getFocusId = lambda: 302
@@ -147,21 +145,70 @@ class Modern2027SidebarTest(Modern2027TestCase, KodiTestCase):
     def test_down_from_user_selects_the_first_row_while_left_from_content_keeps_selection(self):
         screen = Screen(section_key='1')
         screen.setupSidebar()
-        select = screen.sidebarList.control.selectItem
-        select.reset_mock()
+        # Starts on Movies (pos 2)
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 2)
 
         # Wrapping down past Server -> User -> sidebar list lands on the top item (0, Search)
         screen.trackSidebarFocus(windowutils.SIDEBAR_SERVER_BUTTON_ID)
         screen.trackSidebarFocus(windowutils.SIDEBAR_USER_BUTTON_ID)
         screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
-        select.assert_called_once_with(0)
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 0)
 
         # Entering the sidebar from screen content keeps the list's current selection
-        select.reset_mock()
+        screen.sidebarList.selectItem(2)
         screen.trackSidebarFocus(302)
         screen.trackSidebarFocus(windowutils.SIDEBAR_LIST_ID)
-        select.assert_not_called()
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 2)
         windowutils.setSidebarFocus('')
+
+    def test_sidebar_row_button_focus_click_and_back_and_library_ignores_sidebar_moves(self):
+        screen = Screen(section_key='1')
+        screen.setFocusId = mock.Mock()
+        screen.setupSidebar()
+        # First entry from content when Kodi defaults to 9500 redirects focus to the active row (9502, Movies)
+        screen._previousSidebarFocus = 101
+        screen.trackSidebarFocus(windowutils.SIDEBAR_ROW_BUTTON_BASE)
+        screen.setFocusId.assert_called_once_with(windowutils.SIDEBAR_ROW_BUTTON_BASE + 2)
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 2)
+
+        # Focus on row button 9502 (Movies) sets sidebar_focus='list' and updates selected pos
+        screen.trackSidebarFocus(windowutils.SIDEBAR_ROW_BUTTON_BASE + 2)
+        self.assertEqual(util.getGlobalProperty('sidebar_focus'), 'list')
+        self.assertEqual(screen.sidebarList.getSelectedPos(), 2)
+        self.assertTrue(screen.sidebarHasFocus(windowutils.SIDEBAR_ROW_BUTTON_BASE + 2))
+
+        # Back from a row button goes home
+        screen.getFocusId = lambda: windowutils.SIDEBAR_ROW_BUTTON_BASE + 2
+        self.assertTrue(screen.backFromSidebar(windowutils.xbmcgui.ACTION_NAV_BACK))
+        screen.goHomeRoot.assert_called_once()
+
+        # Click on row button 9503 (TV Shows) opens TV Shows even without prior selection
+        screen.goRecommended.reset_mock()
+        self.assertTrue(screen.sidebarClicked(windowutils.SIDEBAR_ROW_BUTTON_BASE + 3))
+        screen.goRecommended.assert_called_once_with('2', focus_sidebar=True)
+
+        # Window properties reflect each populated row and clear unused slots
+        self.assertEqual(screen.getProperty('sidebar.row.0.item'), '1')
+        self.assertEqual(screen.getProperty('sidebar.row.0.label'), 'Search')
+        self.assertEqual(screen.getProperty('sidebar.row.2.label'), 'Movies')
+        self.assertEqual(screen.getProperty('sidebar.row.2.is.active'), '1')
+        self.assertEqual(screen.getProperty('sidebar.row.4.item'), '')
+
+        # LibraryWindow ignores MOVE_SET grid work while focus is in the sidebar
+        from lib.windows import library
+        lib_win = library.LibraryWindow.__new__(library.LibraryWindow)
+        lib_win.goHomeAction = lambda a: False
+        lib_win.backFromSidebar = lambda a: False
+        lib_win.dragging = False
+        lib_win.sidebarList = screen.sidebarList
+        lib_win.getFocusId = lambda: windowutils.SIDEBAR_ROW_BUTTON_BASE + 1
+        lib_win.showPanelControl = mock.Mock()
+        lib_win.updateItem = mock.Mock()
+        action = mock.Mock()
+        action.getId.return_value = library.xbmcgui.ACTION_MOVE_DOWN
+        with mock.patch.object(library.kodigui.MultiWindow, 'onAction'):
+            lib_win.onAction(action)
+        lib_win.showPanelControl.getSelectedPos.assert_not_called()
 
     def test_an_items_library_key(self):
         self.assertEqual(windowutils.librarySectionKey(SimpleNamespace(librarySectionID=7)), '7')
@@ -237,10 +284,10 @@ class HomeSidebarTest(KodiTestCase):
         self.assertEqual(win.sidebarRevision, revision + 2)
 
     def test_every_screens_rail_starts_at_the_top(self):
-        # A fixedlist with a focus position keeps its first rows off the top when it has few: Kodi's
-        # GUIFixedListContainer::GetCursorRange() raises the lowest cursor slot until the cursor's range fits the item
-        # count, so on a server with four libraries or fewer a blank row opened between the avatar and Search. A list
-        # starts at the top whatever the count, on every screen (the one rail template) and with every server type.
+        # A fixedlist with a focus position keeps its first rows off the top when it has few, and a list
+        # container triggers Kodi's CGUIBaseContainer hold-scroll accumulator (firing multiple click sounds
+        # per visual move and stalling at the ends when Up/Down is held). A vertical grouplist of button
+        # rows starts at the top whatever the count and steps 1:1 on held Up/Down while wrapping cleanly.
         target = self.mktemp()
         engine = make_engine(target)
         engine.apply('modern-2027', lambda *args: None)
@@ -249,14 +296,26 @@ class HomeSidebarTest(KodiTestCase):
             if name.endswith('.xml'):
                 group = ET.parse(os.path.join(target, name)).find(".//control[@id='9000']")
                 if group is not None:
-                    rails[name] = [c for c in group.iter('control') if c.get('type') in ('list', 'fixedlist')]
+                    expected_id = '101' if name == 'script-plex-home.xml' else '9001'
+                    rail = group.find(f"./control[@id='{expected_id}']")
+                    rails[name] = (group, rail)
         self.assertIn('script-plex-pre_play.xml', rails)
         self.assertGreater(len(rails), 10)
-        for name, lists in rails.items():
+        for name, (group, rail) in rails.items():
             with self.subTest(window=name):
-                self.assertEqual([(c.get('type'), c.findtext('focusposition')) for c in lists], [('list', None)])
+                self.assertIsNotNone(rail)
+                self.assertEqual(rail.get('type'), 'grouplist')
+                # No list/fixedlist container inside the sidebar rail
+                containers = [c for c in group.iter('control') if c.get('type') in ('list', 'fixedlist')]
+                self.assertEqual(containers, [])
                 # Search's row at the same height everywhere: Home's Search is a button above its list
-                self.assertEqual(lists[0].findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
+                self.assertEqual(rail.findtext('posy'), '206' if name == 'script-plex-home.xml' else '118')
+                # Button rows exist and chain vertically
+                btn0 = rail.find(".//control[@type='button'][@id='9500']")
+                btn1 = rail.find(".//control[@type='button'][@id='9501']")
+                self.assertIsNotNone(btn0)
+                self.assertIsNotNone(btn1)
+                self.assertEqual(btn1.findtext('onup'), '9500')
 
     def test_sidebar_omits_legacy_server_iconmod_badges(self):
         # BUG-16: Home and all subscreens show the same clean server icon without 14x12 LAN/secure badges.

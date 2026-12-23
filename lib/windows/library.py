@@ -727,7 +727,7 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     self.setBoolProperty('dragging', self.dragging)
 
             moving = action.getId() in MOVE_SET
-            if moving:
+            if moving and not self.sidebarHasFocus(self.getFocusId()):
                 pos = self.showPanelControl.getSelectedPos()
                 mli = self.showPanelControl.getItemByPos(pos) if pos is not None else None
                 if mli:

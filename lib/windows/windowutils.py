@@ -30,6 +30,10 @@ SIDEBAR_GROUP_ID = 9000
 SIDEBAR_LIST_ID = 9001
 SIDEBAR_USER_BUTTON_ID = 9002
 SIDEBAR_SERVER_BUTTON_ID = 9003
+SIDEBAR_ROW_BUTTON_BASE = 9500
+SIDEBAR_ROW_GROUP_BASE = 9600
+SIDEBAR_MAX_ROWS = 40
+SIDEBAR_ROW_PROPS = ('item', 'is.active', 'is.offline', 'is.mapped', 'is.mapped.broken', 'server.name')
 SEARCH_ENTRY = 'search'  # sidebarSectionKey() of a screen that is Search
 # The user menu's options a screen other than Home runs where it is (SidebarMixin.showSidebarUserMenu()): each opens a
 # dialog over it, or nothing. The rest close the screens back to Home, which runs them (home.py doUserOption()): they
@@ -128,6 +132,280 @@ def librarySectionKey(item):
     return str(key) if key else None
 
 
+def sidebarRowIndex(control_id):
+    """Row index (0..SIDEBAR_MAX_ROWS-1) if control_id is one of the sidebar's row buttons, else None."""
+    if control_id is not None and SIDEBAR_ROW_BUTTON_BASE <= control_id < SIDEBAR_ROW_BUTTON_BASE + SIDEBAR_MAX_ROWS:
+        return control_id - SIDEBAR_ROW_BUTTON_BASE
+    return None
+
+
+def isSidebarRowControl(control_id):
+    return sidebarRowIndex(control_id) is not None
+
+
+class _SidebarRowProxy(object):
+    """ListItem-compatible proxy that mirrors live ManagedListItem updates onto window properties."""
+
+    def __init__(self, manager, item):
+        self._manager = manager
+        self._item = item
+
+    def _sync(self):
+        pos = self._manager.getManagedItemPosition(self._item)
+        if pos is not None:
+            self._manager._writeRow(pos, self._item)
+
+    def setProperty(self, key, value):
+        if key in SIDEBAR_ROW_PROPS:
+            self._sync()
+
+    def setLabel(self, label):
+        self._sync()
+
+    def setLabel2(self, label2):
+        pass
+
+    def setArt(self, values):
+        self._sync()
+
+    def setPath(self, path):
+        pass
+
+    def setInfo(self, itype, infoLabels):
+        pass
+
+    def select(self, selected):
+        pass
+
+    def isSelected(self):
+        return False
+
+
+class _SidebarControlCompat(object):
+    """Thin control proxy so callers/tests expecting .control.selectItem / .getSelectedPosition keep working."""
+
+    def __init__(self, owner, native=None):
+        self._owner = owner
+        self._native = native
+
+    def selectItem(self, pos):
+        self._owner.selectItem(pos)
+
+    def getSelectedPosition(self):
+        pos = self._owner.getSelectedPos()
+        return -1 if pos is None else pos
+
+
+class SidebarButtonList(object):
+    """ManagedControlList-compatible controller for the Modern (2027) sidebar's vertical grouplist of button rows.
+
+    Replaces <control type="list"> so Kodi's CGUIBaseContainer hold-scroll accumulator never runs on held Up/Down:
+    each key repeat steps one button (1 move = 1 navigation click) and wraps cleanly through User/Search and Server.
+    """
+
+    def __init__(self, window, control_id, max_rows=SIDEBAR_MAX_ROWS):
+        self._window = window
+        self.controlID = control_id
+        self._maxRows = max_rows
+        self.items = []
+        self._properties = {}
+        self._selectedPos = 0
+        self._hasFocusedRow = False
+        self._written = {}
+        self._activeSlots = 0
+        self.control = _SidebarControlCompat(self)
+
+    def _setProp(self, key, value):
+        val = '' if value is None else str(value)
+        if self._written.get(key) != val:
+            self._written[key] = val
+            self._window.setProperty(key, val)
+
+    def _writeRow(self, idx, item):
+        if idx < 0 or idx >= self._maxRows:
+            return
+        pfx = 'sidebar.row.{0}.'.format(idx)
+        self._setProp(pfx + 'label', item.getLabel())
+        self._setProp(pfx + 'icon', item.iconImage or item.thumbnailImage or '')
+        for key in SIDEBAR_ROW_PROPS:
+            self._setProp(pfx + key, item.getProperty(key))
+
+    def _clearRow(self, idx):
+        if idx < 0 or idx >= self._maxRows:
+            return
+        pfx = 'sidebar.row.{0}.'.format(idx)
+        self._setProp(pfx + 'item', '')
+        self._setProp(pfx + 'label', '')
+        self._setProp(pfx + 'icon', '')
+        for key in SIDEBAR_ROW_PROPS:
+            if key != 'item':
+                self._setProp(pfx + key, '')
+
+    def _bind(self, item):
+        item._manager = self
+        item._listItem = None
+        item._shown = True
+        self._properties.update(item.properties)
+
+    def _syncAll(self):
+        visible_count = min(len(self.items), self._maxRows)
+        for idx in range(visible_count):
+            self._writeRow(idx, self.items[idx])
+        clear_to = max(self._activeSlots, visible_count)
+        for idx in range(visible_count, min(clear_to, self._maxRows)):
+            self._clearRow(idx)
+        self._activeSlots = visible_count
+
+    def getListItemFromManagedItem(self, item):
+        return _SidebarRowProxy(self, item)
+
+    def getManagedItemPosition(self, item):
+        try:
+            return self.items.index(item)
+        except ValueError:
+            return None
+
+    def reset(self):
+        self.items = []
+        self._selectedPos = 0
+        self._hasFocusedRow = False
+        self._syncAll()
+        self._setProp('sidebar.selected', '0')
+
+    def addItem(self, item):
+        self._bind(item)
+        self.items.append(item)
+        self._syncAll()
+
+    def addItems(self, items):
+        for item in items:
+            self._bind(item)
+            self.items.append(item)
+        self._syncAll()
+
+    def insertItem(self, pos, item):
+        self._bind(item)
+        self.items.insert(pos, item)
+        if self._selectedPos >= pos and len(self.items) > 1:
+            self._selectedPos += 1
+        self._syncAll()
+        self._setProp('sidebar.selected', str(self._selectedPos))
+        self._focusSelectedIfRowFocused()
+
+    def removeItem(self, pos):
+        if 0 <= pos < len(self.items):
+            del self.items[pos]
+            if self._selectedPos >= len(self.items):
+                self._selectedPos = max(0, len(self.items) - 1)
+            self._syncAll()
+            self._setProp('sidebar.selected', str(self._selectedPos))
+
+    def moveItem(self, item, pos):
+        old = self.getManagedItemPosition(item)
+        if old is None:
+            return
+        self.items.pop(old)
+        self.items.insert(pos, item)
+        self._syncAll()
+
+    def _focusSelectedIfRowFocused(self):
+        get_focus = getattr(self._window, 'getFocusId', None)
+        set_focus = getattr(self._window, 'setFocusId', None)
+        if get_focus is None or set_focus is None:
+            return
+        try:
+            focused = get_focus()
+        except Exception:
+            return
+        if isSidebarRowControl(focused) or focused == self.controlID:
+            target = SIDEBAR_ROW_BUTTON_BASE + self._selectedPos
+            if focused != target:
+                set_focus(target)
+
+    def focusButtonId(self):
+        if not self.items:
+            return self.controlID
+        idx = min(max(0, self._selectedPos), min(len(self.items), self._maxRows) - 1)
+        return SIDEBAR_ROW_BUTTON_BASE + idx
+
+    def noteFocus(self, control_id, entering_from_outside=False):
+        idx = sidebarRowIndex(control_id)
+        if idx is None or idx >= len(self.items):
+            return None
+        if entering_from_outside and not self._hasFocusedRow:
+            target = self.focusButtonId()
+            self._hasFocusedRow = True
+            if target != control_id:
+                set_focus = getattr(self._window, 'setFocusId', None)
+                if set_focus is not None:
+                    set_focus(target)
+                    return self._selectedPos
+        self._hasFocusedRow = True
+        self._selectedPos = idx
+        self._setProp('sidebar.selected', str(idx))
+        return idx
+
+    def selectItem(self, pos):
+        if not self.items:
+            self._selectedPos = 0
+            self._setProp('sidebar.selected', '0')
+            return
+        pos = max(0, min(pos, min(len(self.items), self._maxRows) - 1))
+        self._selectedPos = pos
+        self._setProp('sidebar.selected', str(pos))
+        self._focusSelectedIfRowFocused()
+
+    def setSelectedItem(self, item):
+        pos = self.getManagedItemPosition(item)
+        if pos is not None:
+            self.selectItem(pos)
+
+    def setSelectedItemByPos(self, pos):
+        self.selectItem(pos)
+
+    def getSelectedPos(self):
+        if not self.items:
+            return None
+        get_focus = getattr(self._window, 'getFocusId', None)
+        if get_focus is not None:
+            try:
+                idx = sidebarRowIndex(get_focus())
+            except Exception:
+                idx = None
+            if idx is not None and idx < len(self.items):
+                self._selectedPos = idx
+        return max(0, min(self._selectedPos, len(self.items) - 1))
+
+    def getSelectedItem(self):
+        pos = self.getSelectedPos()
+        if pos is None:
+            return None
+        return self.items[pos]
+
+    def prev(self):
+        pos = self.getSelectedPos()
+        if not pos:
+            return 0
+        return pos - 1
+
+    def size(self):
+        return len(self.items)
+
+    def __len__(self):
+        return len(self.items)
+
+    def __bool__(self):
+        return bool(self.items)
+
+    __nonzero__ = __bool__
+
+    def __iter__(self):
+        return iter(self.items)
+
+    def __getitem__(self, idx):
+        return self.items[idx]
+
+
 class SidebarMixin(object):
     """The Modern (2027) theme's sidebar on a screen other than Home: Search, Home and the sections Home's section list shows,
     in its order, the screen's own one marked active. A click goes back to Home on that section, which swaps its rows
@@ -143,10 +421,13 @@ class SidebarMixin(object):
 
     def setupSidebar(self):
         """In onFirstInit(): fill the sidebar if the template has one. False when it hasn't."""
-        if not hasControl(self, SIDEBAR_LIST_ID):
+        # Check SIDEBAR_ROW_BUTTON_BASE (a button) / SIDEBAR_GROUP_ID (a group) first: Kodi's
+        # getControl() raises RuntimeError("Unknown control type for python") on a grouplist (9001).
+        if not (hasControl(self, SIDEBAR_ROW_BUTTON_BASE) or hasControl(self, SIDEBAR_GROUP_ID)
+                or hasControl(self, SIDEBAR_LIST_ID)):
             return False
         setSidebarFocus('')
-        self.sidebarList = kodigui.ManagedControlList(self, SIDEBAR_LIST_ID, 12)
+        self.sidebarList = SidebarButtonList(self, SIDEBAR_LIST_ID)
         self.buildSidebar()
         if HOME:
             for key in SIDEBAR_USER_PROPERTIES:
@@ -189,8 +470,13 @@ class SidebarMixin(object):
 
     def sidebarClicked(self, controlID):
         """In onClick(): True when the click was the sidebar's, and handled."""
-        if controlID == SIDEBAR_LIST_ID and self.sidebarList:
-            mli = self.sidebarList.getSelectedItem()
+        if (controlID == SIDEBAR_LIST_ID or isSidebarRowControl(controlID)) and self.sidebarList:
+            idx = sidebarRowIndex(controlID)
+            if idx is not None and isinstance(self.sidebarList, SidebarButtonList):
+                self.sidebarList.noteFocus(controlID)
+                mli = self.sidebarList[idx] if idx < len(self.sidebarList) else None
+            else:
+                mli = self.sidebarList.getSelectedItem()
             if mli:
                 if mli.getProperty('is.search'):
                     self.searchButtonClicked()
@@ -283,25 +569,38 @@ class SidebarMixin(object):
     def backFromSidebar(self, action):
         if action not in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU) or self.sidebarList is None:
             return False
-        if self.getFocusId() not in (SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
+        focused = self.getFocusId()
+        if focused not in (SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID) and not isSidebarRowControl(focused):
             return False
         self.goHomeRoot()
         return True
 
     def sidebarHasFocus(self, controlID):
-        return self.sidebarList is not None and controlID in (
-            SIDEBAR_GROUP_ID, SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID)
+        return self.sidebarList is not None and (
+            controlID in (SIDEBAR_GROUP_ID, SIDEBAR_LIST_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID)
+            or isSidebarRowControl(controlID)
+        )
 
     def trackSidebarFocus(self, controlID):
         """In onFocus(), first: tells the sidebar's rows where focus is (setSidebarFocus())."""
-        if controlID == SIDEBAR_LIST_ID:
+        if controlID == SIDEBAR_LIST_ID or isSidebarRowControl(controlID):
             if self.sidebarList is not None and self._sidebarRevision != getattr(HOME, 'sidebarRevision', 0):
                 self.buildSidebar()
             if self.sidebarList:
-                if self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
+                is_btn_list = isinstance(self.sidebarList, SidebarButtonList)
+                entering_from_outside = not self.sidebarHasFocus(self._previousSidebarFocus)
+                if isSidebarRowControl(controlID) and is_btn_list:
+                    self.sidebarList.noteFocus(controlID, entering_from_outside=entering_from_outside)
+                elif self._previousSidebarFocus == SIDEBAR_SERVER_BUTTON_ID:
                     self.sidebarList.selectItem(self.sidebarList.size() - 1)
                 elif self._previousSidebarFocus == SIDEBAR_USER_BUTTON_ID:
                     self.sidebarList.selectItem(0)
+                elif controlID == SIDEBAR_LIST_ID and is_btn_list:
+                    set_focus = getattr(self, 'setFocusId', None)
+                    if set_focus is not None:
+                        target = self.sidebarList.focusButtonId()
+                        if target != controlID:
+                            set_focus(target)
             setSidebarFocus('list')
         elif controlID in (SIDEBAR_GROUP_ID, SIDEBAR_USER_BUTTON_ID, SIDEBAR_SERVER_BUTTON_ID):
             setSidebarFocus('other')
