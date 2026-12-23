@@ -123,7 +123,7 @@ TEMPLATE_CONTEXTS = {
                     "posy": 369
                 },
                 "buttongroup_1300": {
-                    "posy": "388.5"
+                    "posy": 388.5
                 },
                 "buttons": {
                     "width": 176,

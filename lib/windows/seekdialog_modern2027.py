@@ -425,8 +425,11 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             elif getattr(self, '_autoSeekDelay', 0) > 0:
                 self._delayedSeekTimeout = max(delayed, time.time() + self._autoSeekDelay)
         autoTimeout = getattr(self, 'autoSeekTimeout', None)
-        if autoTimeout and getattr(self, '_autoSeekDelay', 0) > 0:
-            self.autoSeekTimeout = max(autoTimeout, time.time() + self._autoSeekDelay)
+        if autoTimeout:
+            if getattr(self, 'holdToScan', False):
+                self.autoSeekTimeout = self.holdSafeSeekAt(autoTimeout)
+            elif getattr(self, '_autoSeekDelay', 0) > 0:
+                self.autoSeekTimeout = max(autoTimeout, time.time() + self._autoSeekDelay)
 
     def onAction(self, action):
         getId = getattr(action, 'getId', None)
@@ -571,12 +574,13 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                         if not self._seeking:
                             self.selectedOffset = self.trueOffset()
                         forward = action in (xbmcgui.ACTION_MOVE_RIGHT, xbmcgui.ACTION_STEP_FORWARD)
-                        # On a deliberately opened OSD seekbar, never auto-apply steps: the viewer commits with OK
-                        # or cancels with Back. Non-OSD seeking keeps auto-seek.
+                        # PM4K's timeline steps: the OSD-hidden seek's (skipSteps: +30/-10, or Kodi's own with
+                        # kodi_skip_stepping) with dynamic_timeline_seek on, else 10 seconds, which the tick applies
+                        # once the auto-seek delay is up
                         if self.useDynamicStepsForTimeline:
-                            result = self.skipForward(auto_seek=False) if forward else self.skipBack(auto_seek=False)
+                            result = self.skipForward() if forward else self.skipBack()
                         else:
-                            result = self.seekByOffset(10000 if forward else -10000, auto_seek=False)
+                            result = self.seekByOffset(10000 if forward else -10000, auto_seek=self.useAutoSeek)
                         self._recordSeekStep(actionID, nowMono)
                         return result
 
@@ -922,6 +926,12 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         if not self._delayedSeekThread or not self._delayedSeekThread.is_alive():
             self._delayedSeekThread = threading.Thread(target=self._delayedSeek)
             self._delayedSeekThread.start()
+
+    def resetAutoSeekTimer(self, value="not_set"):
+        # a timeline step's auto-seek (the tick applies it) waits for a hold as delayedSeek()'s does
+        if value == "not_set" and self.holdToScan:
+            value = self.holdSafeSeekAt(self.autoSeekTimeout)
+        super(Modern2027SeekDialog, self).resetAutoSeekTimer(value)
 
     def scanAction(self, action, controlID):
         """
@@ -1544,17 +1554,22 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
             return
         self._lastInlineLayout = layout
         bar_x, bar_right, bar_w, elapsed_right, remaining_x = layout
-        self.BAR_X = bar_x
-        self.BAR_RIGHT = bar_right
-        self.SEEK_IMAGE_WIDTH = bar_w
+        scaled_bar_x = util.hxi(bar_x)
+        scaled_bar_w = util.hscalei(bar_w)
+        self.BAR_X = scaled_bar_x
+        self.BAR_RIGHT = util.hxi(bar_right)
+        self.SEEK_IMAGE_WIDTH = scaled_bar_w
 
         layout_controls = getattr(self, '_layoutControls', None)
         if layout_controls:
+            # elapsed (211), remaining (212) and timeline_group (101) sit inside parent groups
+            # that already carry the horizontal x_offset on ultrawide displays; seekbar (213)
+            # sits directly under the unshifted fullscreen wrapper (802).
             for key, x in (
-                ('elapsed', elapsed_right),
-                ('remaining', remaining_x),
-                ('seekbar', bar_x),
-                ('timeline_group', bar_x),
+                ('elapsed', util.hscalei(elapsed_right)),
+                ('remaining', util.hscalei(remaining_x)),
+                ('seekbar', scaled_bar_x),
+                ('timeline_group', util.hscalei(bar_x)),
             ):
                 ctrl, y = layout_controls[key]
                 ctrl.setPosition(x, y)
@@ -1565,10 +1580,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 self.positionControl,
                 self.cacheControl,
             ):
-                ctrl.setWidth(bar_w)
+                ctrl.setWidth(scaled_bar_w)
             glow = layout_controls['glow']
             if glow is not None:
-                glow.setWidth(bar_w + 2 * self.GLOW_PADDING)
+                glow.setWidth(scaled_bar_w + util.hscalei(2 * self.GLOW_PADDING))
 
         bar_widths = getattr(self, '_barWidths', None)
         if bar_widths is not None:
@@ -1972,7 +1987,7 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
         current_w = int(self.offset / float(self.duration) * self.SEEK_IMAGE_WIDTH)
 
         # the thumbnail's left edge runs from the bar's left end to its width short of its right end
-        bifx = (w - int(ratio * self.BIF_WIDTH)) + self.BAR_X
+        bifx = (w - int(ratio * util.hscalei(self.BIF_WIDTH))) + self.BAR_X
         # the seek marker, centred on the bar at the point
         marker_x = self.BAR_X + w
         if marker_x != self._markerX:
@@ -2244,17 +2259,22 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 # not initialized yet (seekOnStart, onFirstInit()): read above when it is
                 self.offset = offset
 
-            if offset or (self.autoSeekTimeout and time.time() >= self.autoSeekTimeout and
-                          self.offset != self.selectedOffset):
-                #off = offset is not None and offset or None
-                #self.doSeek(off)
-                if (not self.useAlternateSeek or
-                        (((self.selectedOffset and abs(self.selectedOffset - self.offset) >= util.addonSettings.altseekValidSeekWindow)
-                          or not self.selectedOffset) and not self.handler.waitingForSOS and not self.handler.seekBackTo)):
-                    util.DEBUG_LOG("SeekDialog: Tick: Seek: {}, {}, {}", self.offset, self.selectedOffset, util.addonSettings.altseekValidSeekWindow)
-                    self.resetAutoSeekTimer(None)
-                    self.doSeek()
-                    return True
+            autoSeekDue = bool(self.autoSeekTimeout and time.time() >= self.autoSeekTimeout)
+            if offset or autoSeekDue:
+                if offset or self.offset != self.selectedOffset:
+                    if (not self.useAlternateSeek or
+                            (((self.selectedOffset and abs(self.selectedOffset - self.offset) >= util.addonSettings.altseekValidSeekWindow)
+                              or not self.selectedOffset) and not self.handler.waitingForSOS and not self.handler.seekBackTo)):
+                        util.DEBUG_LOG("SeekDialog: Tick: Seek: {}, {}, {}", self.offset, self.selectedOffset, util.addonSettings.altseekValidSeekWindow)
+                        self.resetAutoSeekTimer(None)
+                        self.doSeek()
+                        return True
+                    elif autoSeekDue and not self.handler.waitingForSOS and not self.handler.seekBackTo:
+                        self.resetSeeking()
+                        self.updateCurrent()
+                elif autoSeekDue:
+                    self.resetSeeking()
+                    self.updateCurrent()
 
             if self.isDirectPlay or not self.ldTimer:
                 self.updateCurrent(update_position_control=not self._seeking and not self._applyingSeek)

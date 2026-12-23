@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 207
+THEME_VERSION = 209
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
@@ -119,10 +119,30 @@ except:
     DISPLAY_RESOLUTION = [1920, 1080]
 
 
-CURRENT_AR = DISPLAY_RESOLUTION[0] / DISPLAY_RESOLUTION[1]
+CURRENT_AR = DISPLAY_RESOLUTION[0] / float(DISPLAY_RESOLUTION[1]) if DISPLAY_RESOLUTION[1] else (1920 / 1080.0)
+NEEDS_V_SCALING = aspectratio.needs_v_scaling(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+NEEDS_H_SCALING = aspectratio.needs_h_scaling(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+NEEDS_SCALING = NEEDS_V_SCALING or NEEDS_H_SCALING
 
-# we currently only support vertical scaling for smaller ARs; change to != once we know how to scale horizontally
-NEEDS_SCALING = round(CURRENT_AR, 2) < round(1920 / 1080, 2)
+
+def refreshDisplayResolution():
+    """Re-read the active display/window resolution and update cached aspect-ratio state. Returns True if changed."""
+    global DISPLAY_RESOLUTION, CURRENT_AR, NEEDS_V_SCALING, NEEDS_H_SCALING, NEEDS_SCALING
+    try:
+        res = [xbmcgui.getScreenWidth(), xbmcgui.getScreenHeight()]
+    except Exception:
+        return False
+    if not res[0] or not res[1]:
+        return False
+    changed = res != DISPLAY_RESOLUTION
+    DISPLAY_RESOLUTION = res
+    CURRENT_AR = res[0] / float(res[1])
+    NEEDS_V_SCALING = aspectratio.needs_v_scaling(res[0], res[1])
+    NEEDS_H_SCALING = aspectratio.needs_h_scaling(res[0], res[1])
+    NEEDS_SCALING = NEEDS_V_SCALING or NEEDS_H_SCALING
+    aspectratio.V_AR_RATIO = None
+    aspectratio.H_AR_RATIO = None
+    return changed
 
 HOME_BUTTON_MAPPED = None
 
@@ -406,11 +426,37 @@ def vscale(h, r=2):
     ratio = aspectratio.V_AR_RATIO
     if ratio is None:
         ratio = aspectratio.v_ar_ratio(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+    if ratio == 1.0:
+        return h
     return round(ratio * h, r) if r > 0 else int(round(ratio * h, r))
 
 
 def vscalei(h):
     return vscale(h, r=0)
+
+
+def hscale(w, r=2):
+    if not NEEDS_H_SCALING:
+        return w
+    ratio = aspectratio.H_AR_RATIO
+    if ratio is None:
+        ratio = aspectratio.h_ar_ratio(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1])
+    return round(ratio * w, r) if r > 0 else int(round(ratio * w, r))
+
+
+def hscalei(w):
+    return hscale(w, r=0)
+
+
+def hx(x, r=2):
+    if not NEEDS_H_SCALING:
+        return x
+    val = aspectratio.h_x_offset(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1]) + hscale(x, r=4)
+    return round(val, r) if r > 0 else int(round(val, r))
+
+
+def hxi(x):
+    return hx(x, r=0)
 
 
 def vperc(height, perc=50, ref=1080, rel=50, r=2):
