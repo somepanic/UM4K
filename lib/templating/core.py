@@ -10,6 +10,7 @@ from ibis.context import ContextDict
 from lib.logging import log as LOG, log_error as ERROR
 from .context import theme_lineage
 from .util import deep_update
+from . import scaling
 from lib import skin_fonts
 from ..util import PROFILE, THEME_VERSION, getSetting, setSetting
 from ..kodi_util import GLOBAL_PROP_PREFIX, STOCK_PROP_PREFIX
@@ -182,6 +183,9 @@ class TemplateEngine(object):
         template = self.loader(fn)
         rendered = skin_fonts.apply(skin_fonts.fit_textboxes(template.render(data), self.line_heights,
                                                              self.vertical_scale(data)), self.font_map)
+        core = data.get("core") if isinstance(data, dict) else None
+        if core is not None:
+            rendered = scaling.apply_aspect_scaling(rendered, core.get("resolution"), core.get("needs_scaling", False))
         if GLOBAL_PROP_PREFIX != STOCK_PROP_PREFIX:
             # the skin files read the stock add-on's global properties; a renamed copy reads its own
             # (kodi_util.globalPropPrefix), also inside include arguments that {{ }} can't reach

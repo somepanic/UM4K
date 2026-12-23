@@ -210,7 +210,7 @@
 
     <control type="group">
         <posx>0</posx>
-        <posy>129</posy>
+        <posy>{{ vscale(129) }}</posy>
         {% include "includes/menu_scrollbar.xml.tpl" with bar_id=152 & visible="true" & x=480 & area=40 & inset=4 & height=892 & list_id=101 %}
     </control>
 </control>

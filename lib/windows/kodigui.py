@@ -57,10 +57,12 @@ def _activateDialogPanelColors(dialog, values):
 
 def clampMenuRect(x, y, width, height, screen_w=1920, screen_h=1080, margin=24):
     """Clamp an anchored floating menu's top-left (x, y) inside the viewport with margin."""
-    max_x = max(margin, screen_w - width - margin)
+    min_x = util.hxi(margin) if util.NEEDS_H_SCALING else margin
+    max_right = util.hxi(screen_w - margin) if util.NEEDS_H_SCALING else (screen_w - margin)
+    max_x = max(min_x, max_right - width)
     max_y = max(margin, screen_h - height - margin)
     return (
-        max(margin, min(int(x), int(max_x))),
+        max(min_x, min(int(x), int(max_x))),
         max(margin, min(int(y), int(max_y))),
     )
 
@@ -165,7 +167,10 @@ def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
     if siblings and control_id in siblings:
         if origin is None:
             return None
-        ox, oy = int(origin[0]), int(origin[1])
+        ox, oy = util.hxi(origin[0]), int(origin[1])
+        scaled_gap = util.hscalei(itemgap)
+        scaled_def_w = util.hscalei(default_width)
+        scaled_inset_x = util.hscalei(inset_x)
         x = ox
         has_live = target is not None and (
             _controlMetric(target, 'getWidth') is not None
@@ -182,26 +187,36 @@ def controlScreenRect(window, control_id, origin=None, siblings=(), itemgap=0,
                 continue
             w = _controlMetric(sib, 'getWidth')
             if w is None or w <= 0:
-                w = int(default_width)
+                w = scaled_def_w
             if w > 0:
-                x += w + int(itemgap)
+                x += w + scaled_gap
         if not has_live:
             return None
         w = _controlMetric(target, 'getWidth')
         if w is None or w <= 0:
-            w = int(default_width)
+            w = scaled_def_w
         h = int(default_height) if default_height else (_controlMetric(target, 'getHeight') or 0)
-        return (x + int(inset_x), oy + int(inset_y), w, h)
+        return (x + scaled_inset_x, oy + int(inset_y), w, h)
 
     pos = _controlPosition(target)
     if pos is None:
         return None
-    ox, oy = (int(origin[0]), int(origin[1])) if origin is not None else (0, 0)
+    ox, oy = (util.hxi(origin[0]), int(origin[1])) if origin is not None else (0, 0)
+    scaled_def_w = util.hscalei(default_width)
+    scaled_inset_x = util.hscalei(inset_x)
     w = _controlMetric(target, 'getWidth')
     if w is None or w <= 0:
-        w = int(default_width)
+        w = scaled_def_w
     h = int(default_height) if default_height else (_controlMetric(target, 'getHeight') or 0)
-    return (ox + pos[0] + int(inset_x), oy + pos[1] + int(inset_y), w, h)
+    return (ox + pos[0] + scaled_inset_x, oy + pos[1] + int(inset_y), w, h)
+
+
+def _scaleFallbackAnchor(fallback):
+    if fallback is None or not util.NEEDS_H_SCALING:
+        return fallback
+    if len(fallback) >= 3:
+        return (util.hxi(fallback[0]), fallback[1], fallback[2])
+    return (util.hxi(fallback[0]), fallback[1])
 
 
 def anchorBelowControl(window, control_id, offset_x=0, offset_y=8, align='top-left',
@@ -215,9 +230,10 @@ def anchorBelowControl(window, control_id, offset_x=0, offset_y=8, align='top-le
         inset_x=inset_x, inset_y=inset_y,
     )
     if rect is None:
-        return fallback
+        return _scaleFallbackAnchor(fallback)
     x, y, w, h = rect
-    ax = (x + w + int(offset_x)) if align.endswith('right') else (x + int(offset_x))
+    dx = util.hscalei(offset_x)
+    ax = (x + w + dx) if align.endswith('right') else (x + dx)
     ay = y + h + util.vscalei(offset_y)
     cx, cy = clampMenuRect(ax, ay, 0, 0)
     return (cx, cy, align)
@@ -234,9 +250,10 @@ def anchorAboveControl(window, control_id, offset_x=0, offset_y=8, align='bottom
         inset_x=inset_x, inset_y=inset_y,
     )
     if rect is None:
-        return fallback
+        return _scaleFallbackAnchor(fallback)
     x, y, w, _h = rect
-    ax = (x + w + int(offset_x)) if align.endswith('right') else (x + int(offset_x))
+    dx = util.hscalei(offset_x)
+    ax = (x + w + dx) if align.endswith('right') else (x + dx)
     ay = y - util.vscalei(offset_y)
     cx, cy = clampMenuRect(ax, ay, 0, 0)
     return (cx, cy, align)

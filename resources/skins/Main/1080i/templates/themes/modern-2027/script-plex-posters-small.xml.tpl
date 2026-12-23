@@ -15,7 +15,7 @@
 {% endblock %}
 {% block content %}
 <control type="group" id="50">
-    <animation effect="slide" time="200" end="0,-224" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,10) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),10)">Conditional</animation>
+    <animation effect="slide" time="200" end="0,{{ vscale(-224) }}" tween="quadratic" easing="out" condition="[Integer.IsGreater(Container(101).CurrentItem,10) + String.IsEmpty(Window.Property(content.filling))] | Integer.IsGreater(Window.Property(restore.item),10)">Conditional</animation>
     <animation effect="slide" end="220,0" time="200" tween="sine" easing="inout" condition="ControlGroup(9000).HasFocus(0)">Conditional</animation>
     <posx>60</posx>
     <posy>{{ vscale(125) }}</posy>
@@ -84,7 +84,7 @@
                     </control>
                     <control type="group">
                         <posx>3</posx>
-                        <posy>3</posy>
+                        <posy>{{ vscale(3) }}</posy>
                         <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                         <control type="image">
                             <posx>0</posx>
@@ -184,7 +184,7 @@
                         </control>
                         <control type="group">
                             <posx>3</posx>
-                            <posy>3</posy>
+                            <posy>{{ vscale(3) }}</posy>
                             <!-- The placeholder card, under the art while it loads (see hub_itemlayout_poster.xml.tpl) -->
                             <control type="image">
                                 <posx>0</posx>

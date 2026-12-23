@@ -216,9 +216,10 @@ class ScalingTest(KodiTestCase):
     def test_v_ar_ratio_is_one_for_16_9(self):
         from lib import aspectratio
         self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(1920, 1080))
-        # taller than 16:9 -> shrink; wider (ultrawide) -> grow
+        # taller than 16:9 -> shrink vertically; wider (ultrawide) -> keep vertical at 1.0 and shrink horizontally
         self.assertLess(aspectratio.v_ar_ratio(1280, 1024), 1.0)
-        self.assertGreater(aspectratio.v_ar_ratio(2560, 1080), 1.0)
+        self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(2560, 1080))
+        self.assertLess(aspectratio.h_ar_ratio(2560, 1080), 1.0)
 
 
 class ProgressImageTest(KodiTestCase):

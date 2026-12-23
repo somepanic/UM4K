@@ -1243,8 +1243,8 @@ class LibraryWindow(PlaybackBtnMixin, kodigui.MultiWindow, windowutils.UtilMixin
                     align='top-left',
                 )
                 if anchor is not None:
-                    return (anchor[0] + 12, anchor[1] + util.vscalei(10))
-            return (modern_pos[0], util.vscalei(modern_pos[1]))
+                    return (anchor[0] + util.hscalei(12), anchor[1] + util.vscalei(10))
+            return (util.hxi(modern_pos[0]), util.vscalei(modern_pos[1]))
         return legacy_pos
 
     def itemTypeButtonClicked(self):
