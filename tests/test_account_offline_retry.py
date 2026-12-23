@@ -223,6 +223,150 @@ class OnAccountOnlineTest(KodiTestCase):
         home.HomeWindow.onAccountOnline(win, account=None)
         win.setDirty.assert_called_once_with()
 
+    def test_home_reloads_live_on_tick_after_coming_back_online(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win._shuttingDown = False
+        win.hasRail = False
+        win.movingSection = False
+        win._updateSourceChanged = False
+        win._checkingForExit = False
+        win._closing = False
+        win._ignoreTick = False
+        win.lastSection = None
+        win.service_responder = mock.Mock(return_value=False)
+        win.setDirty = mock.Mock()
+        win.applyPendingReload = mock.Mock(return_value=True)
+
+        win.onAccountOnline()
+        win.setDirty.assert_called_once_with()
+        self.assertTrue(win._accountOnlineRefresh)
+
+        with mock.patch.object(home.HomeWindow, "is_active", new_callable=mock.PropertyMock, return_value=True), \
+                mock.patch.object(home.xbmcgui, "getCurrentWindowDialogId", return_value=9999), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock(selectedServer=mock.Mock())):
+            win.tick()
+        win.applyPendingReload.assert_called_once_with()
+        self.assertFalse(win._accountOnlineRefresh)
+
+
+class OfflineRecoveryBehaviorTest(KodiTestCase):
+    def setUp(self):
+        super(OfflineRecoveryBehaviorTest, self).setUp()
+        ensure_plex_interface()
+        self.account = myplexaccount.MyPlexAccount()
+        self.account.ID = "1"
+        self.account.authToken = "not-a-real-token"
+        self.account.isOffline = True
+        self.account.isSignedIn = False
+        patcher = mock.patch.object(plexapp, "ACCOUNT", self.account)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_refresh_account_while_offline_uses_verify_with_full_timeout(self):
+        started = []
+
+        def fake_start(request, context, body=None, contentType=None):
+            started.append((request.path, context.timeout, context.background, body))
+            return True
+
+        with mock.patch.object(pnUtil.APP, "startRequest", side_effect=fake_start):
+            self.account.refreshAccount()
+
+        self.assertEqual(len(started), 1)
+        path, timeout, bg, body = started[0]
+        self.assertEqual(path, "/users/account")
+        self.assertEqual(timeout, pnUtil.PLEXTV_TIMEOUT)
+        self.assertFalse(bg)
+        self.assertIsNone(body)
+
+    def test_validate_token_while_offline_does_not_force_one_second_timeout(self):
+        started = []
+
+        def fake_start(request, context, body=None, contentType=None):
+            started.append(context.timeout)
+            return True
+
+        with mock.patch.object(pnUtil.APP, "startRequest", side_effect=fake_start):
+            self.account.validateToken("not-a-real-token", False)
+
+        self.assertEqual(started, [pnUtil.PLEXTV_TIMEOUT])
+
+    def test_expired_signout_clears_offline_and_triggers_session_ended(self):
+        triggered = []
+        with mock.patch.object(pnUtil.APP, "trigger", side_effect=lambda sig, **kw: triggered.append(sig)), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(self.account, "saveState"):
+            self.account.signOut(expired=True)
+
+        self.assertFalse(self.account.isOffline)
+        self.assertFalse(self.account.isSignedIn)
+        self.assertTrue(self.account.isExpired)
+        self.assertIn("account:session_ended", triggered)
+
+    def test_manual_signout_clears_offline_without_session_ended(self):
+        triggered = []
+        with mock.patch.object(pnUtil.APP, "trigger", side_effect=lambda sig, **kw: triggered.append(sig)), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(self.account, "saveState"):
+            self.account.signOut(expired=False)
+
+        self.assertFalse(self.account.isOffline)
+        self.assertNotIn("account:session_ended", triggered)
+
+    def test_set_admin_by_chu_reads_raw_admin_attribute_when_isAdmin_missing(self):
+        self.account.isAdmin = False
+        self.account.homeUsers = [myplexaccount.HomeUser({"id": "1", "admin": "1", "title": "Owner"})]
+        self.account.setAdminByCHU()
+        self.assertTrue(self.account.isAdmin)
+
+    def test_plex_init_timeout_enters_offline_mode_with_retry(self):
+        from lib import plex
+
+        fake_account = mock.Mock(
+            ID="1",
+            authToken="not-a-real-token",
+            isSignedIn=False,
+            isOffline=False,
+            isAuthenticated=False,
+            isProtected=False,
+        )
+
+        class TimedOutEvent(object):
+            def __init__(self, *args, **kwargs):
+                self.timed_out = True
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with mock.patch.object(plex.PLEX_INTERFACE, "prepareCache"), \
+                mock.patch.object(plex, "CallbackEvent", TimedOutEvent), \
+                mock.patch.object(plexapp, "init"), \
+                mock.patch.object(plexapp, "ACCOUNT", fake_account), \
+                mock.patch.object(plex.asyncadapter, "MAX_RETRIES", 1):
+            self.assertTrue(plex.init(local=False))
+
+        self.assertTrue(fake_account.isOffline)
+        self.assertTrue(fake_account.isAuthenticated)
+        fake_account.scheduleOfflineRetry.assert_called_once_with()
+
+    def test_legacy_home_options_list_fits_all_plex_user_menu_rows(self):
+        import xml.etree.ElementTree as ET
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+        from .base import make_engine
+
+        engine = make_engine(self.mktemp())
+        engine.prepare_loader([engine.custom_template_dir, engine.template_dir])
+        data = prepare_template_data("modern-colored", TEMPLATE_CONTEXTS)
+        xml = engine.compile("script-plex-home.xml.tpl", data)
+        root = ET.fromstring(xml)
+        lst = root.find(".//control[@id='250']")
+        self.assertIsNotNone(lst)
+        self.assertGreaterEqual(float(lst.findtext("height")), 594.0)
+
 
 class Screen(watchlist.WatchlistUtilsMixin):
     def __init__(self):

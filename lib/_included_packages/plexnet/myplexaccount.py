@@ -326,7 +326,7 @@ class MyPlexAccount(object):
     def setAdminByCHU(self):
         for user in self.homeUsers:
             if user.id == self.ID:
-                self.isAdmin = user.isAdmin
+                self.isAdmin = bool(user['isAdmin']) if 'isAdmin' in user else str(user.get('admin', '')) == '1'
 
     def verifyAccount(self, background=False):
         """background: the offline retry's (onOfflineRetryTimer()) - its answer never signs out."""
@@ -543,6 +543,7 @@ class MyPlexAccount(object):
 
         # Booleans
         self.isSignedIn = False
+        self.isOffline = False
         #self.isPlexPass = False
         #self.adminHasPlexPass = False
         self.isManaged = False
@@ -563,6 +564,8 @@ class MyPlexAccount(object):
         util.INTERFACE.setPreference("show_welcome", True)
 
         util.APP.trigger("change:user", account=self, reallyChanged=True)
+        if expired:
+            util.APP.trigger("account:session_ended", account=self)
 
         self.saveState()
 
@@ -578,14 +581,12 @@ class MyPlexAccount(object):
         context = request.createRequestContext("sign_in", callback.Callable(self.onAccountResponse),
                                                timeout=util.PLEXTV_TIMEOUT)
         context.requestToken = token
-        if self.isOffline:
-            context.timeout = self.isOffline and asyncadapter.AsyncTimeout(1).setConnectTimeout(1)
         util.APP.startRequest(request, context, {})
 
     def refreshAccount(self):
         if not self.authToken:
             return
-        self.validateToken(self.authToken, False)
+        self.verifyAccount(background=False)
 
     def updateHomeUsers(self, use_async=False, refreshSubscription=False):
         # Ignore request and clear any home users we are not signed in
