@@ -2254,17 +2254,22 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
                 # not initialized yet (seekOnStart, onFirstInit()): read above when it is
                 self.offset = offset
 
-            if offset or (self.autoSeekTimeout and time.time() >= self.autoSeekTimeout and
-                          self.offset != self.selectedOffset):
-                #off = offset is not None and offset or None
-                #self.doSeek(off)
-                if (not self.useAlternateSeek or
-                        (((self.selectedOffset and abs(self.selectedOffset - self.offset) >= util.addonSettings.altseekValidSeekWindow)
-                          or not self.selectedOffset) and not self.handler.waitingForSOS and not self.handler.seekBackTo)):
-                    util.DEBUG_LOG("SeekDialog: Tick: Seek: {}, {}, {}", self.offset, self.selectedOffset, util.addonSettings.altseekValidSeekWindow)
-                    self.resetAutoSeekTimer(None)
-                    self.doSeek()
-                    return True
+            autoSeekDue = bool(self.autoSeekTimeout and time.time() >= self.autoSeekTimeout)
+            if offset or autoSeekDue:
+                if offset or self.offset != self.selectedOffset:
+                    if (not self.useAlternateSeek or
+                            (((self.selectedOffset and abs(self.selectedOffset - self.offset) >= util.addonSettings.altseekValidSeekWindow)
+                              or not self.selectedOffset) and not self.handler.waitingForSOS and not self.handler.seekBackTo)):
+                        util.DEBUG_LOG("SeekDialog: Tick: Seek: {}, {}, {}", self.offset, self.selectedOffset, util.addonSettings.altseekValidSeekWindow)
+                        self.resetAutoSeekTimer(None)
+                        self.doSeek()
+                        return True
+                    elif autoSeekDue and not self.handler.waitingForSOS and not self.handler.seekBackTo:
+                        self.resetSeeking()
+                        self.updateCurrent()
+                elif autoSeekDue:
+                    self.resetSeeking()
+                    self.updateCurrent()
 
             if self.isDirectPlay or not self.ldTimer:
                 self.updateCurrent(update_position_control=not self._seeking and not self._applyingSeek)

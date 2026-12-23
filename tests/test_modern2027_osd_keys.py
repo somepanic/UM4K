@@ -261,6 +261,78 @@ class OsdTest(KeyTestCase):
         self.press(OK)
         self.assertEqual(self.seeks(), [110_000])
 
+    def test_mouse_hover_on_timeline_disarms_pending_keyboard_auto_seek(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
+        self.dialog.syncRows = mock.Mock()
+        self.player.position = 100.0
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+        self.assertIsNotNone(self.dialog.autoSeekTimeout)
+        self.dialog._delayedSeekTimeout = clock.now + 1.0
+
+        # Mouse hovers over timeline around the middle of the bar.
+        hover = mock.Mock()
+        hover.getId.return_value = xbmcgui.ACTION_MOUSE_MOVE
+        hover.getAmount1.return_value = self.dialog.BAR_X + self.dialog.SEEK_IMAGE_WIDTH // 2
+        hover.getAmount2.return_value = (self.dialog.BAR_Y + self.dialog.BAR_BOTTOM) // 2
+        hover.__eq__ = lambda _s, other: other == xbmcgui.ACTION_MOUSE_MOVE
+        self.dialog.mouseXTrans = lambda x: x
+        self.dialog.mouseYTrans = lambda y: y
+        self.dialog.onAction(hover)
+
+        self.assertIsNone(self.dialog.autoSeekTimeout)
+        self.assertIsNone(self.dialog._delayedSeekTimeout)
+        clock.now += 2.0
+        self.dialog.tick()
+        self.assertEqual(self.seeks(), [])
+
+    def test_auto_seek_clears_seek_mode_when_stepped_back_to_current_offset(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
+        self.dialog.syncRows = mock.Mock()
+        self.player.position = 100.0
+        self.player.playState = self.player.STATE_PAUSED
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+        clock.now += 0.2
+        self.press(LEFT)
+        self.assertEqual(self.dialog.selectedOffset, 100_000)
+
+        clock.now += 1.5
+        self.dialog.tick()
+
+        self.assertEqual(self.seeks(), [])
+        self.assertFalse(self.dialog._seeking)
+        self.assertIsNone(self.dialog.autoSeekTimeout)
+
+    def test_auto_seek_clears_seek_mode_for_alt_seek_inside_valid_window(self):
+        clock = self.clock()
+        self.dialog.useAutoSeek, self.dialog._autoSeekDelay, self.dialog.timeout = True, 1.0, None
+        self.dialog.useAlternateSeek = True
+        self.dialog.syncRows = mock.Mock()
+        # Video duration is 1_000_000ms; place playhead 6s before end so clamped +10s lands 1s ahead (< 2s window).
+        self.dialog._duration = 1_000_000
+        self.dialog.offset = 994_000
+        self.player.position = 994.0
+        self.patch(util.addonSettings, 'altseekValidSeekWindow', 2000)
+        ENV.infolabels['Player.ProgressCache'] = '0'
+
+        self.dialog.onClick(self.focus)
+        self.press(RIGHT)
+        self.assertEqual(self.dialog.selectedOffset, 995_000)
+
+        clock.now += 1.5
+        self.dialog.tick()
+
+        self.assertEqual(self.seeks(), [])
+        self.assertFalse(self.dialog._seeking)
+        self.assertIsNone(self.dialog.autoSeekTimeout)
+
     def test_holding_right_on_osd_timeline_throttles_fast_repeats(self):
         clock = self.clock(1000.0)
         self.dialog.onClick(self.focus)

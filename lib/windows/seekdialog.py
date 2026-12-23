@@ -2162,6 +2162,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self._seeking = True
         self._seekingWithoutOSD = without_osd
 
+        if preview:
+            # Disarm any pending keyboard auto-seek before mouse hover overwrites selectedOffset.
+            self.resetAutoSeekTimer(None)
+            self._delayedSeekTimeout = None
+
         self.selectedOffset = int((x - self.BAR_X) / float(self.SEEK_IMAGE_WIDTH) * self.duration)
         if not preview:
             self.doSeek()
