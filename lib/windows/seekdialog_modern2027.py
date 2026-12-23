@@ -1552,11 +1552,14 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
         layout_controls = getattr(self, '_layoutControls', None)
         if layout_controls:
+            # elapsed (211), remaining (212) and timeline_group (101) sit inside parent groups
+            # that already carry the horizontal x_offset on ultrawide displays; seekbar (213)
+            # sits directly under the unshifted fullscreen wrapper (802).
             for key, x in (
-                ('elapsed', util.hxi(elapsed_right)),
-                ('remaining', util.hxi(remaining_x)),
+                ('elapsed', util.hscalei(elapsed_right)),
+                ('remaining', util.hscalei(remaining_x)),
                 ('seekbar', scaled_bar_x),
-                ('timeline_group', scaled_bar_x),
+                ('timeline_group', util.hscalei(bar_x)),
             ):
                 ctrl, y = layout_controls[key]
                 ctrl.setPosition(x, y)

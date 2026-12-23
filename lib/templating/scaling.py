@@ -412,7 +412,7 @@ def _scale_existing_zoom(ctrl, v_ratio):
     return scaled
 
 
-def _zoom_text_control_v(ctrl, v_ratio, parent_w):
+def _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h):
     if _scale_existing_zoom(ctrl, v_ratio):
         return
 
@@ -425,11 +425,30 @@ def _zoom_text_control_v(ctrl, v_ratio, parent_w):
     if ctrl.find("bottom") is not None:
         return
 
-    y_val = _parse_num(ctrl.findtext("posy"))
-    if y_val is None:
-        y_val = _parse_num(ctrl.findtext("top"))
-    if y_val is None:
+    py_text = ctrl.findtext("posy")
+    top_text = ctrl.findtext("top")
+    y_val = None
+    if py_text is not None:
+        mr = _RIGHT_R_RE.match(py_text)
+        if mr:
+            if parent_h is None:
+                return
+            y_val = parent_h - float(mr.group(1))
+        else:
+            y_val = _parse_num(py_text)
+    elif top_text is not None:
+        mr = _RIGHT_R_RE.match(top_text)
+        if mr:
+            if parent_h is None:
+                return
+            y_val = parent_h - float(mr.group(1))
+        else:
+            y_val = _parse_num(top_text)
+    else:
         y_val = 0.0
+
+    if y_val is None:
+        return
 
     w_el = ctrl.find("width")
     w_text = (w_el.text or "").strip() if w_el is not None else ""
@@ -494,25 +513,33 @@ def _zoom_text_control_v(ctrl, v_ratio, parent_w):
     ctrl.insert(0, anim)
 
 
-def _transform_control_v(ctrl, v_ratio, parent_w):
+def _transform_control_v(ctrl, v_ratio, parent_w, parent_h):
     _scale_borders(ctrl, 1.0, v_ratio)
 
     ctype = ctrl.get("type")
     if ctype in ("label", "textbox"):
-        _zoom_text_control_v(ctrl, v_ratio, parent_w)
+        _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h)
         return
 
     own_w = _parse_num(ctrl.findtext("width"))
+    own_h = _parse_num(ctrl.findtext("height"))
     child_parent_w = own_w if own_w is not None else parent_w
+    child_parent_h = own_h if own_h is not None else parent_h
 
     for layout_tag in ("itemlayout", "focusedlayout"):
         for layout in ctrl.findall(layout_tag):
             lw = _parse_num(layout.get("width"))
+            lh = _parse_num(layout.get("height"))
             for child in layout.findall("control"):
-                _transform_control_v(child, v_ratio, lw if lw is not None else child_parent_w)
+                _transform_control_v(
+                    child,
+                    v_ratio,
+                    lw if lw is not None else child_parent_w,
+                    lh if lh is not None else child_parent_h,
+                )
 
     for child in ctrl.findall("control"):
-        _transform_control_v(child, v_ratio, child_parent_w)
+        _transform_control_v(child, v_ratio, child_parent_w, child_parent_h)
 
 
 def apply_aspect_scaling(xml_text, resolution, needs_scaling=True):
@@ -539,7 +566,7 @@ def apply_aspect_scaling(xml_text, resolution, needs_scaling=True):
             _transform_control_h(child, h_ratio, x_offset, shifted=False, parent_w=aspectratio.REF_W)
     elif v_ratio < 1.0:
         for child in controls.findall("control"):
-            _transform_control_v(child, v_ratio, parent_w=aspectratio.REF_W)
+            _transform_control_v(child, v_ratio, parent_w=aspectratio.REF_W, parent_h=aspectratio.REF_H)
 
     header = ""
     if xml_text.lstrip().startswith("<?xml"):

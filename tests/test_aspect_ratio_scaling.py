@@ -5,6 +5,7 @@ Non-16:9 aspect ratio scaling across themes (both < 16:9 such as 16:10/4:3 and >
 from __future__ import absolute_import
 
 import copy
+import os
 from unittest import mock
 import xml.etree.ElementTree as ET
 
@@ -162,13 +163,44 @@ class Non16x9TemplateCompilationTest(KodiTestCase):
         target = self.mktemp()
         themes = ("classic", "modern", "modern-colored", "modern-dotted", "modern-2027", "modern-2027-compact")
         resolutions = ((1920, 1080), (1920, 1200), (1440, 1080), (2560, 1080), (3840, 1080))
+        engine = make_engine(target)
+        templates = sorted(
+            f[len("script-plex-"):-len(".xml.tpl")]
+            for f in os.listdir(engine.template_dir)
+            if f.startswith("script-plex-") and f.endswith(".xml.tpl")
+        )
+        self.assertIn("episodes", templates)
         for theme in themes:
+            engine.prepare_loader([engine.custom_template_dir] + engine.theme_dirs(theme) + [engine.template_dir])
             for res in resolutions:
-                for tpl in ("home", "posters", "pre_play", "options_dialog", "settings_select_dialog"):
+                w, h = res
+                engine.context = copy.deepcopy(TEMPLATE_CONTEXTS)
+                engine.context["core"]["resolution"] = [w, h]
+                engine.context["core"]["needs_scaling"] = aspectratio.needs_scaling(w, h)
+                data = prepare_template_data(theme, engine.context)
+                for tpl in templates:
                     with self.subTest(theme=theme, res=res, tpl=tpl):
-                        xml = _compile_window(target, theme, tpl, res)
+                        xml = engine.compile("script-plex-{}.xml.tpl".format(tpl), data)
                         root = ET.fromstring(xml)
                         self.assertEqual(root.tag, "window")
+
+    def test_bottom_relative_posy_text_zoom_uses_parent_height_origin(self):
+        target = self.mktemp()
+        for tpl in ("music_player", "music_current_playlist"):
+            xml = _compile_window(target, "modern-2027", tpl, (1440, 1080))
+            root = ET.fromstring(xml)
+            r_labels = [
+                ctrl for ctrl in root.iter("control")
+                if ctrl.get("type") == "label" and (ctrl.findtext("posy") or "").endswith("r")
+            ]
+            self.assertTrue(r_labels, "expected bottom-relative labels in {}".format(tpl))
+            for lbl in r_labels:
+                r_val = float(lbl.findtext("posy")[:-1])
+                expected_y = 1080.0 - r_val
+                anim = lbl.find("animation[@effect='zoom']")
+                self.assertIsNotNone(anim)
+                _, cy = [float(v) for v in anim.get("center").split(",")]
+                self.assertAlmostEqual(cy, expected_y, places=2, msg=tpl)
 
 
 class DynamicDialogScalingTest(KodiTestCase):
@@ -246,3 +278,60 @@ class DynamicDialogScalingTest(KodiTestCase):
         self.assertEqual(panel_x, util.hxi(325))
         self.assertEqual(panel_w, util.hscalei(dlg.PANEL_WIDTH))
         self.assertEqual(panel_y + panel_h, 1056)
+
+    def test_modern2027_seek_dialog_inline_layout_aligns_with_2560x1080_parent_offsets(self):
+        from lib.windows import seekdialog_modern2027
+
+        target = self.mktemp()
+        xml = _compile_window(target, "modern-2027", "seek_dialog", (2560, 1080))
+        root = ET.fromstring(xml)
+        parent_map = {c: p for p in root.iter() for c in p}
+
+        def parent_x_offset(cid):
+            el = root.find(".//control[@id='{}']".format(cid))
+            self.assertIsNotNone(el, "missing control {}".format(cid))
+            total = 0.0
+            cur = parent_map.get(el)
+            while cur is not None and cur.tag == "control":
+                px = cur.findtext("posx")
+                if px:
+                    total += float(px)
+                cur = parent_map.get(cur)
+            return total
+
+        self._set_resolution(2560, 1080)
+        dlg = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
+        props = {'nav.previous': '1', 'nav.next': '1', 'nav.vs10': '1', 'nav.quick_subtitles': '1'}
+        dlg.getProperty = lambda k: props.get(k, '')
+        dlg._duration = 1_000_000
+        dlg._lastInlineLayout = None
+        dlg._barWidths = {}
+        ctrls = {k: mock.Mock() for k in ('elapsed', 'remaining', 'seekbar', 'timeline_group',
+                                          'track', 'timeline_btn', 'glow', 'seekbar_ctrl', 'pos_ctrl', 'cache_ctrl')}
+        dlg._layoutControls = {
+            'elapsed': (ctrls['elapsed'], 10),
+            'remaining': (ctrls['remaining'], 10),
+            'seekbar': (ctrls['seekbar'], 20),
+            'timeline_group': (ctrls['timeline_group'], 20),
+            'track': ctrls['track'],
+            'timeline_btn': ctrls['timeline_btn'],
+            'glow': ctrls['glow'],
+        }
+        dlg.seekbarControl = ctrls['seekbar_ctrl']
+        dlg.positionControl = ctrls['pos_ctrl']
+        dlg.cacheControl = ctrls['cache_ctrl']
+
+        dlg.updateInlineLayout()
+
+        bar_x, bar_right, bar_w, elapsed_right, remaining_x = dlg.computeInlineLayout(3, 3, long_times=False)
+        for key, cid, expected_screen_x in (
+            ('elapsed', dlg.ELAPSED_GROUP_ID, util.hxi(elapsed_right)),
+            ('remaining', dlg.REMAINING_GROUP_ID, util.hxi(remaining_x)),
+            ('seekbar', dlg.SEEKBAR_GROUP_ID, util.hxi(bar_x)),
+            ('timeline_group', dlg.TIMELINE_GROUP_ID, util.hxi(bar_x)),
+        ):
+            set_x = ctrls[key].setPosition.call_args.args[0]
+            self.assertEqual(int(round(parent_x_offset(cid) + set_x)), expected_screen_x, key)
+        self.assertEqual(dlg.BAR_X, util.hxi(bar_x))
+        self.assertEqual(dlg.BAR_RIGHT, util.hxi(bar_right))
+        self.assertEqual(dlg.SEEK_IMAGE_WIDTH, util.hscalei(bar_w))
