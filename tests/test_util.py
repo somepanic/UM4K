@@ -216,9 +216,10 @@ class ScalingTest(KodiTestCase):
     def test_v_ar_ratio_is_one_for_16_9(self):
         from lib import aspectratio
         self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(1920, 1080))
-        # taller than 16:9 -> shrink; wider (ultrawide) -> grow
+        # taller than 16:9 -> shrink vertically; wider (ultrawide) -> keep vertical at 1.0 and shrink horizontally
         self.assertLess(aspectratio.v_ar_ratio(1280, 1024), 1.0)
-        self.assertGreater(aspectratio.v_ar_ratio(2560, 1080), 1.0)
+        self.assertAlmostEqual(1.0, aspectratio.v_ar_ratio(2560, 1080))
+        self.assertLess(aspectratio.h_ar_ratio(2560, 1080), 1.0)
 
 
 class ProgressImageTest(KodiTestCase):
@@ -421,3 +422,44 @@ class KodiSourcesTest(KodiTestCase):
     def tearDown(self):
         del util.KODI_SOURCES[:]
         KodiTestCase.tearDown(self)
+
+
+class PlatformFlavorTest(KodiTestCase):
+    def test_libreelec_detected_from_os_release(self):
+        os_release = 'NAME="LibreELEC"\nID="libreelec"\nVERSION="12.2.1"\n'
+        with mock.patch("builtins.open", mock.mock_open(read_data=os_release)), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertTrue(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_libreelec_does_not_spawn_subprocess_when_os_release_missing(self):
+        with mock.patch("builtins.open", side_effect=OSError), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertFalse(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_non_libreelec_returns_false(self):
+        os_release = 'NAME="Debian GNU/Linux"\nID=debian\n'
+        with mock.patch("builtins.open", mock.mock_open(read_data=os_release)), \
+                mock.patch.object(util.subprocess, "check_output") as run_cmd:
+            self.assertFalse(util.getLibreELEC())
+        run_cmd.assert_not_called()
+
+    def test_platform_flavor_and_elec_helpers(self):
+        cases = (
+            (True, False, False, "CoreELEC", True, True),
+            (False, True, False, "LibreELEC", True, False),
+            (False, False, True, "LG WebOS", False, True),
+            (False, False, False, "default", False, False),
+        )
+        for ce, le, webos, expected_flavor, expected_elec, expected_alt in cases:
+            with self.subTest(expected=expected_flavor), \
+                    mock.patch.object(util, "platform", "Linux"), \
+                    mock.patch.object(util, "getCoreELEC", return_value=ce), \
+                    mock.patch.object(util, "getLibreELEC", return_value=le), \
+                    mock.patch.object(util, "getWebOS", return_value=webos):
+                flavor = util.getPlatformFlavor()
+                self.assertEqual(flavor, expected_flavor)
+                with mock.patch.object(util, "platformFlavor", flavor):
+                    self.assertEqual(util.isELEC(), expected_elec)
+                self.assertEqual(util.isAltSeekRecommended(flavor), expected_alt)
