@@ -158,6 +158,8 @@ class SearchDialog(kodigui.BaseDialog, windowutils.UtilMixin, windowutils.Sideba
                 # the Modern (2027) grid: Open from, for a card with copies or versions (openFrom())
                 if self.openFrom():
                     return
+            elif self.scrollSidebar(action):
+                return
             elif action in (xbmcgui.ACTION_MOVE_DOWN, xbmcgui.ACTION_MOVE_UP):
                 if self._skipEmptyRow(action):
                     return
