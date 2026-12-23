@@ -1377,24 +1377,24 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.skipByOffset(chapter.startTime() - lastSelectedOffset, without_osd=without_osd)
         return True
 
-    def skipForward(self, without_osd=False, immediate=False, auto_seek=None):
-        self.skipByStep("positive", without_osd, immediate=immediate, auto_seek=auto_seek)
+    def skipForward(self, without_osd=False, immediate=False):
+        self.skipByStep("positive", without_osd, immediate=immediate)
 
-    def skipBack(self, without_osd=False, immediate=False, auto_seek=None):
-        self.skipByStep("negative", without_osd, immediate=immediate, auto_seek=auto_seek)
+    def skipBack(self, without_osd=False, immediate=False):
+        self.skipByStep("negative", without_osd, immediate=immediate)
 
-    def skipByStep(self, direction="positive", without_osd=False, immediate=False, auto_seek=None):
+    def skipByStep(self, direction="positive", without_osd=False, immediate=False):
         step = self.determineSkipStep(direction)
-        self.skipByOffset(step, without_osd, immediate=immediate, auto_seek=auto_seek)
+        self.skipByOffset(step, without_osd, immediate=immediate)
 
-    def skipByOffset(self, offset, without_osd=False, immediate=False, auto_seek=None):
+    def skipByOffset(self, offset, without_osd=False, immediate=False):
         self.cancelMarkerTimerForSeek()
 
         if offset is not None:
             if not self.seekByOffset(offset, without_osd=without_osd):
                 return
 
-        if self.useAutoSeek if auto_seek is None else auto_seek:
+        if self.useAutoSeek:
             self.delayedSeek()
         elif immediate:
             self._performSeek()
@@ -2161,6 +2161,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         self._seeking = True
         self._seekingWithoutOSD = without_osd
+
+        if preview:
+            # Disarm any pending keyboard auto-seek before mouse hover overwrites selectedOffset.
+            self.resetAutoSeekTimer(None)
+            self._delayedSeekTimeout = None
 
         self.selectedOffset = int((x - self.BAR_X) / float(self.SEEK_IMAGE_WIDTH) * self.duration)
         if not preview:
