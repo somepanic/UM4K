@@ -511,6 +511,7 @@ class MyPlexAccount(object):
             # Unexpected error, keep using whatever we read from the registry
             util.WARN_LOG("Unexpected response from plex.tv ({0}), switching to OFFLINE mode".format(status))
             self.isOffline = True
+            self.isExpired = False
             # consider a single, unprotected user authenticated
             if not self.isAuthenticated and not self.isProtected:
                 self.isAuthenticated = True
@@ -583,6 +584,7 @@ class MyPlexAccount(object):
 
     def validateToken(self, token, switch_user=False, force_resource_refresh=False):
         self.authToken = token
+        self.isExpired = False
         self.switchUser = switch_user
         self.forceResourceRefresh = force_resource_refresh
 

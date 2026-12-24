@@ -225,6 +225,51 @@ class AnswerTest(PlexTvTestCase):
 
         self.account.signOut.assert_not_called()
 
+    def test_token_change_after_request_construction_still_records_request_header_token(self):
+        orig_request = myplexmanager.myplexrequest.MyPlexRequest
+
+        def switching_request(path):
+            req = orig_request(path)
+            self.account.authToken = 'replacement-token'
+            return req
+
+        manager = myplexmanager.MyPlexManager()
+        with mock.patch.object(myplexmanager.myplexrequest, 'MyPlexRequest', side_effect=switching_request):
+            manager.refreshResources()
+        (request, context), _ = self.app.startRequest.call_args
+
+        self.assertEqual(context.requestToken, 'account-token')
+        request.onResponse(Event(401), context)
+
+        self.account.signOut.assert_not_called()
+        self.servers.updateFromConnectionType.assert_not_called()
+
+    def test_stale_resources_200_does_not_overwrite_cache_or_servers(self):
+        pnUtil.INTERFACE.setRegistry('mpaResources', container(FRIEND), 'xml_cache')
+        manager = myplexmanager.MyPlexManager()
+        manager.refreshResources()
+        (request, context), _ = self.app.startRequest.call_args
+        self.account.authToken = 'newer-token'
+
+        request.onResponse(Event(200, container(DEN)), context)
+
+        self.assertEqual(pnUtil.INTERFACE.getRegistry('mpaResources', None, 'xml_cache'), container(FRIEND))
+        self.servers.updateFromConnectionType.assert_not_called()
+        self.app.trigger.assert_not_called()
+        self.assertFalse(manager.gotResources)
+
+    def test_stale_resources_error_does_not_touch_servers(self):
+        pnUtil.INTERFACE.setRegistry('mpaResources', container(FRIEND), 'xml_cache')
+        manager = myplexmanager.MyPlexManager()
+        manager.refreshResources()
+        (request, context), _ = self.app.startRequest.call_args
+        self.account.authToken = 'newer-token'
+
+        request.onResponse(Event(503), context)
+
+        self.servers.updateFromConnectionType.assert_not_called()
+        self.servers.resourcesUnavailable.assert_not_called()
+
 
 class ServerTest(PlexTvTestCase):
     def server(self, xml):

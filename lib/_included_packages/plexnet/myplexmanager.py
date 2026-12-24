@@ -38,7 +38,7 @@ class MyPlexManager(object):
         request = myplexrequest.MyPlexRequest("/pms/resources")
         context = request.createRequestContext("resources", callback.Callable(self.onResourcesResponse),
                                                timeout=util.PLEXTV_TIMEOUT)
-        context.requestToken = plexapp.ACCOUNT.authToken
+        context.requestToken = request.session.headers.get("X-Plex-Token")
 
         if plexapp.ACCOUNT.isSecure:
             request.addParam("includeHttps", "1")
@@ -46,6 +46,10 @@ class MyPlexManager(object):
         util.APP.startRequest(request, context)
 
     def onResourcesResponse(self, request, response, context):
+        if context is not None and 'requestToken' in context and context.requestToken != plexapp.ACCOUNT.authToken:
+            util.DEBUG_LOG("Ignoring stale plex.tv resources response after account change")
+            return
+
         servers = []
 
         response.parseResponse()

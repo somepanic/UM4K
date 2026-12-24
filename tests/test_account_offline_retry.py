@@ -13,6 +13,7 @@ which would sign out under a screen in use. Ported from Plex Uno 404e8e8a.
 
 from __future__ import absolute_import
 
+import contextlib
 import time
 
 import requests
@@ -487,32 +488,60 @@ class OfflineRecoveryBehaviorTest(KodiTestCase):
         fake_timer = mock.Mock(is_alive=mock.Mock(return_value=False))
         fake_bg = mock.Mock(_winID=10000)
 
-        with mock.patch.object(app_main.util.MONITOR, "abortRequested", return_value=False), \
-                mock.patch.object(app_main.providers, "start", side_effect=[True, False]) as start_mock, \
-                mock.patch.object(app_main, "BACKGROUND", fake_bg), \
-                mock.patch.object(app_main, "background", mock.Mock()), \
-                mock.patch.object(app_main, "exit_timer", fake_timer), \
-                mock.patch.object(app_main.plex, "CallbackEvent", return_value=mock.Mock(wait=mock.Mock())), \
-                mock.patch.object(app_main.home.HomeWindow, "create") as home_create, \
-                mock.patch.object(app_main.windowutils, "shutdownHome"), \
-                mock.patch.object(plexapp, "ACCOUNT", fake_account), \
-                mock.patch.object(plexapp, "SERVERMANAGER", fake_sm), \
-                mock.patch.object(pnUtil, "LOCAL_MODE", False), \
-                mock.patch.object(app_main, "waitForThreads"), \
-                mock.patch.object(app_main.dcm, "storeDataCache"), \
-                mock.patch.object(app_main.dcm, "deinit"), \
-                mock.patch.object(app_main.player, "shutdown"), \
-                mock.patch.object(app_main.playback_sync, "shutdown"), \
-                mock.patch.object(app_main.util, "CRON", mock.Mock()), \
-                mock.patch.object(app_main.backgroundthread.BGThreader, "shutdown"), \
-                mock.patch.object(app_main.util, "shutdown"), \
-                mock.patch.object(pnUtil, "INTERFACE", mock.Mock()), \
-                mock.patch.object(pnUtil, "APP", mock.Mock()):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(app_main.util.MONITOR, "abortRequested", return_value=False))
+            start_mock = stack.enter_context(
+                mock.patch.object(app_main.providers, "start", side_effect=[True, False])
+            )
+            stack.enter_context(mock.patch.object(app_main, "BACKGROUND", fake_bg))
+            stack.enter_context(mock.patch.object(app_main, "background", mock.Mock()))
+            stack.enter_context(mock.patch.object(app_main, "exit_timer", fake_timer))
+            stack.enter_context(
+                mock.patch.object(app_main.plex, "CallbackEvent", return_value=mock.Mock(wait=mock.Mock()))
+            )
+            home_create = stack.enter_context(mock.patch.object(app_main.home.HomeWindow, "create"))
+            stack.enter_context(mock.patch.object(app_main.windowutils, "shutdownHome"))
+            stack.enter_context(mock.patch.object(plexapp, "ACCOUNT", fake_account))
+            stack.enter_context(mock.patch.object(plexapp, "SERVERMANAGER", fake_sm))
+            stack.enter_context(mock.patch.object(pnUtil, "LOCAL_MODE", False))
+            stack.enter_context(mock.patch.object(app_main, "waitForThreads"))
+            stack.enter_context(mock.patch.object(app_main.dcm, "storeDataCache"))
+            stack.enter_context(mock.patch.object(app_main.dcm, "deinit"))
+            stack.enter_context(mock.patch.object(app_main.player, "shutdown"))
+            stack.enter_context(mock.patch.object(app_main.playback_sync, "shutdown"))
+            stack.enter_context(mock.patch.object(app_main.util, "CRON", mock.Mock()))
+            stack.enter_context(mock.patch.object(app_main.backgroundthread.BGThreader, "shutdown"))
+            stack.enter_context(mock.patch.object(app_main.util, "shutdown"))
+            stack.enter_context(mock.patch.object(pnUtil, "INTERFACE", mock.Mock()))
+            stack.enter_context(mock.patch.object(pnUtil, "APP", mock.Mock()))
             app_main._main()
 
         self.assertEqual(start_mock.call_count, 2)
         home_create.assert_not_called()
         fake_timer.start.assert_not_called()
+
+    def test_replacement_token_entering_offline_mode_clears_previous_expiry(self):
+        with mock.patch.object(pnUtil.APP, "clearInitializer"), \
+                mock.patch.object(pnUtil.APP, "trigger"), \
+                mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(self.account, "saveState"):
+            self.account.onAccountResponse(None, response(422), context(background=False))
+
+        self.assertTrue(self.account.isExpired)
+        self.assertIsNone(self.account.authToken)
+
+        with mock.patch.object(pnUtil.APP, "startRequest") as start_req, \
+                mock.patch.object(pnUtil.APP, "clearInitializer"), \
+                mock.patch.object(pnUtil.APP, "trigger"), \
+                mock.patch.object(self.account, "scheduleOfflineRetry"):
+            self.account.validateToken("replacement-token", force_resource_refresh=True)
+            self.assertFalse(self.account.isExpired)
+            (_, req_ctx, _), _ = start_req.call_args
+            self.account.onAccountResponse(None, response(503), req_ctx)
+
+        self.assertEqual(self.account.authToken, "replacement-token")
+        self.assertTrue(self.account.isOffline)
+        self.assertFalse(self.account.isExpired)
 
     def test_legacy_home_options_list_fits_all_plex_user_menu_rows(self):
         import xml.etree.ElementTree as ET
