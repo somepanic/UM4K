@@ -822,10 +822,11 @@ model = None
 CE_U3K_SB_LAV_MIN = 20251220132748  # B9
 CE_AVD_SB_LAV_MIN = 20251221124544  # R2
 CE_P3I_EMBED_FIXED = 20260204135007 # T2
+CE_SAMURIHL_EMBED_FIXED = 20261214203339  # RC1
 CE_SB_LAV_SWITCH = False
 CE_NEEDS_EMBEDDED_SEEKBACK = True
 CE_NEEDS_HOME_ON_SCREENSAVER = True
-CE_VS10 = False  # VS10 output mode switching (CoreELEC Amlogic builds: U3k, avdvplus, p3i)
+CE_VS10 = False  # VS10 output mode switching (CoreELEC Amlogic builds: U3k, avdvplus, p3i, CPM, samurihl)
 
 def getCoreELEC():
     global platform, device, platform_version, vendor, model, CE_SB_LAV_SWITCH, CE_NEEDS_EMBEDDED_SEEKBACK, \
@@ -864,6 +865,16 @@ def getCoreELEC():
             elif "CPM" in stdout:
                 CE_VS10 = True
                 LOG("CoreELEC CPM build found. VS10 mode switching available.")
+
+            elif "samurihl" in stdout:
+                CE_VS10 = True
+                LOG("CoreELEC samurihl build found. VS10 mode switching available.")
+                try:
+                    CE_NEEDS_EMBEDDED_SEEKBACK = int(stdout.split("samurihl_")[-1]) < CE_SAMURIHL_EMBED_FIXED
+                    if not CE_NEEDS_EMBEDDED_SEEKBACK:
+                        LOG("CoreELEC samurihl build with built-in embedded subtitle fix found. Disabling our fix.")
+                except ValueError:
+                    pass
 
             platform = "Linux"
             try:
