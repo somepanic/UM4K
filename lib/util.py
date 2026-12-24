@@ -823,6 +823,7 @@ CE_U3K_SB_LAV_MIN = 20251220132748  # B9
 CE_AVD_SB_LAV_MIN = 20251221124544  # R2
 CE_P3I_EMBED_FIXED = 20260204135007 # T2
 CE_SAMURIHL_EMBED_FIXED = 20261214203339  # RC1
+CE_SAMURIHL_VS10_MIN = 20261223223935  # RC5+ (strictly after RC4 20261223223934)
 CE_SB_LAV_SWITCH = False
 CE_NEEDS_EMBEDDED_SEEKBACK = True
 CE_NEEDS_HOME_ON_SCREENSAVER = True
@@ -867,10 +868,12 @@ def getCoreELEC():
                 LOG("CoreELEC CPM build found. VS10 mode switching available.")
 
             elif "samurihl" in stdout:
-                CE_VS10 = True
-                LOG("CoreELEC samurihl build found. VS10 mode switching available.")
                 try:
-                    CE_NEEDS_EMBEDDED_SEEKBACK = int(stdout.split("samurihl_")[-1]) < CE_SAMURIHL_EMBED_FIXED
+                    build_ts = int(stdout.split("samurihl_")[-1])
+                    CE_VS10 = build_ts >= CE_SAMURIHL_VS10_MIN
+                    if CE_VS10:
+                        LOG("CoreELEC samurihl build found. VS10 mode switching available.")
+                    CE_NEEDS_EMBEDDED_SEEKBACK = build_ts < CE_SAMURIHL_EMBED_FIXED
                     if not CE_NEEDS_EMBEDDED_SEEKBACK:
                         LOG("CoreELEC samurihl build with built-in embedded subtitle fix found. Disabling our fix.")
                 except ValueError:

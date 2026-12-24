@@ -490,8 +490,8 @@ class PlatformFlavorTest(KodiTestCase):
                 "needs_home_on_screensaver": util.CE_NEEDS_HOME_ON_SCREENSAVER,
             }
 
-    def test_samurihl_rc1_and_later_enables_vs10_and_disables_embedded_seekback(self):
-        for ts in ("20261214203339", "20261223223934"):
+    def test_samurihl_rc5_and_later_enables_vs10_and_disables_embedded_seekback(self):
+        for ts in ("20261223223935", "20261226120000"):
             with self.subTest(timestamp=ts):
                 result = self._run_get_coreelec(
                     f"CoreELEC (samurihl): 22.0-Piers-samurihl_{ts}\n"
@@ -503,12 +503,25 @@ class PlatformFlavorTest(KodiTestCase):
                 self.assertFalse(result["sb_lav_switch"])
                 self.assertTrue(result["needs_home_on_screensaver"])
 
-    def test_samurihl_pre_rc1_keeps_embedded_seekback_enabled(self):
+    def test_samurihl_rc1_through_rc4_disables_embedded_seekback_without_vs10(self):
+        for ts in ("20261214203339", "20261223223934"):
+            with self.subTest(timestamp=ts):
+                result = self._run_get_coreelec(
+                    f"CoreELEC (samurihl): 22.0-Piers-samurihl_{ts}\n"
+                )
+                self.assertTrue(result["detected"])
+                self.assertEqual(result["platform_version"], f"22.0-Piers-samurihl_{ts}")
+                self.assertFalse(result["vs10"])
+                self.assertFalse(result["needs_embedded_seekback"])
+                self.assertFalse(result["sb_lav_switch"])
+                self.assertTrue(result["needs_home_on_screensaver"])
+
+    def test_samurihl_pre_rc1_keeps_embedded_seekback_and_disables_vs10(self):
         result = self._run_get_coreelec(
             "CoreELEC (samurihl): 22.0-Piers-samurihl_20261214203338\n"
         )
         self.assertTrue(result["detected"])
-        self.assertTrue(result["vs10"])
+        self.assertFalse(result["vs10"])
         self.assertTrue(result["needs_embedded_seekback"])
         self.assertFalse(result["sb_lav_switch"])
         self.assertTrue(result["needs_home_on_screensaver"])
@@ -518,7 +531,7 @@ class PlatformFlavorTest(KodiTestCase):
             "CoreELEC (samurihl): 22.0-Piers-samurihl-dev\n"
         )
         self.assertTrue(result["detected"])
-        self.assertTrue(result["vs10"])
+        self.assertFalse(result["vs10"])
         self.assertTrue(result["needs_embedded_seekback"])
         self.assertFalse(result["sb_lav_switch"])
         self.assertTrue(result["needs_home_on_screensaver"])
