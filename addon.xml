@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.16"
+       version="2.1.17"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,9 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Skin fonts: Resolve skin XML include definitions (with param defaults, $PARAM overrides, nested includes, Kodi depth-first precedence, .ttf validation, and case-insensitive font lookups) and full VFS/filesystem font paths (special:// and resource://) so skins such as Arctic Fuse 3 keep their real fonts instead of falling back to 32 px Arial.
+- Plex sign-in recovery: Prompt to sign in again instead of showing "No Servers Found" when plex.tv rejects a saved token (422 on /users/account or 401/403 on /pms/resources), discard stale resource responses across token changes, clear expiry on replacement tokens and offline fallback, and guard startup and Home against an already-expired session.
+- CoreELEC samurihl builds: Detect samurihl CoreELEC builds for VS10 and embedded subtitle fixes, and gate VS10 mode switching to RC5 and later.
 - Aspect ratio scaling: Support non-16:9 displays (4:3, 16:10, 21:9, 32:9) across all themes with properly scaled layouts, dialogs, posters, ultrawide seekbar alignment, bottom-relative text zoom origins, and Classic episodes template compilation.
 - Modern (2027) and Compact sidebar: Replace the sidebar list container with a virtualized button grouplist so holding Up or Down steps cleanly 1:1 with no extra clicks, supports unlimited libraries, and keeps compiled XML and control counts lean (THEME_VERSION 209).
 - Plex offline mode recovery: Use full plex.tv timeout when reconnecting, enter offline mode with background retry on startup timeout, reload Home live when back online, reset authentication state cleanly on sign-out, and prevent false online recovery events on 401/403.
