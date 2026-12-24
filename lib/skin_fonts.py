@@ -16,6 +16,7 @@ from __future__ import absolute_import
 
 import collections
 import copy
+import html
 import json
 import math
 import re
@@ -56,6 +57,8 @@ _line_heights = {}  # type: dict
 
 # Matches <include ... file=...> tags so unrelated include files can skip XML parsing unless they load sub-files
 _INCLUDE_FILE_RE = re.compile(r"<include\b[^>]*\bfile\s*=")
+# Matches <include ... name="..."> definitions so skipped files are indexed once and never re-read
+_INCLUDE_NAME_RE = re.compile(r"""<include\b[^>]*\bname\s*=\s*(['"])([^'"]+)\1""")
 
 
 def _number(text, default, kind=float):
@@ -197,14 +200,15 @@ class _SkinIncludes(object):
     Lazy loader for the active skin's <include> definitions, preserving Kodi's DFS first-definition-wins order.
 
     Entries in _entries are either parsed {name: (body_elements, default_params)} dicts or unparsed VFS file
-    paths. Unrelated files are skipped without XML parsing unless they define the requested include or pull in
-    further files.
+    paths. Files are marked processed only when visited (matching Kodi's recursive Load_Internal) and skipped
+    files without nested file includes are indexed once in _deferred_files so each file is read at most once.
     """
 
     def __init__(self, xml_folder):
         self._folder = xml_folder
         self._entries = []
-        self._seen_paths = set()
+        self._processed_paths = set()
+        self._deferred_files = {}
         self._initialized = False
 
     def _ensure_initialized(self):
@@ -213,7 +217,6 @@ class _SkinIncludes(object):
         self._initialized = True
         root_path = self._resolve_file_path("Includes.xml")
         if root_path:
-            self._seen_paths.add(root_path)
             self._entries.append(root_path)
 
     def _resolve_file_path(self, filename):
@@ -230,8 +233,7 @@ class _SkinIncludes(object):
         """Queue an include file referenced via <include file="..."/> (after Includes.xml, as Kodi does)."""
         self._ensure_initialized()
         path = self._resolve_file_path(filename)
-        if path and path not in self._seen_paths:
-            self._seen_paths.add(path)
+        if path and path not in self._processed_paths:
             self._entries.append(path)
 
     def _parse_include_text(self, text):
@@ -261,11 +263,10 @@ class _SkinIncludes(object):
                 if not cond:
                     continue
                 sub_path = self._resolve_file_path(child.get("file"))
-                if sub_path and sub_path not in self._seen_paths:
+                if sub_path and sub_path not in self._processed_paths:
                     if current_defs:
                         chunks.append(current_defs)
                         current_defs = {}
-                    self._seen_paths.add(sub_path)
                     chunks.append(sub_path)
         if current_defs:
             chunks.append(current_defs)
@@ -281,21 +282,41 @@ class _SkinIncludes(object):
                     return entry[target]
                 i += 1
                 continue
+            if entry in self._processed_paths:
+                del self._entries[i]
+                continue
+            deferred = self._deferred_files.get(entry)
+            if deferred is not None:
+                names, text = deferred
+                if target not in names:
+                    i += 1
+                    continue
+                self._deferred_files.pop(entry, None)
+                self._processed_paths.add(entry)
+                self._entries[i:i + 1] = self._parse_include_text(text)
+                continue
             if not xbmcvfs.exists(entry):
-                self._entries[i] = {}
-                i += 1
+                self._processed_paths.add(entry)
+                del self._entries[i]
                 continue
             try:
                 text = _read(entry)
             except Exception:  # noqa: BLE001 - a missing/unreadable include file must not abort lookup
-                self._entries[i] = {}
-                i += 1
+                self._processed_paths.add(entry)
+                del self._entries[i]
                 continue
-            if target not in text and not _INCLUDE_FILE_RE.search(text):
-                i += 1
-                continue
-            replacement = self._parse_include_text(text)
-            self._entries[i:i + 1] = replacement
+            if not _INCLUDE_FILE_RE.search(text):
+                names = frozenset(html.unescape(m.group(2)) for m in _INCLUDE_NAME_RE.finditer(text))
+                if not names:
+                    self._processed_paths.add(entry)
+                    del self._entries[i]
+                    continue
+                if target not in names:
+                    self._deferred_files[entry] = (names, text)
+                    i += 1
+                    continue
+            self._processed_paths.add(entry)
+            self._entries[i:i + 1] = self._parse_include_text(text)
         return None
 
 
@@ -353,7 +374,7 @@ def _resolve_includes(node, includes, active_stack=None, recurse_children=True):
         # Resolve nested includes inside the expanded block with cycle tracking before splicing in
         wrapper = ET.Element("_expanded")
         wrapper[:] = expanded
-        if not _resolve_includes(wrapper, includes, active_stack | {name}, recurse_children=True):
+        if not _resolve_includes(wrapper, includes, active_stack | {name}, recurse_children=recurse_children):
             return False
         resolved_children = list(wrapper)
         node[idx:idx + 1] = resolved_children
@@ -369,10 +390,12 @@ def _parse_fontset_element(fontset, includes=None):
     seen = set()
     for font in fontset.findall("font"):
         name = (font.findtext("name") or "").strip()
-        if name and name.lower() not in seen:
+        filename = (font.findtext("filename") or "").strip()
+        # Kodi skips fonts without a .ttf filename (GUIFontManager::LoadFonts) and keeps the first valid one
+        if name and filename.lower().endswith(".ttf") and name.lower() not in seen:
             seen.add(name.lower())
             # Kodi's own defaults: 20 px, a line spacing of 1 (GUIFontManager::LoadFonts)
-            fonts[name] = Font(_number(font.findtext("size"), 20, int), (font.findtext("filename") or "").strip(),
+            fonts[name] = Font(_number(font.findtext("size"), 20, int), filename,
                                _number(font.findtext("linespacing"), 1.0))
     return fonts
 
@@ -408,17 +431,29 @@ def parse_fontset(text, fontset_id):
     return fonts or {}
 
 
+def _fonts_by_lower(fonts):
+    """{lower font name: (actual name, Font)}, first definition wins (GUIFontManager::GetFont)."""
+    by_lower = {}
+    for actual_name, font in fonts.items():
+        key = actual_name.lower()
+        if key not in by_lower:
+            by_lower[key] = (actual_name, font)
+    return by_lower
+
+
 def substitutions(fonts):
     """{name the skin lacks: the skin's nearest font of the same weight} for the names our templates use."""
     if not fonts:
         return {}
+    by_lower = _fonts_by_lower(fonts)
     result = {}
     for wanted in (REGULAR, BOLD):
-        available = [(fonts[name].size, name) for name in wanted if name in fonts]
+        available = [(by_lower[name.lower()][1].size, by_lower[name.lower()][0])
+                     for name in wanted if name.lower() in by_lower]
         if not available:
             continue
         for name, size in wanted.items():
-            if name not in fonts:
+            if name.lower() not in by_lower:
                 # nearest size; on a tie the smaller font, so text that fit before still fits
                 result[name] = min(available, key=lambda item: (abs(item[0] - size), item[0]))[1]
     return result
@@ -573,8 +608,12 @@ def _font_line_ratios(fonts):
 
 def active_line_heights(fonts, font_map):
     """{name our templates use: the skin's line height for it, in skin pixels}, after font_map's substitutions."""
-    used = {name: fonts[target] for name in DESIGNED_SIZES
-            for target in (font_map.get(name, name),) if target in fonts}
+    by_lower = _fonts_by_lower(fonts)
+    used = {}
+    for name in DESIGNED_SIZES:
+        target = font_map.get(name, name).lower()
+        if target in by_lower:
+            used[name] = by_lower[target][1]
     ratios = _font_line_ratios(used)
     line_heights = {}
     for name, font in used.items():

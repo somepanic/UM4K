@@ -423,6 +423,117 @@ class IncludeResolutionTest(KodiTestCase):
         self.assertEqual(21, fonts["font10"].size)
         self.assertEqual("First.ttf", fonts["font10"].filename)
 
+    def test_depth_first_include_order_when_child_file_also_appears_later_in_parent(self):
+        xml = '<?xml version="1.0" encoding="UTF-8"?><fonts><fontset id="Default"><include>Font_Shared</include></fontset></fonts>'
+        includes_root = ('<?xml version="1.0" encoding="UTF-8"?><includes>'
+                         '<include file="A.xml" /><include file="B.xml" /></includes>')
+        file_a = ('<?xml version="1.0" encoding="UTF-8"?><includes>'
+                  '<include file="B.xml" />'
+                  '<include name="Font_Shared">'
+                  '<font><name>font10</name><filename>A.ttf</filename><size>40</size></font>'
+                  '</include></includes>')
+        file_b = ('<?xml version="1.0" encoding="UTF-8"?><includes>'
+                  '<include name="Font_Shared">'
+                  '<font><name>font10</name><filename>B.ttf</filename><size>21</size></font>'
+                  '</include></includes>')
+        write_skin_font_xml(self, xml)
+        write_skin_file(self, os.path.join("xml", "Includes.xml"), includes_root)
+        write_skin_file(self, os.path.join("xml", "A.xml"), file_a)
+        write_skin_file(self, os.path.join("xml", "B.xml"), file_b)
+        ENV.kodi_settings["lookandfeel.font"] = "Default"
+
+        fonts = skin_fonts.active_fonts()
+        self.assertEqual(21, fonts["font10"].size)
+        self.assertEqual("B.ttf", fonts["font10"].filename)
+
+    def test_case_insensitive_font_names_in_substitutions_and_line_heights(self):
+        xml = ('<?xml version="1.0" encoding="UTF-8"?><fonts><fontset id="Default">'
+               '<font><name>Font10</name><filename>NotoSans-Regular.ttf</filename><size>21</size></font>'
+               '<font><name>font32</name><filename>NotoSans-Regular.ttf</filename><size>32</size></font>'
+               '</fontset></fonts>')
+        write_skin_font_xml(self, xml)
+        write_skin_font(self, "NotoSans-Regular.ttf", NOTO_SANS)
+        ENV.kodi_settings["lookandfeel.font"] = "Default"
+
+        font_map, line_heights = skin_fonts.load_active()
+        self.assertNotIn("font10", font_map)
+        self.assertEqual("Font10", font_map["font8"])
+        self.assertEqual("Font10", font_map["font20"])
+        self.assertAlmostEqual(21 * 1.362, line_heights["font10"], places=1)
+        self.assertAlmostEqual(21 * 1.362, line_heights["font8"], places=1)
+
+    def test_inactive_fontset_inside_top_level_include_does_not_disable_active_fontset(self):
+        xml = '<?xml version="1.0" encoding="UTF-8"?><fonts><include>AllFontsets</include></fonts>'
+        includes = ('<?xml version="1.0" encoding="UTF-8"?><includes>'
+                    '<include name="GoodFonts">'
+                    '<font><name>font10</name><filename>Good.ttf</filename><size>21</size></font>'
+                    '</include>'
+                    '<include name="AllFontsets">'
+                    '<fontset id="Default"><include>GoodFonts</include></fontset>'
+                    '<fontset id="Inactive"><include condition="$EXP[Unknown]">Other</include></fontset>'
+                    '</include></includes>')
+        write_skin_font_xml(self, xml)
+        write_skin_file(self, os.path.join("xml", "Includes.xml"), includes)
+        ENV.kodi_settings["lookandfeel.font"] = "Default"
+
+        fonts = skin_fonts.active_fonts()
+        self.assertEqual(21, fonts["font10"].size)
+        self.assertEqual("Good.ttf", fonts["font10"].filename)
+
+    def test_invalid_font_filename_does_not_override_later_valid_definition(self):
+        xml = ('<?xml version="1.0" encoding="UTF-8"?><fonts><fontset id="Default">'
+               '<include content="FontsWithBadFirst" />'
+               '</fontset></fonts>')
+        includes = ('<?xml version="1.0" encoding="UTF-8"?><includes>'
+                    '<include name="FontsWithBadFirst"><definition>'
+                    '<font><name>font13</name><filename>$PARAM[missing]</filename><size>21</size></font>'
+                    '<font><name>font13</name><filename>NotATtf.otf</filename><size>22</size></font>'
+                    '<font><name>font13</name><filename>Valid.ttf</filename><size>28</size></font>'
+                    '</definition></include></includes>')
+        write_skin_font_xml(self, xml)
+        write_skin_file(self, os.path.join("xml", "Includes.xml"), includes)
+        ENV.kodi_settings["lookandfeel.font"] = "Default"
+
+        fonts = skin_fonts.active_fonts()
+        self.assertEqual(28, fonts["font13"].size)
+        self.assertEqual("Valid.ttf", fonts["font13"].filename)
+
+    def test_skipped_include_files_are_not_reread_on_subsequent_lookups(self):
+        unrelated_tags = []
+        for idx in range(20):
+            fn = "Unrelated_{:02d}.xml".format(idx)
+            write_skin_file(self, os.path.join("xml", fn),
+                            '<?xml version="1.0" encoding="UTF-8"?><includes>'
+                            '<include name="Unused_{0}"><control type="label" /></include></includes>'.format(idx))
+            unrelated_tags.append('<include file="{0}" />'.format(fn))
+        write_skin_file(self, os.path.join("xml", "Includes.xml"),
+                        '<?xml version="1.0" encoding="UTF-8"?><includes>{0}<include file="Fonts_Tail.xml" /></includes>'
+                        .format("".join(unrelated_tags)))
+        tail_defs = "".join(
+            '<include name="Part_{0}"><font><name>font_p{0}</name><filename>Some.ttf</filename><size>{1}</size></font></include>'
+            .format(i, 20 + i) for i in range(5))
+        write_skin_file(self, os.path.join("xml", "Fonts_Tail.xml"),
+                        '<?xml version="1.0" encoding="UTF-8"?><includes>{0}</includes>'.format(tail_defs))
+        font_includes = "".join("<include>Part_{0}</include>".format(i) for i in range(5))
+        write_skin_font_xml(self, '<?xml version="1.0" encoding="UTF-8"?><fonts><fontset id="Default">{0}</fontset></fonts>'
+                            .format(font_includes))
+        ENV.kodi_settings["lookandfeel.font"] = "Default"
+
+        orig_read = skin_fonts._read
+        reads = []
+
+        def counting_read(path, binary=False):
+            reads.append(path)
+            return orig_read(path, binary=binary)
+
+        with mock.patch.object(skin_fonts, "_read", side_effect=counting_read):
+            fonts = skin_fonts.active_fonts()
+
+        self.assertEqual(5, len(fonts))
+        # Font.xml + Includes.xml + 20 unrelated files + Fonts_Tail.xml = 23 reads max (each file read at most once)
+        self.assertEqual(len(reads), len(set(reads)))
+        self.assertLessEqual(len(reads), 23)
+
 
 class LineHeightTest(KodiTestCase):
     def tearDown(self):
