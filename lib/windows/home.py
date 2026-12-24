@@ -2700,6 +2700,8 @@ class HomeWindow(kodigui.BaseWindow, util.CronReceiver, CommonMixin, SpoilersMix
         plexapp.util.APP.on('account:response', self.displayServerAndUser)
         plexapp.util.APP.on('account:online', self.onAccountOnline)
         plexapp.util.APP.on('account:session_ended', self.onSessionEnded)
+        if not plexapp.util.LOCAL_MODE and getattr(plexapp.ACCOUNT, 'isExpired', False):
+            self.onSessionEnded()
         plexapp.util.APP.on('account:verification_required', self.onVerificationRequired)
         plexapp.util.APP.on('sli:reachability:received', self.displayServerAndUser)
         plexapp.util.APP.on('change:hubs_bifurcation_lines', self.updateProperties)

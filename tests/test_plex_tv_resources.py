@@ -68,10 +68,12 @@ class PlexTvTestCase(KodiTestCase):
             authToken='account-token',
             ID='1',
             isSignedIn=True,
+            isOffline=False,
             isAuthenticated=True,
             isActive=lambda: True,
+            signOut=mock.Mock(),
         )
-        self.servers = mock.Mock()
+        self.servers = mock.Mock(selectedServer=None)
         self.app = mock.Mock()
         for target, name, value in (
             (plexapp, 'ACCOUNT', self.account),
@@ -186,6 +188,42 @@ class AnswerTest(PlexTvTestCase):
 
         self.assertEqual([s.uuid for s in self.found()], ['den-uuid'])
         self.assertTrue(manager.gotResources)
+
+    def test_401_on_resources_signs_out_when_online(self):
+        self.answered(Event(200, container(DEN)))
+        self.servers.reset_mock()
+        self.account.signOut.reset_mock()
+
+        self.answered(Event(401))
+
+        self.account.signOut.assert_called_once_with(True)
+        self.servers.updateFromConnectionType.assert_not_called()
+
+    def test_401_on_resources_signs_out_when_offline_without_selected_server(self):
+        self.account.isOffline = True
+        self.servers.selectedServer = None
+
+        self.answered(Event(401))
+
+        self.account.signOut.assert_called_once_with(True)
+
+    def test_401_on_resources_keeps_offline_session_when_server_is_selected(self):
+        self.account.isOffline = True
+        self.servers.selectedServer = mock.Mock()
+
+        self.answered(Event(401))
+
+        self.account.signOut.assert_not_called()
+
+    def test_401_on_stale_resources_request_does_not_sign_out_new_token(self):
+        manager = myplexmanager.MyPlexManager()
+        manager.refreshResources()
+        (request, context), _ = self.app.startRequest.call_args
+        self.account.authToken = 'newer-token'
+
+        request.onResponse(Event(401), context)
+
+        self.account.signOut.assert_not_called()
 
 
 class ServerTest(PlexTvTestCase):

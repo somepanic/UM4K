@@ -192,7 +192,7 @@ class OfflineRetryTest(AccountTestCase):
 
 class SignOutTest(AccountTestCase):
     def test_a_refused_token_signs_out(self):
-        for status in (401, 403):
+        for status in (401, 403, 422):
             self.account.signOut.reset_mock()
             self.answer(status)
             self.account.signOut.assert_called_once_with(True)
@@ -206,13 +206,22 @@ class SignOutTest(AccountTestCase):
             self.assertTrue(self.account.isOffline, status)
 
     def test_the_retry_never_signs_out(self):
-        self.answer(503)
-        self.fire()
-        self.answer(401, background=True)
-        self.account.signOut.assert_not_called()
-        self.assertTrue(self.account.isOffline)
-        # nor keeps asking with a token plex.tv refuses
-        self.assertIsNone(self.account.offlineRetry)
+        for status in (401, 422):
+            self.account.isOffline = False
+            self.account.cancelOfflineRetry()
+            self.account.signOut.reset_mock()
+            self.answer(503)
+            self.fire()
+            self.answer(status, background=True)
+            self.account.signOut.assert_not_called()
+            self.assertTrue(self.account.isOffline)
+            # nor keeps asking with a token plex.tv refuses
+            self.assertIsNone(self.account.offlineRetry)
+
+    def test_successful_sign_in_clears_expired_flag(self):
+        self.account.isExpired = True
+        self.answer(200)
+        self.assertFalse(self.account.isExpired)
 
 
 class OnAccountOnlineTest(KodiTestCase):
@@ -404,6 +413,106 @@ class OfflineRecoveryBehaviorTest(KodiTestCase):
         self.assertTrue(fake_account.isOffline)
         self.assertTrue(fake_account.isAuthenticated)
         fake_account.scheduleOfflineRetry.assert_called_once_with()
+
+    def test_plex_init_retries_authorize_when_validate_token_clears_token(self):
+        from lib import plex
+
+        fake_account = mock.Mock(
+            ID=None,
+            authToken=None,
+            isSignedIn=False,
+            isOffline=False,
+            isAuthenticated=False,
+            isProtected=False,
+            isExpired=False,
+        )
+
+        class ImmediateEvent(object):
+            def __init__(self, *args, **kwargs):
+                self.timed_out = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def reject_token(token, **kw):
+            fake_account.authToken = None
+            fake_account.isExpired = True
+
+        fake_account.validateToken.side_effect = reject_token
+
+        with mock.patch.object(plex.PLEX_INTERFACE, "prepareCache"), \
+                mock.patch.object(plex, "CallbackEvent", ImmediateEvent), \
+                mock.patch.object(plexapp, "init"), \
+                mock.patch.object(plexapp, "ACCOUNT", fake_account), \
+                mock.patch.object(plex, "authorize", side_effect=["rejected-tok", None]) as auth_mock:
+            self.assertFalse(plex.init(local=False))
+
+        self.assertEqual(auth_mock.call_count, 2)
+
+    def test_home_hook_signals_closes_when_account_expired_before_home_opened(self):
+        win = home.HomeWindow.__new__(home.HomeWindow)
+        win._shuttingDown = False
+        win.closeOption = None
+        win.hasRail = False
+        win.doClose = mock.Mock()
+        expired_account = mock.Mock(isExpired=True)
+
+        with mock.patch.object(plexapp, "SERVERMANAGER", mock.Mock()), \
+                mock.patch.object(plexapp, "ACCOUNT", expired_account), \
+                mock.patch.object(pnUtil, "LOCAL_MODE", False), \
+                mock.patch.object(pnUtil, "APP", mock.Mock()), \
+                mock.patch.object(home.player, "PLAYER", mock.Mock()), \
+                mock.patch.object(home.util, "MONITOR", mock.Mock()):
+            win.hookSignals()
+
+        self.assertEqual(win.closeOption, "session_ended")
+        win.doClose.assert_called_once_with()
+
+    def test_main_reauthenticates_without_starting_exit_timer_when_expired_before_home(self):
+        from lib import main as app_main
+
+        fake_account = mock.Mock(
+            ID=None,
+            isOffline=False,
+            isAuthenticated=True,
+            isProtected=False,
+            isSignedIn=False,
+            isExpired=True,
+            homeUsers=[],
+        )
+        fake_sm = mock.Mock(selectedServer=None)
+        fake_timer = mock.Mock(is_alive=mock.Mock(return_value=False))
+        fake_bg = mock.Mock(_winID=10000)
+
+        with mock.patch.object(app_main.util.MONITOR, "abortRequested", return_value=False), \
+                mock.patch.object(app_main.providers, "start", side_effect=[True, False]) as start_mock, \
+                mock.patch.object(app_main, "BACKGROUND", fake_bg), \
+                mock.patch.object(app_main, "background", mock.Mock()), \
+                mock.patch.object(app_main, "exit_timer", fake_timer), \
+                mock.patch.object(app_main.plex, "CallbackEvent", return_value=mock.Mock(wait=mock.Mock())), \
+                mock.patch.object(app_main.home.HomeWindow, "create") as home_create, \
+                mock.patch.object(app_main.windowutils, "shutdownHome"), \
+                mock.patch.object(plexapp, "ACCOUNT", fake_account), \
+                mock.patch.object(plexapp, "SERVERMANAGER", fake_sm), \
+                mock.patch.object(pnUtil, "LOCAL_MODE", False), \
+                mock.patch.object(app_main, "waitForThreads"), \
+                mock.patch.object(app_main.dcm, "storeDataCache"), \
+                mock.patch.object(app_main.dcm, "deinit"), \
+                mock.patch.object(app_main.player, "shutdown"), \
+                mock.patch.object(app_main.playback_sync, "shutdown"), \
+                mock.patch.object(app_main.util, "CRON", mock.Mock()), \
+                mock.patch.object(app_main.backgroundthread.BGThreader, "shutdown"), \
+                mock.patch.object(app_main.util, "shutdown"), \
+                mock.patch.object(pnUtil, "INTERFACE", mock.Mock()), \
+                mock.patch.object(pnUtil, "APP", mock.Mock()):
+            app_main._main()
+
+        self.assertEqual(start_mock.call_count, 2)
+        home_create.assert_not_called()
+        fake_timer.start.assert_not_called()
 
     def test_legacy_home_options_list_fits_all_plex_user_menu_rows(self):
         import xml.etree.ElementTree as ET

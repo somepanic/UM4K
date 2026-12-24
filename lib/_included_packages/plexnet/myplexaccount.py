@@ -421,6 +421,7 @@ class MyPlexAccount(object):
             # The user is signed in
             self.isSignedIn = True
             self.isOffline = False
+            self.isExpired = False
             self.ID = data.attrib.get('id')
             self.title = data.attrib.get('title')
             self.username = data.attrib.get('username')
@@ -494,14 +495,15 @@ class MyPlexAccount(object):
                 plexapp.refreshResources()
                 self.forceResourceRefresh = False
 
-        elif status in (401, 403) and context.background:
+        elif status in (401, 403, 422) and context.background:
             # the token refused while offline, found by the retry: no sign-out under a screen in use - the
             # next start's check signs out, at a point it can
             util.WARN_LOG("Account: plex.tv refused the token ({0}), staying offline".format(status))
             self.cancelOfflineRetry()
-        elif status in (401, 403):
-            # The user is specifically unauthorized, clear everything. Only these: any 4xx did, a 429 or a
-            # 408 too, which say nothing about the token.
+        elif status in (401, 403, 422):
+            # The user is specifically unauthorized, clear everything. Only these (plex.tv's /users/account
+            # answers 422 "Invalid token" for a rejected token): any 4xx did, a 429 or a 408 too, which say
+            # nothing about the token.
             util.WARN_LOG("Sign Out: User is unauthorized")
             self.signOut(True)
             signedOut = True
