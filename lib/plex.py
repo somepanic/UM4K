@@ -541,6 +541,11 @@ def init(local=False):
                 plexapp.ACCOUNT.validateToken(token, force_resource_refresh=True)
                 util.DEBUG_LOG('Waiting for account initialization...')
 
+            if not plexapp.ACCOUNT.authToken:
+                util.LOG('Account validation rejected or cleared the token; retrying authorization')
+                retry = True
+                continue
+
         # if not PLEX:
         #     util.messageDialog('Connection Error', u'Unable to connect to any servers')
         #     util.DEBUG_LOG('SIGN IN: Failed to connect to any servers')
