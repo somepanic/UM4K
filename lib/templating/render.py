@@ -61,8 +61,9 @@ def render_templates(theme=None, templates=None, force=False):
     engine.context = context
     engine.debug_log = DEBUG_LOG
     panelDither = panel_texture.mode()
-    engine.font_map, engine.line_heights = skin_fonts.load_active()
-    fontMapKey = skin_fonts.render_key(engine.font_map, engine.line_heights)
+    engine.font_map, engine.line_heights = skin_fonts.load_active(display_resolution)
+    skinRes = skin_fonts.skin_resolution()
+    fontMapKey = skin_fonts.render_key(engine.font_map, engine.line_heights, skin_resolution=skinRes)
 
     def apply():
         LOG("Rendering templates")
@@ -81,6 +82,7 @@ def render_templates(theme=None, templates=None, force=False):
                 "core": {
                     "resolution": display_resolution,
                     "needs_scaling": needs_scaling,
+                    "skin_resolution": list(skinRes),
                     "hub_count": hub_count,
                     "addon_id": ADDON.getAddonInfo('id'),
                     "panel_dither": panelDither,

@@ -1990,7 +1990,7 @@ class SettingsPickerDialog(dialog.SelectDialog):
                 if height != self._descHeight:
                     self._descHeight = height
                     try:
-                        desc_h = (text + self.DESCENDER_ROOM) if util.NEEDS_V_SCALING else util.vscalei(text + self.DESCENDER_ROOM)
+                        desc_h = util.vscale_text_h(text + self.DESCENDER_ROOM)
                         self.getControl(self.DESC_TEXT_ID).setHeight(desc_h)
                         self.getControl(self.DESC_BACKDROP_ID).setHeight(util.vscalei(height))
                         self.getControl(self.DESC_BORDER_ID).setHeight(util.vscalei(height))

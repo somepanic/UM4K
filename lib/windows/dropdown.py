@@ -19,11 +19,11 @@ class DropdownDialog(kodigui.BaseDialog):
     res = '1080i'
     width = 1920
     height = 1080
-    optionHeight = util.vscalei(66)
+    optionHeight = util.VScaledInt(66)
     optionRows = 66  # a row's height before scaling: the templates' rows are vscale() of it, not optionHeight
     # rows shown before the list scrolls (the templates size the scrollbar to match)
     maxRows = 14
-    separatorHeight = util.vscalei(2)
+    separatorHeight = util.VScaledInt(2)
     dropWidth = 360
     borderOff = -20
 

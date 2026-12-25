@@ -99,7 +99,7 @@ class OptionsDialog(kodigui.BaseDialog):
             message = gap = 0
         height = self.HEADING + message + gap + self.BUTTONS + self.GAP
         try:
-            msg_h = (message + self.DESCENDER_ROOM) if util.NEEDS_V_SCALING else util.vscalei(message + self.DESCENDER_ROOM)
+            msg_h = util.vscale_text_h(message + self.DESCENDER_ROOM)
             self.getControl(self.MESSAGE_ID).setHeight(msg_h if message else 0)
             self.getControl(self.BUTTONS_GROUP_ID).setPosition(util.hscalei(20), util.vscalei(self.HEADING + message + gap))
             self.getControl(self.FRAME_BACKDROP_ID).setHeight(util.vscalei(height))

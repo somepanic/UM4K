@@ -239,7 +239,7 @@ class FloatingMenuFrameMixin(object):
     FRAME_BACKDROP_ID = 201
     FRAME_SHADOW_ID = 202
     FRAME_BORDER_ID = 203
-    ROW_HEIGHT = util.vscalei(64)
+    ROW_HEIGHT = util.VScaledInt(64)
     MAX_ROWS = 10
     LIST_HEIGHT = 640  # 10 rows of 64, then it scrolls
     LIST_WIDTH = 400
@@ -518,7 +518,7 @@ class SelectDialog(kodigui.BaseDialog, util.CronReceiver, FloatingMenuFrameMixin
                     if file_h:
                         file_ctrl = self.getControl(self.DETAIL_FILE_ID)
                         file_ctrl.setPosition(util.hscalei(20), util.vscalei(file_y))
-                        file_ctrl.setHeight(file_h if util.NEEDS_V_SCALING else util.vscalei(file_h))
+                        file_ctrl.setHeight(util.vscale_text_h(file_h))
                 except (RuntimeError, SystemError):
                     pass
 

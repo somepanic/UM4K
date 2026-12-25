@@ -9,11 +9,15 @@ stretched to the physical display:
     over full-bleed backgrounds restores exact 2:3 posters, 1:1 circles/icons, and 16:9
     proportions across every theme without cropping or distortion.
   - Narrower than 16:9 (e.g. 16:10, 3:2, 4:3, 5:4): templates already scale vertical
-    geometry via vscale() by v_ratio = AR / (16/9), while Kodi keeps fonts at full 1080p
-    height and widens glyphs horizontally by 1 / v_ratio. Uniformly zooming labels and
-    textboxes by v_ratio (over an expanded 1 / v_ratio layout box) restores 16:9 line
-    wrapping and eliminates vertical text collisions, and 9-slice texture borders scale
+    geometry via vscale() by v_ratio = AR / (16/9), and 9-slice texture borders scale
     their vertical edges to stay round.
+  - Fonts: Kodi cancels the addon's 1080i GUI matrix in the font shader and draws glyphs
+    at the physical size/aspect rasterized for the active skin's matched <res>
+    (GUIFontManager::RescaleFontSizeAndAspect). Multi-aspect skins (Estuary, Plextuary)
+    already produce 1:1 glyphs at target UI scale for 4:3, 16:10, and 21:9, so no text
+    zoom is injected. When the active skin's <res> differs from the display (e.g. a
+    16:9-only skin, or 32:9 under Estuary's 21:9 <res>), exact per-axis zoom (zx, zy)
+    restores 1:1 glyph proportions and exact 16:9 line wrapping.
 """
 from __future__ import absolute_import
 
@@ -41,8 +45,16 @@ TEXTURE_TAGS = (
 )
 
 FULL_BLEED_IDS = frozenset(("2109", "2110"))
+TEXT_CONTROL_TYPES = frozenset(("label", "textbox", "fadelabel"))
 _NUM_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*$")
 _RIGHT_R_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)r\s*$")
+
+
+def _is_unconditional_zoom_anim(anim):
+    return (
+        (anim.text or "").strip().lower() == "conditional"
+        and (anim.get("condition") or "").strip().lower() == "true"
+    )
 
 
 def _fmt(value):
@@ -188,12 +200,21 @@ def _scale_animations_h(elem, h_ratio, center_offset):
                 eff.set("center", _scale_pair_x(eff.attrib["center"], h_ratio, offset=center_offset))
 
 
-def _scale_existing_zoom_h(ctrl, h_ratio):
+def _scale_existing_zoom(ctrl, zx, zy):
+    """Scale only unconditional Conditional (condition='true') zoom animations on text controls."""
     scaled = False
     for anim in ctrl.findall("animation"):
+        if not _is_unconditional_zoom_anim(anim):
+            continue
+        targets = []
         if anim.get("effect") == "zoom":
+            targets.append(anim)
+        for eff in anim.findall("effect"):
+            if eff.get("type") == "zoom":
+                targets.append(eff)
+        for target in targets:
             for attr in ("start", "end"):
-                raw = anim.get(attr)
+                raw = target.get(attr)
                 if raw is None:
                     continue
                 if "," in raw:
@@ -201,35 +222,20 @@ def _scale_existing_zoom_h(ctrl, h_ratio):
                     if len(parts) == 2:
                         vx, vy = _parse_num(parts[0]), _parse_num(parts[1])
                         if vx is not None and vy is not None:
-                            anim.set(attr, "{},{}".format(_fmt(vx * h_ratio), _fmt(vy)))
+                            target.set(attr, "{},{}".format(_fmt(vx * zx), _fmt(vy * zy)))
                             scaled = True
                 else:
                     v = _parse_num(raw)
                     if v is not None:
-                        anim.set(attr, "{},{}".format(_fmt(v * h_ratio), _fmt(v)))
+                        if abs(zx - zy) < 1e-6:
+                            target.set(attr, _fmt(v * zx))
+                        else:
+                            target.set(attr, "{},{}".format(_fmt(v * zx), _fmt(v * zy)))
                         scaled = True
-        for eff in anim.findall("effect"):
-            if eff.get("type") == "zoom":
-                for attr in ("start", "end"):
-                    raw = eff.get(attr)
-                    if raw is None:
-                        continue
-                    if "," in raw:
-                        parts = [p.strip() for p in raw.split(",")]
-                        if len(parts) == 2:
-                            vx, vy = _parse_num(parts[0]), _parse_num(parts[1])
-                            if vx is not None and vy is not None:
-                                eff.set(attr, "{},{}".format(_fmt(vx * h_ratio), _fmt(vy)))
-                                scaled = True
-                    else:
-                        v = _parse_num(raw)
-                        if v is not None:
-                            eff.set(attr, "{},{}".format(_fmt(v * h_ratio), _fmt(v)))
-                            scaled = True
     return scaled
 
 
-def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_horiz_grouplist=False):
+def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_horiz_grouplist=False, font_zx=1.0):
     if not shifted and _is_full_bleed_image(ctrl):
         _scale_borders(ctrl, h_ratio, 1.0)
         return
@@ -251,7 +257,7 @@ def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_hor
 
     if not shifted and _is_fullscreen_wrapper(ctrl):
         for child in ctrl.findall("control"):
-            _transform_control_h(child, h_ratio, x_offset, shifted=False, parent_w=aspectratio.REF_W)
+            _transform_control_h(child, h_ratio, x_offset, shifted=False, parent_w=aspectratio.REF_W, font_zx=font_zx)
         return
 
     offset = 0.0 if shifted else x_offset
@@ -307,16 +313,16 @@ def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_hor
     _scale_borders(ctrl, h_ratio, 1.0)
     _scale_animations_h(ctrl, h_ratio, center_offset=offset)
 
-    # Fixed-width labels and textboxes on ultrawide: Kodi stretches fonts horizontally by 1/h_ratio,
-    # so keep their 16:9 layout width and horizontally zoom by (h_ratio*100, 100) around their anchor edge.
-    # This restores natural 1:1 glyph proportions and prevents clipping/truncation (e.g. clock, pills).
+    # Fixed-width text controls on ultrawide: only zoom horizontally when the active skin's <res>
+    # stretches glyphs relative to the physical display (font_zx != 1.0). The un-zoomed layout width
+    # becomes w * h_ratio / font_zx so zooming by font_zx lands on the exact w * h_ratio rect.
     zoomed_text = False
     w_val = _parse_num(width_el.text) if (width_el is not None and width_el.text) else None
-    if ctype in ("label", "textbox") and not in_horiz_grouplist:
-        if _scale_existing_zoom_h(ctrl, h_ratio):
+    if ctype in TEXT_CONTROL_TYPES and not in_horiz_grouplist and font_zx != 1.0:
+        if _scale_existing_zoom(ctrl, font_zx, 1.0):
             zoomed_text = True
         elif w_val is not None and w_val > 0 and cx is not None:
-            pct = _fmt(h_ratio * 100.0)
+            pct = _fmt(font_zx * 100.0)
             anim = ET.Element(
                 "animation",
                 {
@@ -334,20 +340,17 @@ def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_hor
             zoomed_text = True
 
     scaled_w = None
-    if width_el is not None and width_el.text and not zoomed_text:
+    if width_el is not None and width_el.text:
         if w_val is not None:
             scaled_w = w_val * h_ratio
-            width_el.text = _fmt(scaled_w)
-    elif w_val is not None:
-        scaled_w = w_val * h_ratio
+            width_el.text = _fmt(scaled_w / font_zx if zoomed_text else scaled_w)
 
     # Horizontal text offsets & horizontal grouplist itemgaps
-    if not zoomed_text:
-        tx_el = ctrl.find("textoffsetx")
-        if tx_el is not None:
-            v = _parse_num(tx_el.text)
-            if v is not None:
-                tx_el.text = _fmt(v * h_ratio)
+    tx_el = ctrl.find("textoffsetx")
+    if tx_el is not None:
+        v = _parse_num(tx_el.text)
+        if v is not None:
+            tx_el.text = _fmt((v * h_ratio) / font_zx if zoomed_text else (v * h_ratio))
 
     is_horiz = (ctrl.findtext("orientation") or "").strip().lower() == "horizontal"
     if is_horiz:
@@ -382,6 +385,7 @@ def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_hor
                 _transform_control_h(
                     child, h_ratio, x_offset, shifted=True,
                     parent_w=layout_w if layout_w is not None else child_parent_w,
+                    font_zx=font_zx,
                 )
 
     # Child controls inside groups / grouplists
@@ -390,30 +394,14 @@ def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_hor
             child, h_ratio, x_offset, shifted=True,
             parent_w=child_parent_w,
             in_horiz_grouplist=child_in_horiz_gl,
+            font_zx=font_zx,
         )
 
 
-def _scale_existing_zoom(ctrl, v_ratio):
-    scaled = False
-    for anim in ctrl.findall("animation"):
-        if anim.get("effect") == "zoom":
-            for attr in ("start", "end"):
-                v = _parse_num(anim.get(attr))
-                if v is not None:
-                    anim.set(attr, _fmt(v * v_ratio))
-                    scaled = True
-        for eff in anim.findall("effect"):
-            if eff.get("type") == "zoom":
-                for attr in ("start", "end"):
-                    v = _parse_num(eff.get(attr))
-                    if v is not None:
-                        eff.set(attr, _fmt(v * v_ratio))
-                        scaled = True
-    return scaled
-
-
-def _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h):
-    if _scale_existing_zoom(ctrl, v_ratio):
+def _zoom_text_control_v(ctrl, font_zx, font_zy, parent_w, parent_h):
+    if font_zx == 1.0 and font_zy == 1.0:
+        return
+    if _scale_existing_zoom(ctrl, font_zx, font_zy):
         return
 
     h_el = ctrl.find("height")
@@ -482,21 +470,28 @@ def _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h):
     if cx is None:
         return
 
-    # Expand box by 1/v_ratio so zooming by v_ratio around (cx, y_val) lands on the exact target rect.
-    h_el.text = _fmt(h_val / v_ratio)
-    if w_val is not None and w_val > 0:
-        w_el.text = _fmt(w_val / v_ratio)
-    elif not is_auto_w and w_el is not None:
-        return
+    if font_zx != 1.0:
+        if w_val is not None and w_val > 0:
+            w_el.text = _fmt(w_val / font_zx)
+        elif not is_auto_w and w_el is not None:
+            return
 
-    for off_tag in ("textoffsetx", "textoffsety"):
+    if font_zy != 1.0:
+        h_el.text = _fmt(h_val / font_zy)
+
+    for off_tag, factor in (("textoffsetx", font_zx), ("textoffsety", font_zy)):
+        if factor == 1.0:
+            continue
         off_el = ctrl.find(off_tag)
         if off_el is not None:
             ov = _parse_num(off_el.text)
             if ov is not None:
-                off_el.text = _fmt(ov / v_ratio)
+                off_el.text = _fmt(ov / factor)
 
-    pct = _fmt(v_ratio * 100.0)
+    if abs(font_zx - font_zy) < 1e-6:
+        pct = _fmt(font_zx * 100.0)
+    else:
+        pct = "{},{}".format(_fmt(font_zx * 100.0), _fmt(font_zy * 100.0))
     anim = ET.Element(
         "animation",
         {
@@ -513,12 +508,12 @@ def _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h):
     ctrl.insert(0, anim)
 
 
-def _transform_control_v(ctrl, v_ratio, parent_w, parent_h):
+def _transform_control_v(ctrl, v_ratio, parent_w, parent_h, font_zx=1.0, font_zy=1.0):
     _scale_borders(ctrl, 1.0, v_ratio)
 
     ctype = ctrl.get("type")
-    if ctype in ("label", "textbox"):
-        _zoom_text_control_v(ctrl, v_ratio, parent_w, parent_h)
+    if ctype in TEXT_CONTROL_TYPES:
+        _zoom_text_control_v(ctrl, font_zx, font_zy, parent_w, parent_h)
         return
 
     own_w = _parse_num(ctrl.findtext("width"))
@@ -536,13 +531,15 @@ def _transform_control_v(ctrl, v_ratio, parent_w, parent_h):
                     v_ratio,
                     lw if lw is not None else child_parent_w,
                     lh if lh is not None else child_parent_h,
+                    font_zx=font_zx,
+                    font_zy=font_zy,
                 )
 
     for child in ctrl.findall("control"):
-        _transform_control_v(child, v_ratio, child_parent_w, child_parent_h)
+        _transform_control_v(child, v_ratio, child_parent_w, child_parent_h, font_zx=font_zx, font_zy=font_zy)
 
 
-def apply_aspect_scaling(xml_text, resolution, needs_scaling=True):
+def apply_aspect_scaling(xml_text, resolution, needs_scaling=True, skin_resolution=None):
     """Transform rendered 1080i Kodi window XML for non-16:9 display resolutions."""
     if not needs_scaling or not resolution or len(resolution) < 2:
         return xml_text
@@ -555,6 +552,8 @@ def apply_aspect_scaling(xml_text, resolution, needs_scaling=True):
     if h_ratio == 1.0 and v_ratio == 1.0:
         return xml_text
 
+    font_zx, font_zy = aspectratio.font_zoom_factors(w, h, skin_resolution)
+
     root = ET.fromstring(xml_text)
     controls = root.find("controls")
     if controls is None:
@@ -563,10 +562,15 @@ def apply_aspect_scaling(xml_text, resolution, needs_scaling=True):
     if h_ratio < 1.0:
         x_offset = aspectratio.h_x_offset(w, h)
         for child in controls.findall("control"):
-            _transform_control_h(child, h_ratio, x_offset, shifted=False, parent_w=aspectratio.REF_W)
+            _transform_control_h(
+                child, h_ratio, x_offset, shifted=False, parent_w=aspectratio.REF_W, font_zx=font_zx
+            )
     elif v_ratio < 1.0:
         for child in controls.findall("control"):
-            _transform_control_v(child, v_ratio, parent_w=aspectratio.REF_W, parent_h=aspectratio.REF_H)
+            _transform_control_v(
+                child, v_ratio, parent_w=aspectratio.REF_W, parent_h=aspectratio.REF_H,
+                font_zx=font_zx, font_zy=font_zy,
+            )
 
     header = ""
     if xml_text.lstrip().startswith("<?xml"):

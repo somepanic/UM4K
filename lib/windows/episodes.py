@@ -2085,7 +2085,7 @@ class EpisodesWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutil
         video = mli.dataSource
         view_offset = view_offset if view_offset is not None else video.viewOffset.asInt()
         if view_offset and video.duration.asInt():
-            width = view_offset and (1 + int((view_offset / video.duration.asFloat()) * self.width)) or 1
+            width = view_offset and (1 + int((view_offset / video.duration.asFloat()) * util.hscalei(self.width))) or 1
             self.progressImageControl.setWidth(width)
         else:
             self.progressImageControl.setWidth(1)
