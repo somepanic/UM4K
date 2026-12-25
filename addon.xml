@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.17"
+       version="2.1.18"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,7 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Aspect ratio scaling fixes: Read the active skin's matched resolution from special://skin/addon.xml so Estuary and Plextuary no longer get double-shrunk or horizontally squished text on non-16:9 displays, apply Y-only font zoom on 16:9-only skins at narrower-than-16:9 resolutions, protect non-conditional zoom animations, scale ultrawide runtime X geometry across classic seekbar, music player, current playlist, player settings, and detail progress bars, and make dialog row heights update dynamically across resolution changes (THEME_VERSION 210).
 - Skin fonts: Resolve skin XML include definitions (with param defaults, $PARAM overrides, nested includes, Kodi depth-first precedence, .ttf validation, and case-insensitive font lookups) and full VFS/filesystem font paths (special:// and resource://) so skins such as Arctic Fuse 3 keep their real fonts instead of falling back to 32 px Arial.
 - Plex sign-in recovery: Prompt to sign in again instead of showing "No Servers Found" when plex.tv rejects a saved token (422 on /users/account or 401/403 on /pms/resources), discard stale resource responses across token changes, clear expiry on replacement tokens and offline fallback, and guard startup and Home against an already-expired session.
 - CoreELEC samurihl builds: Detect samurihl CoreELEC builds for VS10 and embedded subtitle fixes, and gate VS10 mode switching to RC5 and later.
