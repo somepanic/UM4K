@@ -2489,9 +2489,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         self.timeKeeper.reset()
 
     def killTimeKeeper(self):
-        if self.timeKeeper:
+        keeper = self.timeKeeper
+        if keeper:
             try:
-                self.timeKeeper.stop()
+                keeper.stop()
                 self.timeKeeper = None
             except:
                 util.ERROR("Couldn't stop timeKeeper")
@@ -2514,6 +2515,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             if self.stopPlaybackOnIdle:
                 if self.idleTime and time.time() - self.idleTime >= self.stopPlaybackOnIdle:
                     util.LOG("Player has been idle for {}s, stopping.", int(time.time() - self.idleTime))
+                    self.idleTime = None
+                    keeper = self.timeKeeper
+                    if keeper:
+                        keeper.cancel()
                     self.handler.stoppedManually = True
                     self.sendTimeline(state=self.player.STATE_STOPPED)
                     self.handler.player.stopAndWait()
