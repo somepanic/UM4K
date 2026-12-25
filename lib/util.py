@@ -54,7 +54,7 @@ PROFILE = translatePath(ADDON.getAddonInfo('profile'))
 
 DEF_THEME = "modern-2027"
 MODERN_2027_THEMES = (DEF_THEME, "modern-2027-compact")
-THEME_VERSION = 209
+THEME_VERSION = 210
 
 # The Modern (2027) themes' IDs before the rename, and the IDs they became
 LEGACY_THEME_IDS = {"uno": DEF_THEME, "uno-compact": "modern-2027-compact"}
@@ -142,6 +142,11 @@ def refreshDisplayResolution():
     NEEDS_SCALING = NEEDS_V_SCALING or NEEDS_H_SCALING
     aspectratio.V_AR_RATIO = None
     aspectratio.H_AR_RATIO = None
+    try:
+        from lib import skin_fonts
+        skin_fonts.set_skin_resolution(skin_fonts.active_skin_resolution(res))
+    except Exception:
+        pass
     return changed
 
 HOME_BUTTON_MAPPED = None
@@ -433,6 +438,31 @@ def vscale(h, r=2):
 
 def vscalei(h):
     return vscale(h, r=0)
+
+
+class VScaledInt(object):
+    """Non-data descriptor returning vscalei(base) dynamically so class constants survive resolution changes."""
+
+    def __init__(self, base):
+        self.base = base
+
+    def __get__(self, instance, owner=None):
+        return vscalei(self.base)
+
+
+def vscale_text_h(h):
+    """Un-zoomed height for a vertically scaled textbox, compensating for active skin font zoom."""
+    if not NEEDS_V_SCALING:
+        return vscalei(h)
+    try:
+        from lib import skin_fonts
+        skin_res = skin_fonts.skin_resolution()
+    except Exception:
+        skin_res = None
+    _, zy = aspectratio.font_zoom_factors(DISPLAY_RESOLUTION[0], DISPLAY_RESOLUTION[1], skin_res)
+    if zy < 1.0:
+        return int(round(vscale(h) / zy))
+    return vscalei(h)
 
 
 def hscale(w, r=2):

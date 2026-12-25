@@ -185,7 +185,12 @@ class TemplateEngine(object):
                                                              self.vertical_scale(data)), self.font_map)
         core = data.get("core") if isinstance(data, dict) else None
         if core is not None:
-            rendered = scaling.apply_aspect_scaling(rendered, core.get("resolution"), core.get("needs_scaling", False))
+            rendered = scaling.apply_aspect_scaling(
+                rendered,
+                core.get("resolution"),
+                core.get("needs_scaling", False),
+                skin_resolution=core.get("skin_resolution"),
+            )
         if GLOBAL_PROP_PREFIX != STOCK_PROP_PREFIX:
             # the skin files read the stock add-on's global properties; a renamed copy reads its own
             # (kodi_util.globalPropPrefix), also inside include arguments that {{ }} can't reach

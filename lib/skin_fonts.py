@@ -53,6 +53,9 @@ Font = collections.namedtuple("Font", "size filename linespacing")
 
 # {font name: line height in skin pixels} of the active skin, from the last load_active()
 _line_heights = {}  # type: dict
+# (width, height) of the active skin's matched <res> from special://skin/addon.xml
+DEFAULT_SKIN_RESOLUTION = (1920, 1080)
+_skin_resolution = DEFAULT_SKIN_RESOLUTION
 
 
 # Matches <include ... file=...> tags so unrelated include files can skip XML parsing unless they load sub-files
@@ -522,12 +525,85 @@ def taller_lines(line_heights):
             if name in DESIGNED_SIZES and height > designed_line_height(name) + 0.05}
 
 
-def render_key(font_map, line_heights):
-    """What the rendered windows depend on, as stored text: '{}' when the skin needs nothing (Plextuary)."""
+def parse_skin_resolutions(text):
+    """Return [(width, height, display_ratio), ...] from a skin's addon.xml <extension point='xbmc.gui.skin'>."""
+    try:
+        root = ET.fromstring(text.lstrip("\ufeff"))
+    except ET.ParseError:
+        return []
+    resolutions = []
+    for ext in root.findall("extension"):
+        if ext.get("point") != "xbmc.gui.skin":
+            continue
+        for res in ext.findall("res"):
+            w = _number(res.get("width"), 0, int)
+            h = _number(res.get("height"), 0, int)
+            if w <= 0 or h <= 0:
+                continue
+            raw_aspect = (res.get("aspect") or "").strip()
+            aspect = 0.0
+            if ":" in raw_aspect:
+                parts = raw_aspect.split(":", 1)
+                num, den = _number(parts[0], 0.0), _number(parts[1], 0.0)
+                if num > 0 and den > 0:
+                    aspect = num / den
+            elif raw_aspect:
+                aspect = _number(raw_aspect, 0.0)
+            resolutions.append((w, h, aspect if aspect > 0 else w / float(h)))
+    return resolutions
+
+
+def pick_skin_resolution(resolutions, display_res):
+    """Pick the closest skin <res> (width, height) using Kodi's CSkinInfo::closestRes comparator."""
+    if not resolutions or not display_res or len(display_res) < 2 or not display_res[0] or not display_res[1]:
+        return DEFAULT_SKIN_RESOLUTION
+    tw, th = float(display_res[0]), float(display_res[1])
+    target_ar = tw / th
+    best = min(resolutions, key=lambda r: (abs(r[2] - target_ar), abs(r[1] - th), abs(r[0] - tw)))
+    return (best[0], best[1])
+
+
+def active_skin_resolution(display_res=None):
+    """(width, height) of the active Kodi skin's matched <res>, or (1920, 1080) when unavailable."""
+    if not display_res:
+        return DEFAULT_SKIN_RESOLUTION
+    try:
+        path = "special://skin/addon.xml"
+        if not xbmcvfs.exists(path):
+            return DEFAULT_SKIN_RESOLUTION
+        resolutions = parse_skin_resolutions(_read(path))
+        return pick_skin_resolution(resolutions, display_res)
+    except Exception:  # noqa: BLE001 - unreadable skin addon.xml falls back to 16:9 default
+        return DEFAULT_SKIN_RESOLUTION
+
+
+def set_skin_resolution(res):
+    global _skin_resolution
+    if res and len(res) >= 2 and res[0] and res[1]:
+        _skin_resolution = (int(res[0]), int(res[1]))
+    else:
+        _skin_resolution = DEFAULT_SKIN_RESOLUTION
+
+
+def skin_resolution():
+    """Active Kodi skin's matched <res> (width, height) from the last load_active()/refreshDisplayResolution()."""
+    return _skin_resolution
+
+
+def render_key(font_map, line_heights, skin_resolution=None):
+    """What the rendered windows depend on, as stored text: '{}' when the skin needs nothing (Plextuary at 16:9)."""
     taller = taller_lines(line_heights)
-    if not font_map and not taller:
+    non_default_res = (
+        skin_resolution is not None
+        and len(skin_resolution) >= 2
+        and (int(skin_resolution[0]), int(skin_resolution[1])) != DEFAULT_SKIN_RESOLUTION
+    )
+    if not font_map and not taller and not non_default_res:
         return "{}"
-    return json.dumps({"fonts": font_map, "lines": taller}, sort_keys=True)
+    payload = {"fonts": font_map, "lines": taller}
+    if non_default_res:
+        payload["skin_res"] = [int(skin_resolution[0]), int(skin_resolution[1])]
+    return json.dumps(payload, sort_keys=True)
 
 
 def set_line_heights(line_heights):
@@ -623,10 +699,10 @@ def active_line_heights(fonts, font_map):
     return line_heights
 
 
-def load_active():
+def load_active(display_resolution=None):
     """
     (font_map, line_heights) for the active skin, also kept for line_height(); ({}, {}) when its fonts can't be
-    read: the windows then stay as written.
+    read: the windows then stay as written. Also caches the active skin's matched <res> when display_resolution is given.
     """
     try:
         fonts = active_fonts() or {}
@@ -638,4 +714,5 @@ def load_active():
     if font_map:
         LOG("Skin {} lacks fonts we use; drawing them with: {}", xbmc.getSkinDir(), font_map)
     set_line_heights(line_heights)
+    set_skin_resolution(active_skin_resolution(display_resolution) if display_resolution else DEFAULT_SKIN_RESOLUTION)
     return font_map, line_heights

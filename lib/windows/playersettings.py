@@ -233,7 +233,7 @@ class VideoSettingsDialog(kodigui.BaseDialog, util.CronReceiver, PlexSubtitleDow
         """Size and position the Modern (2027) floating frame to fit rows; PM4K widens the list away from the player."""
         if not kodigui.themeShipsTemplates():
             if self.nonPlayback:
-                self.settingsList.setWidth(1000)
+                self.settingsList.setWidth(util.hscalei(1000))
             return
         dialog.fitFloatingFrame(self, rows, self.settingsList, has_heading=bool(getattr(self, 'heading', None)))
 

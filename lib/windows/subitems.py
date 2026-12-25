@@ -257,7 +257,7 @@ class ShowWindow(kodigui.ControlledWindow, windowutils.UtilMixin, windowutils.Si
 
             # if we have _any_ progress, display it as the smallest step
             wBase = 0 < wBase < 0.01 and 0.01 or wBase
-            width = (int(wBase * self.width)) or 1
+            width = (int(wBase * util.hscalei(self.width))) or 1
             self.progressImageControl.setWidth(width)
 
     def focusPlayButton(self, extended=False):
