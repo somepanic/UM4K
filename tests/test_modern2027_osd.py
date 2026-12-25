@@ -673,3 +673,77 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
                 self.assertEqual(controls[win.SEEKBAR_TRACK_ID].width, bar_w)
                 self.assertEqual(controls[win.SEEKBAR_GLOW_ID].width, bar_w + 16)
                 self.assertEqual(win._barWidths, {})
+
+    def test_skin_seekbar_fade_cover_is_rendered_behind_modern2027_osd(self):
+        import copy
+        from lib.templating.context import TEMPLATE_CONTEXTS
+        from lib.templating.core import prepare_template_data
+        from tests.base import make_engine
+
+        def compile_seek(theme, resolution=None):
+            context = copy.deepcopy(TEMPLATE_CONTEXTS)
+            if resolution is not None:
+                context['core']['resolution'] = resolution
+                context['core']['needs_scaling'] = True
+            engine = make_engine(self.mktemp(), context=context)
+            engine.prepare_loader([engine.custom_template_dir] + engine.theme_dirs(theme) + [engine.template_dir])
+            return ET.fromstring(
+                engine.compile('script-plex-seek_dialog.xml.tpl', prepare_template_data(theme, context))
+            )
+
+        for theme in ('modern-2027', 'modern-2027-compact'):
+            with self.subTest(theme=theme):
+                root = compile_seek(theme)
+                osd = root.find(".//control[@id='802']")
+                self.assertIsNotNone(osd)
+                groups = osd.findall("control[@type='group']")
+                self.assertGreaterEqual(len(groups), 2)
+
+                cover_group = groups[0]
+                self.assertEqual(
+                    cover_group.findtext('visible'),
+                    'String.IsEmpty(Window.Property(is_plextuary)) + !Window.IsVisible(sliderdialog) + '
+                    '[Window.IsVisible(seekbar) | Window.IsVisible(videoosd) | Player.ShowInfo]',
+                )
+                hidden_anim = cover_group.find("animation[@effect='fade']")
+                self.assertIsNotNone(hidden_anim)
+                self.assertEqual(
+                    (hidden_anim.get('start'), hidden_anim.get('end'), hidden_anim.text),
+                    ('100', '0', 'Hidden'),
+                )
+                cover_img = cover_group.find("control[@type='image']")
+                self.assertIsNotNone(cover_img)
+                self.assertEqual(cover_img.findtext('texture'), 'script.plex/player-fade.png')
+                self.assertEqual(cover_img.findtext('colordiffuse'), 'FF080808')
+                self.assertEqual(
+                    (
+                        cover_img.findtext('posx'),
+                        cover_img.findtext('posy'),
+                        cover_img.findtext('width'),
+                        cover_img.findtext('height'),
+                    ),
+                    ('0', '0', '1920', '1080'),
+                )
+
+                # Theme bar-fade shading stays layered above the skin-seekbar cover
+                bar_textures = [img.findtext('texture') for img in groups[1].findall("control[@type='image']")]
+                self.assertEqual(bar_textures, ['script.plex/player-bar-fade.png', 'script.plex/player-bar-fade.png'])
+
+        # Ultrawide scaling keeps the cover full-bleed across the whole display
+        wide_root = compile_seek('modern-2027', resolution=(2560, 1080))
+        wide_cover = wide_root.find(".//control[@id='802']/control[@type='group'][1]/control[@type='image']")
+        self.assertIsNotNone(wide_cover)
+        self.assertEqual(wide_cover.findtext('texture'), 'script.plex/player-fade.png')
+        self.assertEqual(
+            (wide_cover.findtext('posx'), wide_cover.findtext('width'), wide_cover.findtext('height')),
+            ('0', '1920', '1080'),
+        )
+
+        # Base themes keep their original settings.visible guard because base video_settings_dialog draws its own cover
+        base_root = compile_seek('modern')
+        base_cover = base_root.find(".//control[@id='802']/control[@type='group'][1]")
+        self.assertEqual(
+            base_cover.findtext('visible'),
+            'String.IsEmpty(Window.Property(is_plextuary)) + String.IsEmpty(Window.Property(settings.visible)) + '
+            '[Window.IsVisible(seekbar) | Window.IsVisible(videoosd) | Player.ShowInfo]',
+        )
