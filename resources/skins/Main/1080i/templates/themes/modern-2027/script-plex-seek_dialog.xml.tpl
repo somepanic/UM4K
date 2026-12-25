@@ -1,4 +1,7 @@
 {% extends "base:script-plex-seek_dialog.xml.tpl" %}
+{# Modern (2027)'s floating settings card has no full-screen backdrop of its own, so keep the base
+   player-fade.png skin-seekbar cover visible while Settings is open and yield only to Kodi's sliderdialog. #}
+{% block seek_backdrop_guard %}!Window.IsVisible(sliderdialog){% endblock %}
 {% block seek_osd %}
 
     <control type="group">
