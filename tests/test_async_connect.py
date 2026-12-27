@@ -9,6 +9,7 @@ and the sleeping threads kept waking the GIL while the UI thread worked.
 
 import gc
 import socket
+import sys
 import threading
 import time
 import unittest
@@ -71,3 +72,32 @@ class AsyncConnectTest(unittest.TestCase):
         with self.assertRaises((asyncadapter.CanceledException, socket.error)):
             conn.create_connection(("10.255.255.1", 80), timeout=10)
         self.assertLess(time.perf_counter() - start, 1.0)
+
+    def test_pre_cancelled_connection_never_contacts_peer(self):
+        conn = self.connection()
+        conn.cancel()
+        self.server.settimeout(0.1)
+        with self.assertRaises(asyncadapter.CanceledException):
+            conn.create_connection(("127.0.0.1", self.port), timeout=2)
+        try:
+            peer, _ = self.server.accept()
+        except socket.timeout:
+            return
+        peer.close()
+        self.fail("A pre-cancelled connection contacted the listener")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux descriptor limit check")
+    def test_high_numbered_socket_connects_on_linux(self):
+        import fcntl
+        import resource
+        from unittest import mock
+
+        if resource.getrlimit(resource.RLIMIT_NOFILE)[0] <= 1024:
+            self.skipTest("Needs RLIMIT_NOFILE > 1024")
+        with socket.socket() as original:
+            fd = fcntl.fcntl(original, fcntl.F_DUPFD, 1024)
+            with socket.socket(fileno=fd) as high:
+                with mock.patch.object(asyncadapter.socket, "socket", return_value=high):
+                    sock = self.connection().create_connection(("127.0.0.1", self.port), timeout=2)
+                self.assertIs(sock, high)
+                self.assertEqual(high.getpeername(), ("127.0.0.1", self.port))
