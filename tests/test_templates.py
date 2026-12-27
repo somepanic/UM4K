@@ -50,7 +50,7 @@ def render_theme(engine, theme):
     """Render every template for `theme` and return {template name: xml text}."""
     engine.apply(theme, lambda at, steps, message: None)
     out = {}
-    for name in engine.TEMPLATES:
+    for name in engine.templates_for(theme):
         path = os.path.join(engine.target_dir, "script-plex-{0}.xml".format(name))
         with open(path, "r", encoding="utf-8") as fp:
             out[name] = fp.read()
@@ -136,7 +136,7 @@ class TemplateRenderTest(KodiTestCase):
         for theme in THEMES:
             engine = make_engine(self.mktemp())
             rendered = render_theme(engine, theme)
-            self.assertEqual(len(engine.TEMPLATES), len(rendered))
+            self.assertEqual(len(engine.templates_for(theme)), len(rendered))
             for name, xml in sorted(rendered.items()):
                 with self.subTest(theme=theme, template=name):
                     try:
