@@ -702,9 +702,55 @@ class JellyfinPlaybackTest(KodiTestCase):
         p.setSubtitleStream.assert_not_called()
 
     def test_disabled_direct_play_and_remux_reach_playback_info_body(self):
-        session = FakeSession(playback_info_response())
+        from jellynet.errors import JellyfinError
+        from plexnet.serverdecision import DecisionFailure
+
+        # When server offers a TranscodingUrl, disabling direct play + remux selects Transcode
+        tc_source = {
+            'Id': 'src-1',
+            'Container': 'mkv',
+            'ETag': 'etag-1',
+            'Bitrate': 12_000_000,
+            'SupportsDirectPlay': True,
+            'SupportsDirectStream': True,
+            'SupportsTranscoding': True,
+            'TranscodingUrl': '/videos/item-1/main.m3u8?api_key=TOK',
+            'TranscodingContainer': 'ts',
+            'DefaultAudioStreamIndex': 1,
+            'MediaStreams': [],
+        }
+        session = FakeSession(playback_info_response(sources=[tc_source]))
         movie = make_movie(make_server(session))
         with mock.patch.object(type(movie.settings), 'getPlaybackFeatures', return_value=[]):
-            plexplayer.PlexPlayer(movie, 0).build()
+            meta = plexplayer.PlexPlayer(movie, 0).build()
         body = session.calls[0]['json']
         self.assertEqual([body['EnableDirectPlay'], body['EnableDirectStream']], [False, False])
+        self.assertTrue(meta.isTranscoded)
+
+        # When server offers no TranscodingUrl and both direct methods are disabled, never fall back to them
+        no_tc_session = FakeSession(playback_info_response())
+        srv = make_server(no_tc_session)
+        with self.assertRaises(JellyfinError):
+            srv.playback.start('item-1', media_source_id='src-1', enable_direct_play=False, enable_direct_stream=False)
+
+        no_tc_session2 = FakeSession(playback_info_response())
+        movie2 = make_movie(make_server(no_tc_session2))
+        with mock.patch.object(type(movie2.settings), 'getPlaybackFeatures', return_value=[]):
+            with self.assertRaises(DecisionFailure):
+                plexplayer.PlexPlayer(movie2, 0).build()
+
+    def test_previous_viewer_delayed_stop_does_not_report_as_next_user(self):
+        transport = FakeSession(playback_info_response(), FakeResponse(204), FakeResponse(204))
+        srv = make_server(transport)
+        srv.client.setViewer('a', 'session-a', 'a')
+        first = srv.playback.start('item-1', media_source_id='src-1')
+        first.report_start()
+        srv.client.setViewer('b', 'session-b', 'b')
+        b_header = srv.client.auth_header()
+        srv.reportTimeline({'ratingKey': 'item-1', 'playbackSession': first, 'time': 123000, 'state': 'stopped'})
+        self.assertFalse(
+            any(
+                c['url'].endswith('/Stopped') and c['headers'].get('Authorization') == b_header
+                for c in transport.calls
+            )
+        )

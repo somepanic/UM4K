@@ -212,6 +212,7 @@ class PlaybackSession:
         video_stream_id=None,
         audio_stream_id=None,
         subtitle_stream_id=None,
+        viewer_generation=None,
     ):
         self.client = client
         self.item_id = str(item_id)
@@ -232,6 +233,7 @@ class PlaybackSession:
         self.is_paused = False
         self.started = False
         self.ended = False
+        self.viewer_generation = getattr(client, 'viewer_generation', 0) if viewer_generation is None else viewer_generation
 
     def __repr__(self):
         return f'<PlaybackSession item={self.item_id} method={self.play_method}>'
@@ -275,8 +277,18 @@ class PlaybackSession:
         return payload
 
     def _post_safe(self, path, *, params=None, json=None):
+        if getattr(self.client, 'viewer_generation', 0) != self.viewer_generation:
+            return
         try:
-            self.client.post(path, params=params, json=json)
+            if hasattr(self.client, 'sessionLock'):
+                self.client.post(
+                    path,
+                    params=params,
+                    json=json,
+                    expected_viewer_generation=self.viewer_generation,
+                )
+            else:
+                self.client.post(path, params=params, json=json)
         except JellyfinError as e:
             log(f'{path} for {self.item_id} failed: {e.status}')
 
@@ -355,6 +367,7 @@ class Playback:
         chose, refused when the source doesn't list them. Another index is a default, which gives way to the
         source's own when the source doesn't list it."""
         key = str(item_id)
+        viewer_gen = getattr(self.client, 'viewer_generation', 0)
         max_bitrate = int(bandwidth_cap_kbps) * 1000 if bandwidth_cap_kbps and int(bandwidth_cap_kbps) > 0 else None
         body = playback_info_body(
             media_source_id=media_source_id,
@@ -433,28 +446,6 @@ class Playback:
                 etag=source.get('ETag'),
             )
             container = str(source.get('Container') or '')
-        elif supports_dp:
-            play_method = 'DirectPlay'
-            stream_url = direct_stream_url(
-                self.client.base_url,
-                key,
-                source_id,
-                play_session_id,
-                static=True,
-                etag=source.get('ETag'),
-            )
-            container = str(source.get('Container') or '')
-        elif supports_ds:
-            play_method = 'DirectStream'
-            stream_url = direct_stream_url(
-                self.client.base_url,
-                key,
-                source_id,
-                play_session_id,
-                static=False,
-                etag=source.get('ETag'),
-            )
-            container = str(source.get('Container') or '')
         else:
             raise JellyfinError(0, ERROR_MESSAGES['NoCompatibleStream'])
 
@@ -493,6 +484,7 @@ class Playback:
             stream_url=stream_url,
             media_source=source,
             container=container,
+            viewer_generation=viewer_gen,
             audio_stream_index=effective_audio,
             subtitle_stream_index=effective_sub,
             start_seconds=seconds,

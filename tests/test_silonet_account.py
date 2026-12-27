@@ -127,6 +127,14 @@ class SwitchingTest(AccountTestCase):
 
         self.app.trigger.assert_not_called()
 
+    def test_missing_profile_refreshes_once_and_preserves_current_credentials(self):
+        self.account.homeUsers = [self.account.getHomeUser('p1')]
+        self.session.routes['GET /api/v2/profiles'] = {'items': [{'id': 'p1', 'name': 'Alice', 'has_pin': False}]}
+
+        self.assertFalse(self.account.switchHomeUser('deleted', silent=True))
+        self.assertEqual(self.credentials.profileId, 'p1')
+        self.assertEqual(self.changes, [])
+
 
 class SessionEndTest(AccountTestCase):
     def test_a_pin_session_ending_closes_home_once(self):

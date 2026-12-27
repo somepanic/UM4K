@@ -96,8 +96,16 @@ class SiloAccount:
         """
         self.switchUser = False
         target = self.getHomeUser(userId)
+        if target is None:
+            try:
+                self.updateHomeUsers()
+            except Exception:
+                pass
+            target = self.getHomeUser(userId)
+        if target is None:
+            return False
         profileToken = None
-        if target is not None and target.isProtected:
+        if target.isProtected:
             answer = self.client.request(
                 'POST', f'/api/v2/profiles/{userId}/verify-pin', profile=False, json={'pin': pin or ''}
             )

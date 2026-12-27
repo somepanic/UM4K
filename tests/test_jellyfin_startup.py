@@ -433,6 +433,25 @@ class JellyfinStartupTest(KodiTestCase):
         self.assertFalse(jellyfin.init(session))
         self.assertEqual(len(session.calls), 1)
 
+    def test_forbidden_public_users_allows_manual_login_and_401_keeps_verified_session(self):
+        self.patch(jellyfin, 'deviceIdentity', lambda: IDENTITY)
+        self.patch(jellyfin, 'saveSessions', mock.Mock())
+        self.patch(jellyfin.SERVERS, 'all', lambda: [jellyfin.StoredServer('http://jellyfin.lan', 'srv-1')])
+        self.patch(jellyfin.util, 'messageDialog', mock.Mock())
+
+        # 403 on /Users/Public falls through to signInScreen rather than failing connectivity
+        sign_in = mock.Mock(return_value=False)
+        self.patch(jellyfin, 'loadSessions', lambda sid: ({}, None))
+        self.patch(jellyfin, 'signInScreen', sign_in)
+        self.assertFalse(jellyfin.init(FakeSession(problem(403))))
+        sign_in.assert_called_once()
+
+        # 401 on /Users/Public after verified /Users/Me keeps the active session intact
+        saved = {'u1': {'user_id': 'u1', 'username': 'alice', 'access_token': 'TOK-1'}}
+        self.patch(jellyfin, 'loadSessions', lambda sid: (dict(saved), 'u1'))
+        self.assertTrue(jellyfin.init(FakeSession(ME_ALICE, problem(401))))
+        self.assertIn('u1', plexapp.ACCOUNT.sessions)
+
     def test_switching_user_invalidates_server_caches_and_track_prefs(self):
         from jellynet.account import JellyfinAccount
         from jellynet.errors import JellyfinError

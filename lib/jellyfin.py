@@ -201,10 +201,13 @@ def init(session=None):
                 saveSessions(stored.serverId, account.sessions, None)
         try:
             account.updateHomeUsers()
-        except JellyfinAuthError:
-            util.DEBUG_LOG('Jellyfin: /Users/Public refused (401/403), continuing to sign-in')
-            account._public_users = []
-            account._rebuild_home_users()
+        except JellyfinError as e:
+            if e.status in (401, 403):
+                util.DEBUG_LOG('Jellyfin: /Users/Public refused ({0}), continuing', e.status)
+                account._public_users = []
+                account._rebuild_home_users()
+            else:
+                raise
     except JellyfinUnavailable:
         if relocate(stored, identity, session=session):
             return init(session)
