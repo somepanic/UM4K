@@ -175,6 +175,74 @@ class PreviewStoreTest(unittest.TestCase):
         self.assertTrue(ready and ready[0])
         self.assertTrue(store.picture(42, 0))
 
+    def test_clear_does_not_remove_reopened_part(self):
+        from unittest import mock
+
+        store = previews.PreviewStore()
+        store.folder = os.path.join(self.dir, 'dl-clear-reopen')
+        server = mock.Mock(spec=['buildUrl'])
+        server.buildUrl.return_value = 'https://example.invalid/preview'
+        response = mock.Mock(status_code=200)
+        response.iter_content.return_value = [build([jpeg(1), jpeg(2)])]
+        with (
+            mock.patch.object(previews.util, 'MONITOR', mock.Mock(abortRequested=lambda: False)),
+            mock.patch.object(previews.asyncadapter, 'PlainSession') as transport,
+        ):
+            transport.return_value.get.return_value = response
+            store._download(0, '42', '/old', server, None)
+            self.assertTrue(store.picture('42', 0))
+
+            def reopen(index):
+                store._download(1, '42', '/new', server, None)
+
+            with mock.patch.object(store, '_closeIndex', side_effect=reopen):
+                store.clear()
+            self.assertTrue(store.picture('42', 0))
+
+    def test_classic_preview_invalidates_slow_worker_on_cache_hit_and_schedules_markers(self):
+        from unittest import mock
+        from lib.windows import seekdialog
+        from plexnet import plexplayer
+
+        player = mock.Mock()
+        player.getBifUrl.return_value = plexplayer.SILO_PREVIEWS
+        player.media.parts = [mock.Mock(id=42)]
+        player.media.parts[0].duration.asInt.return_value = 120000
+        dialog = mock.Mock(
+            initialized=True, no_spoilers=[], _classicPreviewsStarted=True, _classicPreviewGen=0, _classicMarkerGen=0
+        )
+        dialog.handler.player.playerObject = player
+        pending = []
+
+        def spawn(*args, **kw):
+            return mock.Mock(start=lambda: pending.append(kw['target']))
+
+        lookup = seekdialog.SeekDialog._resolveClassicPreviewUrl
+        with (
+            mock.patch.object(previews.store, 'peek', side_effect=[(None, True), ('second.jpg', True)]),
+            mock.patch.object(previews.store, 'picture', return_value='first.jpg'),
+            mock.patch.object(seekdialog.threading, 'Thread', side_effect=spawn),
+        ):
+            lookup(dialog, 0, 5)
+            second = lookup(dialog, 30000, 50)
+            self.assertEqual(second, 'second.jpg')
+            dialog.setProperty('bif.image', second)
+            pending.pop()()
+            self.assertEqual(dialog.setProperty.call_args.args, ('bif.image', 'second.jpg'))
+
+        # Marker call without bifx schedules extraction and notifies callback
+        applied = []
+        with (
+            mock.patch.object(seekdialog.util, 'MONITOR', mock.Mock(abortRequested=lambda: False)),
+            mock.patch.object(previews.store, 'peek', return_value=(None, True)),
+            mock.patch.object(previews.store, 'picture', return_value='chapter.jpg'),
+            mock.patch.object(seekdialog.threading, 'Thread', side_effect=spawn),
+        ):
+            lookup(dialog, 0, on_ready=applied.append)
+            self.assertEqual(len(pending), 1)
+            pending.pop()()
+            self.assertEqual(applied, ['chapter.jpg'])
+
 
 if __name__ == '__main__':
     unittest.main()

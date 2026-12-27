@@ -459,13 +459,20 @@ def latestPage(client, library_id, fields, start, size):
     items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
     supported = [item for item in items if isSupportedItem(item)]
     if size == 0:
-        return container(totalSize=len(supported), offset=start)
+        extra = {'totalIsLowerBound': '1'} if len(items) >= params['limit'] else {}
+        return container(totalSize=len(supported), offset=start, **extra)
     end = None if size is None else start + size
     while end is not None and len(supported) <= end and _latestWindowMayGrow(client, params, items):
         params['limit'] *= 2
         items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
         supported = [item for item in items if isSupportedItem(item)]
-    return container(itemElements(supported[start:end], section_id=library_id), totalSize=len(supported), offset=start)
+    extra = {'totalIsLowerBound': '1'} if len(items) >= params['limit'] else {}
+    return container(
+        itemElements(supported[start:end], section_id=library_id),
+        totalSize=len(supported),
+        offset=start,
+        **extra,
+    )
 
 
 def libraryRows(client, library_id, count=None, section_type='', collection_type=''):

@@ -450,6 +450,18 @@ class JellyfinLatestSeeMoreTest(Modern2027TestCase, KodiTestCase):
         self.assertEqual((win.total, len(win.gridControl)), (80, 80))
         self.assertEqual([win.gridControl[i].getLabel() for i in range(80)], ['New {0}'.format(i) for i in range(80)])
 
+    def test_out_of_order_latest_pages_do_not_shrink_loaded_tail(self):
+        row, _latest, _session = self._latestHub(125, 'library')
+        win, queued = self._window(row)
+        win.setup()
+        win.gridControl.selectItem(50)
+        win._requestAround(50)
+        self.assertEqual(len(queued), 2)
+        for fn, args in reversed(queued):
+            fn(*args)
+        self.assertGreaterEqual(len(win.gridControl), 121)
+        self.assertEqual(win.gridControl[119].getLabel(), 'New 119')
+
     def test_timeout_none_response_releases_chunk_for_retry(self):
         row = hub(1)
         win = gridWindow(row)
