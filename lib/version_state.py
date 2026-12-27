@@ -42,11 +42,15 @@ def _load():
     if cache_key[1] is not None or xbmcvfs.exists(path):
         try:
             with xbmcvfs.File(path, 'r') as fh:
-                raw = json.loads(fh.read() or '{}')
-            if isinstance(raw, dict):
+                text = fh.read()
+            if text and text.strip():
+                raw = json.loads(text)
+                if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):
+                    util.DEBUG_LOG('version_state.json has unexpected shape; preserving existing file')
+                    _UNREADABLE = True
+                    return store
                 for k, v in raw.items():
-                    if isinstance(v, dict):
-                        store[k] = v
+                    store[k] = v
         except (OSError, ValueError, TypeError):
             # unreadable is not empty: don't cache it, and put_all() must not write over the file
             _UNREADABLE = True
@@ -111,23 +115,37 @@ def legacy_keys(item, kind, identity):
             alternate = (media, identifier, (sid,) + parent[1:])
             if kind != 'edition':
                 alternate = (alternate, identity[1])
+        elif kind == 'marked' and isinstance(identity, (list, tuple)) and len(identity) == 2 and identity[0] == 'title':
+            media, identifier, parent = identity[1]
+            if isinstance(parent, (list, tuple)):
+                alternate = ['title', (media, identifier, (sid,) + tuple(parent[1:]))]
+            else:
+                return
         else:
             return
         yield key(item, kind, alternate)
 
 
-TITLED = ('choice', 'edition', 'progress')
+TITLED = ('choice', 'edition', 'progress', 'marked')
 
 
 def shared_keys(item, kind, identity):
     """The record under the item's other external IDs: a copy with fewer IDs (title() picks its first) shares one."""
     if kind not in TITLED:
         return
-    titled = identity if kind == 'edition' else identity[0]
+    if kind == 'marked':
+        if not (isinstance(identity, (list, tuple)) and len(identity) == 2 and identity[0] == 'title'):
+            return
+        titled = identity[1]
+    else:
+        titled = identity if kind == 'edition' else identity[0]
     for name, value in version_sources.external_ids(item).items():
         other = (titled[0], name + '://' + value, titled[2])
         if other[1] != titled[1]:
-            yield key(item, kind, other if kind == 'edition' else (other,) + tuple(identity[1:]))
+            if kind == 'marked':
+                yield key(item, kind, ['title', other])
+            else:
+                yield key(item, kind, other if kind == 'edition' else (other,) + tuple(identity[1:]))
 
 
 def _conflicts(ids, known):

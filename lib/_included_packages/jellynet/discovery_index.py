@@ -265,6 +265,10 @@ def matches(item, wanted, cancelled, compatible):
                 dto = _hydrate_item(server, key, dto)
                 if cancelled():
                     return []
+                if dto.get('Type') != kind or not compatible(wanted, ids(dto)):
+                    continue
+                if kind == 'Episode' and dto.get('SeriesId') != rows[key][2]:
+                    continue
             section = candidates[key]
             root = detail.detailElement(
                 dto,

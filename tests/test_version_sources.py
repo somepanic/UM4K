@@ -412,3 +412,40 @@ class SourcesTest(KodiTestCase):
         self.assertEqual(len(cache), 64)
         self.assertEqual(list(cache)[:2], [6, 7])
         self.assertEqual(list(cache.items())[-1], (10, 'again'))
+
+    def test_mutually_conflicting_plex_movie_details_are_excluded(self):
+        from lib import version_sources
+
+        root = film('1')
+        ET.SubElement(root, 'Guid', id='tmdb://5')
+        a, b = film('2'), film('3')
+        for node, imdb in ((a, 'tt1'), (b, 'tt2')):
+            ET.SubElement(node, 'Guid', id='tmdb://5')
+            ET.SubElement(node, 'Guid', id='imdb://' + imdb)
+        self.server.query.side_effect = [response(a, b), response(a, b)]
+        choices = version_sources.discover(video.Movie(root, server=self.server))
+        ids = {version_sources.external_ids(s.item).get('imdb') for s in choices} - {None}
+        self.assertLessEqual(len(ids), 1)
+
+    def test_jellyfin_conflicting_hydration_is_excluded(self):
+        from jellynet import detail
+        from lib import version_sources
+        from tests.jellynet_items import jid, make_server, media_source, movie, page, video_stream, view
+
+        root = movie(jid(1), MediaSources=[media_source('hd', [])])
+        sparse = movie(jid(2), MediaSources=[media_source('uhd', [])])
+        other = movie(
+            jid(2),
+            ProviderIds={'Tmdb': '900', 'Imdb': 'tt888'},
+            MediaSources=[media_source('uhd', [video_stream()])],
+        )
+        server, session = make_server(
+            {
+                'GET /UserViews': page([view(jid(9), 'UHD', 'movies')]),
+                'GET /Items': page([sparse]),
+                'GET /Items/' + jid(2): other,
+            }
+        )
+        found = version_sources.discover(video.Movie(detail.detailElement(root), server=server))
+        self.assertTrue(session.asked('GET /Items/' + jid(2)))
+        self.assertEqual([s.parts for s in found], [('hd',)])

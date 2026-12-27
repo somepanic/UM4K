@@ -415,6 +415,7 @@ class Session:
         from silonet.room import RoomSocket
 
         self.server, self.room = server, room
+        self._pins = set()
         self.player = KodiPlayer(server)
         self.party = Party(room.snapshot, self.player)
         self.player.party = self.party
@@ -436,6 +437,12 @@ class Session:
         self.link.stop()
         self.player.party = None  # Kodi's player events reach no party once it's left
         self.server.pinnedFiles.pop(self.party.selected or '', None)
+        pins = getattr(self, '_pins', None)
+        if isinstance(pins, set):
+            for content_id, file_id in list(pins):
+                if self.server.pinnedFiles.get(content_id) == file_id:
+                    self.server.pinnedFiles.pop(content_id, None)
+            pins.clear()
         if self.party.isHost and self.party.ended is None:
             from silonet.errors import SiloError
 
@@ -585,13 +592,22 @@ def runParty(session, play, screen=None, ask=None, askHost=None):
         contentId, fileId, seconds = selection
         revision = session.party.snapshot.get('selection_revision')
         server.pinnedFiles[contentId] = fileId
-        video = server.getObject('/library/metadata/' + contentId)
-        if video is None:
-            # gone from the server, or it didn't answer: nothing plays, and the questions for a stop here follow
-            util.LOG('Watch party: {0} is not on the server', contentId)
-            util.showNotification(T(32313, 'This item is currently unavailable.'), header=T(35271, 'Watch party'))
-        else:
-            play(video, seconds)
+        pins = getattr(session, '_pins', None)
+        if isinstance(pins, set):
+            pins.add((contentId, fileId))
+        try:
+            video = server.getObject('/library/metadata/' + contentId)
+            if video is None:
+                # gone from the server, or it didn't answer: nothing plays, and the questions for a stop here follow
+                util.LOG('Watch party: {0} is not on the server', contentId)
+                util.showNotification(T(32313, 'This item is currently unavailable.'), header=T(35271, 'Watch party'))
+            else:
+                play(video, seconds)
+        finally:
+            if server.pinnedFiles.get(contentId) == fileId:
+                server.pinnedFiles.pop(contentId, None)
+            if isinstance(pins, set):
+                pins.discard((contentId, fileId))
         if not session.active:
             return
         snapshot = session.party.snapshot

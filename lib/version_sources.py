@@ -158,6 +158,17 @@ def copies(item, cancelled):
             candidate = plexobjects.buildItem(item.server, node, None)
             if same_title(item, candidate):
                 found.append(candidate)
+    if len(found) > 1:
+        # Exclude mutually contradictory candidates that each match a sparse opened title via a shared ID.
+        found_ids = [(candidate, external_ids(candidate)) for candidate in found]
+        found = [
+            candidate
+            for candidate, values in found_ids
+            if not any(
+                other is not candidate and any(values[k] != others[k] for k in values.keys() & others.keys())
+                for other, others in found_ids
+            )
+        ]
     if item.TYPE == 'episode' and found and not cancelled():
         return verified_episodes(item, found, cancelled)
     return found

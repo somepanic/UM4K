@@ -252,3 +252,30 @@ class JellyfinMappedPlaybackTest(MappedShareCase):
         self.assertFalse(meta.isMapped)
         self.assertTrue(meta.streamUrls[0].startswith(f'{jf.BASE}/'))
         notice.assert_called_once()
+
+
+class SiloPinnedMappedPlaybackTest(MappedShareCase):
+    server_name = 'Silo'
+    server_root = '/data/media/radarr-sqp1/'
+
+    def test_silo_party_pin_maps_exact_pinned_file_only(self):
+        import copy
+        from tests import test_silonet_playback as silo
+
+        exact = self.onShare('Heat (1995)/Heat.mkv')
+        wrong = self.onShare('Heat (1995)/Other.mkv')
+        data = copy.deepcopy(FILM)
+        data['versions'].append(dict(data['versions'][0], file_id=777, file_path=SERVER_ROOT + 'Heat (1995)/Other.mkv'))
+        session = silo.FakeSession(
+            silo.ok(data),
+            silo.ok(silo.CAPABILITIES),
+            silo.ok(silo.decision(), 201),
+            routes={silo.WATCH_ROUTE: silo.NO_WATCH},
+        )
+        server = silo.server(session)
+        movie = silo.tile(server, data).reload()
+        server.pinnedFiles[str(movie.ratingKey)] = 241
+        meta = silo.plexplayer.PlexPlayer(movie, 0).build()
+        self.assertEqual(silo.starts(session)[0]['json']['file_id'], '241')
+        self.assertEqual(meta.streamUrls, [exact])
+        self.assertNotIn(wrong, meta.streamUrls)

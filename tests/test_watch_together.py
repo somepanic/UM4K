@@ -600,17 +600,23 @@ class PartyLoopTest(KodiTestCase):
     def test_a_guest_plays_what_the_room_starts_then_leaves_when_it_stops_here(self):
         session = FakeSession(GUEST_LOBBY, 'guest')
         played = []
+        pinned_during_play = []
 
         def screen(s):
             s.party.adopt(dict(s.party.snapshot, phase='playing', playback_state='playing', generation=20))
             return 'play'
 
+        def play(video, seconds):
+            played.append(video)
+            pinned_during_play.append(dict(session.server.pinnedFiles))
+
         watch_together.runParty(
-            session, lambda video, seconds: played.append(video), screen=screen, ask=lambda *a: True
+            session, play, screen=screen, ask=lambda *a: True
         )
 
         self.assertEqual(played, ['/library/metadata/movie-tmdb-238'])
-        self.assertEqual(session.server.pinnedFiles, {'movie-tmdb-238': 4711})
+        self.assertEqual(pinned_during_play, [{'movie-tmdb-238': 4711}])
+        self.assertEqual(session.server.pinnedFiles, {})
         self.assertTrue(session.left)
 
     def test_the_host_going_back_leaves_the_party_running(self):

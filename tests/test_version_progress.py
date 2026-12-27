@@ -755,3 +755,54 @@ class ProgressTest(KodiTestCase):
         dialog = mock.Mock(return_value='restart')
         progress.confirm(choices[0], choices, dialog)
         dialog.assert_called_once()
+
+    def test_shared_first_part_attributes_progress_to_selected_edition(self):
+        from silonet import detail
+        from lib import version_progress as progress
+
+        self.server.sourceType = 'silo'
+        self.server.pinnedFiles = {}
+        variants = [
+            {
+                'edition_key': name,
+                'parts': [
+                    {'part_index': 1, 'versions': [{'file_id': '100', 'duration': 200}]},
+                    {'part_index': 2, 'versions': [{'file_id': name, 'duration': 200}]},
+                ],
+            }
+            for name in ('201', '202')
+        ]
+        item = video.Movie(
+            detail.detailElement({'type': 'movie', 'content_id': 'm', 'title': 'Film', 'playback_variants': variants}),
+            server=self.server,
+        )
+        files = version_sources.sources(item)
+        item.mediaChoice = mock.Mock(media=files[1].media)
+        progress.record(item, 250000)
+        self.assertEqual(
+            {name: progress.local(item, name).get('offset') for name in ('201', '202')},
+            {'201': None, '202': 250000},
+        )
+
+    def test_mark_unplayed_through_sparse_alias_clears_full_copy_progress(self):
+        from lib import playback_sync, version_progress as progress
+
+        copy = self.copies()
+        full, sparse = copy('a', imdb='tt1', tmdb='5'), copy('b', tmdb='5')
+        progress.record(full, 90000)
+        sparse.media = []
+        playback_sync.finishWatchChange(sparse, False, None, None)
+        self.assertFalse(progress.local(full, ''))
+
+    def test_unexpected_top_level_json_shape_is_preserved(self):
+        import os
+        from lib import version_progress as progress, version_state
+
+        directory = self.mktemp()
+        path = os.path.join(directory, 'version_state.json')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('["unreadable record"]')
+        with mock.patch.object(version_state, '_store_path', return_value=(directory, path)):
+            progress.record(self.movie(), 2000)
+        with open(path, 'r', encoding='utf-8') as fh:
+            self.assertEqual(fh.read(), '["unreadable record"]')
