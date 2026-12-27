@@ -55,7 +55,7 @@ class Party:
         self._lead = SEEK_LEAD
         self._token = 0  # the latest command's: an older command's convergence stops
         self._turnLock = threading.Lock()  # see _newTurn()
-        self._converging = False
+        self._convergingToken = None
         self.version = 0  # counts the room's changes: the party screen redraws on a new one
         self.titleSource = None  # content id -> its name (silonet.room.titleOf)
         self._titles = {}
@@ -82,11 +82,25 @@ class Party:
     def isVoting(self):
         return self.snapshot.get('selection_mode') == 'vote'
 
+    @property
+    def _converging(self):
+        return self._convergingToken is not None and self._convergingToken == self._token
+
+    @_converging.setter
+    def _converging(self, value):
+        self._convergingToken = self._token if value else None
+
     def adopt(self, snapshot):
         """The room as an answer to one of this device's requests has it (a newer generation than the socket's)."""
         if snapshot and snapshot.get('generation', 0) >= self.snapshot.get('generation', 0):
             wasVoting = self.isVoting
+            prev_sel = (self.snapshot.get('selected_content_id'), self.snapshot.get('selection_revision'))
             self.snapshot = dict(snapshot)
+            new_sel = (self.snapshot.get('selected_content_id'), self.snapshot.get('selection_revision'))
+            if new_sel != prev_sel:
+                self._newTurn()
+                self._convergingToken = None
+                self.lastCommand, self.lastTarget = None, None
             self.version += 1
             self.changed.set()
             if self.isVoting and not wasVoting:
@@ -173,11 +187,18 @@ class Party:
             util.LOG('Watch party: the room says {0}: {1}', message.get('code'), message.get('message'))
 
     def _schedule(self, command):
+        if self._over():
+            return
         from silonet.room import epoch
 
+        scheduled_rev = self.snapshot.get('selection_revision')
+        scheduled_room = self.snapshot.get('room_id')
         executeAt = epoch(command.get('execute_at'))
         delay = 0.0 if executeAt is None or self.link is None else executeAt - self.link.serverTime()
-        self.later(max(0.0, delay), lambda: self._apply(command))
+        self.later(
+            max(0.0, delay),
+            lambda: self._apply(command, scheduled_rev=scheduled_rev, scheduled_room=scheduled_room),
+        )
 
     def _newTurn(self):
         """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
@@ -186,7 +207,21 @@ class Party:
             self._token += 1
             return self._token
 
-    def _apply(self, command):
+    def _apply(self, command, scheduled_rev=None, scheduled_room=None):
+        if self._over():
+            return
+        cur_rev = self.snapshot.get('selection_revision')
+        cmd_rev = command.get('selection_revision')
+        if cmd_rev is not None and cur_rev is not None and cmd_rev != cur_rev:
+            return
+        if scheduled_rev is not None and cur_rev is not None and scheduled_rev != cur_rev:
+            return
+        cur_room = self.snapshot.get('room_id')
+        cmd_room = command.get('room_id')
+        if cmd_room and cur_room and str(cmd_room) != str(cur_room):
+            return
+        if scheduled_room and cur_room and str(scheduled_room) != str(cur_room):
+            return
         if not self._roomItemPlaying():
             self.lastCommand, self.lastTarget = command, None
             return
@@ -210,12 +245,14 @@ class Party:
 
     def _converge(self, roomPosition, playing, seek, token):
         """Get to where the room is, then play or pause as it does; stops when a newer command arrives."""
-        self._converging = True
+        self._convergingToken = token
         try:
             if seek and abs(self.player.position() - roomPosition()) > IN_STEP:
-                self._seekTo(roomPosition(), playing)
+                if token != self._token or self._over():
+                    return
+                self._seekTo(roomPosition(), playing, token)
             for _ in range(STEPS):
-                if token != self._token:
+                if token != self._token or self._over():
                     return
                 drift = self.player.position() - roomPosition()
                 if abs(drift) <= IN_STEP:
@@ -223,45 +260,60 @@ class Party:
                 if playing and 0 < drift <= MAX_HOLD:
                     # ahead of a playing room: hold still while it catches up
                     self.player.setPaused(True)
-                    self._wait(drift, token)
+                    if not self._wait(drift, token):
+                        return
+                    if token != self._token or self._over():
+                        return
                     self.player.setPaused(False)
                 elif not playing and -MAX_HOLD <= drift < 0:
                     # behind a paused room: play up to it
-                    self._playUpTo(roomPosition(), token)
+                    if not self._playUpTo(roomPosition(), token):
+                        return
                 else:
-                    self._seekTo(roomPosition(), playing)
-            if token == self._token and self.player.isPaused() == playing:
+                    if token != self._token or self._over():
+                        return
+                    self._seekTo(roomPosition(), playing, token)
+            if token == self._token and not self._over() and self.player.isPaused() == playing:
                 self.player.setPaused(not playing)
         finally:
-            if token == self._token:
-                self._converging = False
+            if self._convergingToken == token:
+                self._convergingToken = None
+            if token == self._token and not self._over():
                 self._echoUntil = self.clock() + ECHO
 
-    def _seekTo(self, target, playing):
+    def _seekTo(self, target, playing, token=None):
         """A seek, ahead of a playing room by what the last one fell short; the next one learns from this one."""
         aim = target + (self._lead if playing else 0.0)
         self.player.seek(aim)
         self.sleep(SETTLE)
+        if token is not None and (token != self._token or self._over()):
+            return
         if playing:
             short = (target + SETTLE) - self.player.position()
             if short > IN_STEP:
                 self._lead = min(MAX_LEAD, self._lead + short)
 
     def _playUpTo(self, target, token):
+        if token != self._token or self._over():
+            return False
         self.player.setPaused(False)
         waited, limit = 0.0, (target - self.player.position()) + 3.0
-        while self.player.position() < target - 0.1 and waited < limit and token == self._token:
+        while self.player.position() < target - 0.1 and waited < limit and token == self._token and not self._over():
             self.sleep(0.1)
             waited += 0.1
+        if token != self._token or self._over():
+            return False
         self.player.setPaused(True)
+        return True
 
     def _wait(self, seconds, token):
         """Sleep, in tenths, until seconds have passed or a newer command arrives."""
         waited = 0.0
-        while waited < seconds and token == self._token:
+        while waited < seconds and token == self._token and not self._over():
             step = min(0.1, seconds - waited)
             self.sleep(step)
             waited += step
+        return token == self._token and not self._over()
 
     # reports
     def tick(self):
@@ -313,6 +365,8 @@ class Party:
 
     def stop(self):
         self._stop.set()
+        self._newTurn()
+        self._convergingToken = None
         self.changed.set()
 
     # the player's own events
@@ -342,6 +396,23 @@ class Party:
         self.player.setPaused(not paused)
         self.player.notify(T(35267, 'Only the host controls playback'))
 
+    def _rollbackTarget(self):
+        if self.lastCommand and self.lastCommand.get('playback_state') == 'paused' and self.lastTarget is not None:
+            return self.lastTarget
+        if (
+            self.snapshot.get('playback_state') == 'playing'
+            and not self.snapshot.get('is_paused')
+            and self.snapshot.get('anchor_updated_at')
+            and self.link is not None
+        ):
+            sel = self.selection()
+            if sel is not None:
+                return sel[2]
+        if self.lastTarget is not None:
+            return self.lastTarget
+        sel = self.selection()
+        return sel[2] if sel is not None else None
+
     def onLocalSeek(self, position):
         if self._over() or self._echo() or not self._roomItemPlaying() or self.link is None:
             return
@@ -356,9 +427,10 @@ class Party:
                 }
             )
             return
-        if self.lastTarget is not None:
+        target = self._rollbackTarget()
+        if target is not None:
             self._echoUntil = self.clock() + ECHO
-            self.player.seek(self.lastTarget)
+            self.player.seek(target)
         self.player.notify(T(35267, 'Only the host controls playback'))
 
     def onLocalStart(self):
@@ -372,6 +444,8 @@ class Party:
 
     def _end(self, reason, text):
         self.ended = reason
+        self._newTurn()
+        self._convergingToken = None
         if self._roomItemPlaying():
             self.player.stop()
         self.player.notify(text)

@@ -919,6 +919,31 @@ class PlexKodiPlayerTest(KodiTestCase):
             ],
         )
 
+    def test_local_seek_adds_part_start_offset_for_direct_play(self):
+        self.playback(isTranscoded=False).playerObject = mock.Mock(startOffset=3600.0)
+        self.player.party = mock.Mock()
+
+        self.player.onPlayBackSeek(45000, 1000)
+
+        self.player.party.onLocalSeek.assert_called_once_with(3645.0)
+
+
+class PendingSeekRegressionTest(KodiTestCase):
+    def test_buffering_queues_remote_do_seek_until_player_is_ready(self):
+        player = FakePlayer(position=200.0, paused=False)
+        player.buffering = True
+        p, clock = party(player=player, now=1000.0)
+
+        p.onState(state(50.0, paused=False, doSeek=True))
+        self.assertEqual(player.calls, [])
+
+        # Buffering ends and normal state arrives (doSeek=False) -> queued seek must still execute
+        player.buffering = False
+        clock.now = 1001.0
+        p.onState({'position': 51.0, 'paused': False, 'doSeek': False, 'setBy': None})
+
+        self.assertEqual(player.calls, [('seek', 51.0)])
+
 
 class DispatcherTest(KodiTestCase):
     def test_plex_offers_watch_together_with_a_plex_tv_account(self):

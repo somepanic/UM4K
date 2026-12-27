@@ -757,3 +757,257 @@ class TurnTest(KodiTestCase):
 
         turns = {turn for mine in claimed for turn in mine}
         self.assertEqual(len(turns), 8 * 20000)  # every claim made, none shared
+
+
+class SyncPlayRegressionTest(KodiTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_plex_interface()
+        syncplay.CURRENT = None
+
+    def test_early_play_queue_broadcast_is_not_overwritten_by_adopt_queue(self):
+        play_queue_msg = {
+            'GroupId': 'grp-1',
+            'Type': 'PlayQueue',
+            'Data': {
+                'Reason': 'NewPlaylist',
+                'Playlist': [{'ItemId': 'mov-42', 'PlaylistItemId': 'pli-real-guid'}],
+                'PlayingItemIndex': 0,
+                'StartPositionTicks': 125 * 10_000_000,
+                'IsPlaying': True,
+            },
+        }
+        ctrl_box = []
+
+        class BroadcastSession(FakeSession):
+            def request(self, method, url, params=None, json=None, headers=None, timeout=None):
+                resp = super().request(method, url, params=params, json=json, headers=headers, timeout=timeout)
+                if url.endswith('/SyncPlay/SetNewQueue') and ctrl_box:
+                    ctrl_box[0].on_group_update(play_queue_msg)
+                return resp
+
+        session = BroadcastSession(ok(GROUP), ok(None, 204))
+        srv = make_server(session)
+        movie = make_video_item(srv, {'Id': 'mov-42', 'Type': 'Movie', 'Name': 'Arrival'})
+
+        def fake_begin(server, group):
+            ctrl = syncplay.SyncPlayController(group, FakePlayer(), client=server.client)
+            ctrl_box.append(ctrl)
+            fake_sess = mock.Mock(server=server, active=True, controller=ctrl)
+            fake_sess.wait_connected = lambda timeout=2.0: True
+            fake_sess.leave = lambda: None
+            return fake_sess
+
+        with (
+            mock.patch.object(syncplay, '_begin', side_effect=fake_begin),
+            mock.patch.object(syncplay, 'run_group'),
+        ):
+            syncplay.start_with_item(movie, lambda vid, sec: None)
+
+        ctrl = ctrl_box[0]
+        self.assertEqual(ctrl.selected_playlist_item_id, 'pli-real-guid')
+        self.assertEqual(ctrl.selection(), ('mov-42', 'pli-real-guid', 125.0))
+
+    def test_delayed_stop_from_previous_queue_entry_is_ignored(self):
+        scheduled = []
+        player = FakePlayer('mov-1', position=30.0, paused=False)
+        ctrl, _ = make_controller(
+            player=player,
+            playlist=[{'ItemId': 'mov-1', 'PlaylistItemId': 'pli-1'}],
+            state='Playing',
+        )
+        ctrl.later = lambda delay, fn: scheduled.append(fn)
+        ctrl.on_command(
+            {
+                'GroupId': 'grp-1',
+                'PlaylistItemId': 'pli-1',
+                'Command': 'Stop',
+                'When': '1970-01-01T00:16:45.000Z',
+                'PositionTicks': 0,
+            }
+        )
+        ctrl.on_group_update(
+            {
+                'GroupId': 'grp-1',
+                'Type': 'PlayQueue',
+                'Data': {
+                    'Reason': 'NewPlaylist',
+                    'Playlist': [{'ItemId': 'mov-2', 'PlaylistItemId': 'pli-2'}],
+                    'PlayingItemIndex': 0,
+                    'StartPositionTicks': 0,
+                    'IsPlaying': True,
+                },
+            }
+        )
+        player.key = 'mov-2'
+
+        for fn in scheduled:
+            fn()
+
+        self.assertEqual(player.calls, [])
+        self.assertEqual(player.key, 'mov-2')
+
+    def test_old_drift_correction_cannot_undo_newer_pause(self):
+        player = FakePlayer('mov-1', position=105.0, paused=False)
+        ctrl, _ = make_controller(
+            player=player,
+            playlist=[{'ItemId': 'mov-1', 'PlaylistItemId': 'pli-1'}],
+            state='Playing',
+        )
+        paused_mid_hold = []
+
+        def fake_sleep(seconds):
+            if not paused_mid_hold:
+                paused_mid_hold.append(True)
+                ctrl.on_command(
+                    {
+                        'GroupId': 'grp-1',
+                        'PlaylistItemId': 'pli-1',
+                        'Command': 'Pause',
+                        'When': '1970-01-01T00:16:40.000Z',
+                        'PositionTicks': 100 * 10_000_000,
+                    }
+                )
+
+        ctrl.sleep = fake_sleep
+        ctrl.on_command(
+            {
+                'GroupId': 'grp-1',
+                'PlaylistItemId': 'pli-1',
+                'Command': 'Unpause',
+                'When': '1970-01-01T00:16:40.000Z',
+                'PositionTicks': 100 * 10_000_000,
+            }
+        )
+
+        self.assertTrue(player.paused)
+        self.assertNotIn(('paused', False), player.calls)
+
+    def test_stop_during_convergence_allows_next_ready(self):
+        http_session = FakeSession(ok(None, 204))
+        player = FakePlayer('mov-1', position=105.0, paused=False)
+        ctrl, clk = make_controller(
+            player=player,
+            session=http_session,
+            playlist=[{'ItemId': 'mov-1', 'PlaylistItemId': 'pli-1'}],
+            state='Playing',
+        )
+        stopped = []
+
+        def fake_sleep(seconds):
+            if not stopped:
+                stopped.append(True)
+                ctrl.on_command(
+                    {
+                        'GroupId': 'grp-1',
+                        'PlaylistItemId': 'pli-1',
+                        'Command': 'Stop',
+                        'When': '1970-01-01T00:16:40.000Z',
+                        'PositionTicks': 0,
+                    }
+                )
+
+        ctrl.sleep = fake_sleep
+        ctrl.on_command(
+            {
+                'GroupId': 'grp-1',
+                'PlaylistItemId': 'pli-1',
+                'Command': 'Unpause',
+                'When': '1970-01-01T00:16:40.000Z',
+                'PositionTicks': 100 * 10_000_000,
+            }
+        )
+
+        self.assertFalse(ctrl._converging)
+        clk.now += 5.0
+        player.key = 'mov-1'
+        ctrl.on_local_start()
+        self.assertEqual(len(http_session.calls), 1)
+        self.assertEqual(http_session.calls[0]['url'], BASE + '/SyncPlay/Ready')
+
+    def test_seek_updates_command_clock_for_selection_projection(self):
+        link = FakeLink(now=1100.0)
+        player = FakePlayer('mov-1', position=50.0, paused=False)
+        ctrl, _ = make_controller(
+            player=player,
+            link=link,
+            playlist=[{'ItemId': 'mov-1', 'PlaylistItemId': 'pli-1'}],
+            state='Playing',
+        )
+        ctrl.on_group_update(
+            {
+                'GroupId': 'grp-1',
+                'Type': 'PlayQueue',
+                'Data': {
+                    'Reason': 'NewPlaylist',
+                    'Playlist': [{'ItemId': 'mov-1', 'PlaylistItemId': 'pli-1'}],
+                    'PlayingItemIndex': 0,
+                    'StartPositionTicks': 10 * 10_000_000,
+                    'IsPlaying': True,
+                    'LastUpdate': '1970-01-01T00:16:40.000Z',  # t=1000
+                },
+            }
+        )
+        ctrl.on_command(
+            {
+                'GroupId': 'grp-1',
+                'PlaylistItemId': 'pli-1',
+                'Command': 'Seek',
+                'When': '1970-01-01T00:18:20.000Z',  # t=1100
+                'PositionTicks': 500 * 10_000_000,
+            }
+        )
+        link.now = 1105.0
+
+        item_id, pli, projected = ctrl.selection()
+        self.assertEqual(item_id, 'mov-1')
+        self.assertEqual(pli, 'pli-1')
+        self.assertAlmostEqual(projected, 505.0, delta=0.5)
+
+    def test_failed_websocket_open_aborts_start_and_join(self):
+        # start_with_item
+        session = FakeSession(ok(GROUP))
+        srv = make_server(session)
+        movie = make_video_item(srv, {'Id': 'mov-42', 'Type': 'Movie', 'Name': 'Arrival'})
+        left = []
+
+        def fake_begin(server, group):
+            fake_sess = mock.Mock(server=server, active=True)
+            fake_sess.wait_connected = lambda timeout=2.0: False
+            fake_sess.leave = lambda: left.append('start')
+            fake_sess.controller = syncplay.SyncPlayController(group, FakePlayer(), client=server.client)
+            return fake_sess
+
+        with (
+            mock.patch.object(syncplay, '_begin', side_effect=fake_begin),
+            mock.patch.object(syncplay, 'run_group') as run_g,
+            mock.patch.object(syncplay.util, 'showNotification'),
+        ):
+            syncplay.start_with_item(movie, lambda vid, sec: None)
+
+        self.assertEqual(left, ['start'])
+        run_g.assert_not_called()
+        self.assertEqual(len(session.calls), 1)  # /SyncPlay/New only; SetNewQueue never called
+
+        # open_syncplay join
+        groups = [{'GroupId': 'grp-7', 'GroupName': 'Friday', 'State': 'Playing', 'Participants': ['alice']}]
+        join_session = FakeSession(ok(groups))
+        join_srv = make_server(join_session)
+
+        def fake_begin_join(server, group):
+            fake_sess = mock.Mock(server=server, active=True)
+            fake_sess.wait_connected = lambda timeout=2.0: False
+            fake_sess.leave = lambda: left.append('join')
+            fake_sess.controller = syncplay.SyncPlayController(group, FakePlayer(), client=server.client)
+            return fake_sess
+
+        with (
+            mock.patch.object(syncplay, '_begin', side_effect=fake_begin_join),
+            mock.patch.object(syncplay, 'run_group') as run_g,
+            mock.patch.object(syncplay.util, 'showNotification'),
+        ):
+            syncplay.open_syncplay(join_srv, lambda vid, sec: None, pick_group=lambda h, opts: 'join:grp-7')
+
+        self.assertEqual(left, ['start', 'join'])
+        run_g.assert_not_called()
+        self.assertEqual(len(join_session.calls), 1)  # /SyncPlay/List only; Join never called

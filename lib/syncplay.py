@@ -50,6 +50,7 @@ class SyncPlayController:
         self.is_playing = False
         self.queue_updated_at = None
         self.queue_revision = 0
+        self._queue_update_seq = 0
         self.version = 0
         self.ended = None
         self.title_source = None
@@ -66,7 +67,7 @@ class SyncPlayController:
         self._lead = SEEK_LEAD
         self._token = 0
         self._turn_lock = threading.Lock()  # see _new_turn()
-        self._converging = False
+        self._converging_token = None
         self._echo_until = 0.0
         self._pending_ready = False
         self._lock = threading.RLock()
@@ -104,6 +105,8 @@ class SyncPlayController:
     def adopt_queue(self, item_ids, playing_position=0, start_seconds=0.0):
         """Adopt a locally submitted queue immediately before the server's PlayQueue broadcast arrives."""
         with self._lock:
+            self._new_turn()
+            self._converging_token = None
             self.playlist = [{'ItemId': str(item_id), 'PlaylistItemId': ''} for item_id in item_ids]
             self.playing_item_index = int(playing_position) if self.playlist else -1
             self.start_position_ticks = seconds_to_ticks(start_seconds)
@@ -151,6 +154,14 @@ class SyncPlayController:
     def _group_item_playing(self):
         return self.selected_item_id is not None and self.player.playingKey() == self.selected_item_id
 
+    @property
+    def _converging(self):
+        return self._converging_token is not None and self._converging_token == self._token
+
+    @_converging.setter
+    def _converging(self, value):
+        self._converging_token = self._token if value else None
+
     def _echo(self):
         return self._converging or self.clock() < self._echo_until
 
@@ -159,6 +170,8 @@ class SyncPlayController:
 
     def stop(self):
         self._stop.set()
+        self._new_turn()
+        self._converging_token = None
         self.changed.set()
 
     # --- WebSocket group updates ---
@@ -247,7 +260,10 @@ class SyncPlayController:
 
             new_item_id = self.selected_item_id
             new_pli = self.selected_playlist_item_id
+            self._queue_update_seq += 1
             if new_item_id != prev_item_id or (prev_pli and new_pli != prev_pli):
+                self._new_turn()
+                self._converging_token = None
                 self.queue_revision += 1
                 self._pending_ready = False
             elif self._pending_ready and new_pli and self._group_item_playing():
@@ -262,9 +278,11 @@ class SyncPlayController:
     def on_command(self, command):
         if self._over() or not isinstance(command, dict):
             return
+        with self._lock:
+            scheduled_rev = self.queue_revision
         when = jf_syncplay.parse_iso(command.get('When'))
         delay = 0.0 if when is None or self.link is None else when - self.link.server_time()
-        self.later(max(0.0, delay), lambda: self._apply_command(command))
+        self.later(max(0.0, delay), lambda: self._apply_command(command, scheduled_rev=scheduled_rev))
 
     def _new_turn(self):
         """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
@@ -273,33 +291,55 @@ class SyncPlayController:
             self._token += 1
             return self._token
 
-    def _apply_command(self, command):
+    def _apply_command(self, command, scheduled_rev=None):
         if self._over():
             return
+        with self._lock:
+            if scheduled_rev is not None and scheduled_rev != self.queue_revision:
+                return
+            cmd_group = command.get('GroupId')
+            if cmd_group and self.group_id and str(cmd_group) != self.group_id:
+                return
+            cmd_pli = command.get('PlaylistItemId')
+            cur_pli = self.selected_playlist_item_id
+            if cmd_pli and cur_pli and str(cmd_pli) != cur_pli:
+                return
         action = command.get('Command')
         if action == 'Stop':
             self._new_turn()
-            self.state = 'Idle'
-            self.is_playing = False
-            self.last_command = command
-            self.last_target = None
-            self.version += 1
-            self.changed.set()
+            self._converging_token = None
+            with self._lock:
+                self.state = 'Idle'
+                self.is_playing = False
+                self.last_command = command
+                self.last_target = None
+                self.version += 1
+                self.changed.set()
             if self._group_item_playing():
                 self._echo_until = self.clock() + ECHO
                 self.player.stop()
             return
 
-        if 'PositionTicks' in command and command.get('PositionTicks') is not None:
-            self.start_position_ticks = int(command['PositionTicks'])
-        if action == 'Unpause':
-            self.state = 'Playing'
-            self.is_playing = True
-        elif action == 'Pause':
-            self.state = 'Paused'
-            self.is_playing = False
-        self.version += 1
-        self.changed.set()
+        execute_at = jf_syncplay.parse_iso(command.get('When'))
+        anchor_time = execute_at if execute_at is not None else (
+            self.link.server_time() if self.link is not None else None
+        )
+        with self._lock:
+            if 'PositionTicks' in command and command.get('PositionTicks') is not None:
+                self.start_position_ticks = int(command['PositionTicks'])
+                self.queue_updated_at = anchor_time
+            if action == 'Unpause':
+                self.state = 'Playing'
+                self.is_playing = True
+                if anchor_time is not None:
+                    self.queue_updated_at = anchor_time
+            elif action == 'Pause':
+                self.state = 'Paused'
+                self.is_playing = False
+                if anchor_time is not None:
+                    self.queue_updated_at = anchor_time
+            self.version += 1
+            self.changed.set()
 
         if not self._group_item_playing():
             self.last_command = command
@@ -318,7 +358,6 @@ class SyncPlayController:
 
         raw_ticks = command.get('PositionTicks')
         base = self._position() if raw_ticks is None else ticks_to_seconds(raw_ticks)
-        execute_at = jf_syncplay.parse_iso(command.get('When'))
 
         def group_position():
             if not playing or execute_at is None or self.link is None:
@@ -329,60 +368,77 @@ class SyncPlayController:
         self.last_command = command
         self.last_target = base if (is_seek and not playing) else group_position()
         self._converge(group_position, playing, is_seek, token)
-        if token == self._token and self.state == 'Waiting':
+        if token == self._token and not self._over() and self.state == 'Waiting':
             self.report_ready(playlist_item_id=command.get('PlaylistItemId'))
         util.LOG('SyncPlay: ran {0} at {1:.1f}', action, self.player.position())
 
     def _converge(self, group_position, playing, is_seek, token):
         """Converge Kodi's keyframe-snapping player onto group_position and match playing/paused state."""
-        self._converging = True
+        self._converging_token = token
         try:
             if is_seek and abs(self.player.position() - group_position()) > IN_STEP:
-                self._seek_to(group_position(), playing)
+                if token != self._token or self._over():
+                    return
+                self._seek_to(group_position(), playing, token)
             for _ in range(STEPS):
-                if token != self._token:
+                if token != self._token or self._over():
                     return
                 drift = self.player.position() - group_position()
                 if abs(drift) <= IN_STEP:
                     break
                 if playing and 0 < drift <= MAX_HOLD:
                     self.player.setPaused(True)
-                    self._wait(drift, token)
+                    if not self._wait(drift, token):
+                        return
+                    if token != self._token or self._over():
+                        return
                     self.player.setPaused(False)
                 elif not playing and -MAX_HOLD <= drift < 0:
-                    self._play_up_to(group_position(), token)
+                    if not self._play_up_to(group_position(), token):
+                        return
                 else:
-                    self._seek_to(group_position(), playing)
-            if token == self._token and self.player.isPaused() == playing:
+                    if token != self._token or self._over():
+                        return
+                    self._seek_to(group_position(), playing, token)
+            if token == self._token and not self._over() and self.player.isPaused() == playing:
                 self.player.setPaused(not playing)
         finally:
-            if token == self._token:
-                self._converging = False
+            if self._converging_token == token:
+                self._converging_token = None
+            if token == self._token and not self._over():
                 self._echo_until = self.clock() + ECHO
 
-    def _seek_to(self, target, playing):
+    def _seek_to(self, target, playing, token=None):
         aim = target + (self._lead if playing else 0.0)
         self.player.seek(aim)
         self.sleep(SETTLE)
+        if token is not None and (token != self._token or self._over()):
+            return
         if playing:
             short = (target + SETTLE) - self.player.position()
             if short > IN_STEP:
                 self._lead = min(MAX_LEAD, self._lead + short)
 
     def _play_up_to(self, target, token):
+        if token != self._token or self._over():
+            return False
         self.player.setPaused(False)
         waited, limit = 0.0, (target - self.player.position()) + 3.0
-        while self.player.position() < target - 0.1 and waited < limit and token == self._token:
+        while self.player.position() < target - 0.1 and waited < limit and token == self._token and not self._over():
             self.sleep(0.1)
             waited += 0.1
+        if token != self._token or self._over():
+            return False
         self.player.setPaused(True)
+        return True
 
     def _wait(self, seconds, token):
         waited = 0.0
-        while waited < seconds and token == self._token:
+        while waited < seconds and token == self._token and not self._over():
             step = min(0.1, seconds - waited)
             self.sleep(step)
             waited += step
+        return token == self._token and not self._over()
 
     def _now_iso(self):
         when = self.link.server_time() if self.link is not None else self.clock()
@@ -435,6 +491,8 @@ class SyncPlayController:
             self.ended = reason
             self._pending_ready = False
             self._stop.set()
+            self._new_turn()
+            self._converging_token = None
             self.version += 1
             self.changed.set()
         if self._group_item_playing():
@@ -560,10 +618,14 @@ def start_with_item(video, play):
             group = jf_syncplay.create_group(server.client, _default_group_name(server))
             session = created = _begin(server, group)
             wait_fn = getattr(session, 'wait_connected', None)
-            if callable(wait_fn):
-                wait_fn()
+            if callable(wait_fn) and wait_fn() is False:
+                created.leave()
+                util.showNotification(T(35349, "Couldn't start Watch together"), header=T(35330, 'Watch together'))
+                return
+        before_seq = getattr(session.controller, '_queue_update_seq', 0)
         jf_syncplay.set_new_queue(server.client, [item_id])
-        session.controller.adopt_queue([item_id], playing_position=0, start_seconds=0.0)
+        if getattr(session.controller, '_queue_update_seq', 0) == before_seq:
+            session.controller.adopt_queue([item_id], playing_position=0, start_seconds=0.0)
     except JellyfinError as e:
         util.LOG('SyncPlay: starting item failed: {0}', e)
         if created is not None:
@@ -631,8 +693,10 @@ def open_syncplay(server, play, pick_group=None, ask_name=None):
         group_id = choice.split(':', 1)[1]
         session = _begin(server, groups_by_id.get(group_id) or {'GroupId': group_id})
         wait_fn = getattr(session, 'wait_connected', None)
-        if callable(wait_fn):
-            wait_fn()
+        if callable(wait_fn) and wait_fn() is False:
+            session.leave()
+            util.showNotification(T(35350, "Couldn't join the group"), header=T(35330, 'Watch together'))
+            return
         try:
             jf_syncplay.join_group(server.client, group_id)
         except JellyfinError as e:

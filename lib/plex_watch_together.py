@@ -96,6 +96,7 @@ class Party:
         self.heard = threading.Event()  # set by the first State
         self._echo = {}  # kind of change from the room ('pause', 'play', 'seek') -> until when its echo is expected
         self._localAt = self._seekAt = float('-inf')
+        self._pendingSeek = None
         self._tempo, self._tempoRefusals = 1.0, 0
         self._stop = threading.Event()
 
@@ -183,9 +184,13 @@ class Party:
             self._setTempo(1.0)
             applied = True
         seekOk = not self.player.isBuffering() and now - self._seekAt >= SEEK_COOLDOWN
-        if remote.get('doSeek') and seekOk:
-            self._seek(target, now)  # a member's seek: run even inside the drift band
-            applied = True
+        if remote.get('doSeek'):
+            self._pendingSeek = target
+        if self._pendingSeek is not None and seekOk:
+            seek_target = target
+            self._pendingSeek = None
+            self._seek(seek_target, now)  # a member's seek: run even inside the drift band
+            applied, published = True, seek_target
         elif action and action[0] == 'seek' and seekOk:
             if action[1] > local:
                 # behind the room: catch up. Never back: the member behind sees the room ahead and catches up itself
@@ -228,6 +233,7 @@ class Party:
 
     def _sendNow(self, paused, position):
         """A change here goes out at once, and the room's States hold off until it has landed."""
+        self._pendingSeek = None
         self._localAt = self.clock()
         self.supervisor.outbound_state({'position': position, 'paused': bool(paused), 'doSeek': False})
         self.supervisor.send_now()
@@ -280,6 +286,7 @@ class Party:
         threading.Thread(target=self.run, name='plex.watchtogether', daemon=True).start()
 
     def stop(self):
+        self._pendingSeek = None
         self._stop.set()
         self._setTempo(1.0)
 
@@ -320,9 +327,7 @@ class KodiPlayer(RoomPlayer):
 
         return player.PLAYER
 
-    def position(self):
-        """Where the item is: Kodi counts a transcode from where the server began it, a part from that part's start."""
-        seconds = super().position()
+    def _toTitleSeconds(self, seconds):
         playback = self._playback()
         handler = getattr(playback, 'handler', None)
         if handler is None:
@@ -330,6 +335,10 @@ class KodiPlayer(RoomPlayer):
         if getattr(handler, 'isTranscoded', False):
             return seconds + (getattr(handler, 'baseOffset', 0) or 0)
         return seconds + (getattr(getattr(playback, 'playerObject', None), 'startOffset', 0) or 0)
+
+    def position(self):
+        """Where the item is: Kodi counts a transcode from where the server began it, a part from that part's start."""
+        return self._toTitleSeconds(super().position())
 
     def seek(self, seconds):
         """Through PM4K's seek dialog while it plays (it owns the seek: a transcode restarts where it lands)."""
@@ -375,7 +384,7 @@ class KodiPlayer(RoomPlayer):
 
     def onPlayBackSeek(self, time, seekOffset):
         if self.party:
-            self.party.onLocalSeek(time / 1000.0)
+            self.party.onLocalSeek(self._toTitleSeconds(time / 1000.0))
 
 
 class Session:
