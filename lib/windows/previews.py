@@ -52,7 +52,8 @@ class PreviewStore(object):
         self._writeLock = threading.Lock()
         # bumped by clear(): a download from before it is dropped when it finishes
         self._generation = 0
-        self._indexes = {}  # part id -> BifIndex
+        self._indexes = {}  # part id -> BifIndex / SheetIndex
+        self._bifFiles = {}  # part id -> generation-scoped .bif path on disk
         self._written = {}  # part id -> set of extracted picture indexes on disk
         self._swept = False
 
@@ -79,59 +80,106 @@ class PreviewStore(object):
     def _stale(self, generation):
         return generation != self._generation or util.MONITOR.abortRequested()
 
+    @staticmethod
+    def _unlink(path):
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _closeIndex(index):
+        close = getattr(index, 'close', None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
     def _download(self, generation, part_id, path, server, on_ready):
-        dest = os.path.join(self.folder, '{0}.bif'.format(part_id))
-        partial = dest + '.part'
         started = time.time()
         size = 0
-        try:
-            url = server.buildUrl(path, includeToken=True)
-            if not url:
-                return
-            # each part's download is a thread of its own, so another may make it first
-            os.makedirs(self.folder, exist_ok=True)
-            session = asyncadapter.PlainSession()
-            try:
-                response = session.get(url, headers=plexnet_util.BASE_HEADERS.copy(), timeout=http.DEFAULT_TIMEOUT,
-                                       stream=True)
-                try:
-                    if response.status_code != 200:
-                        util.LOG("Previews: part {0}'s index: HTTP {1}", part_id, response.status_code)
-                        return
-                    with open(partial, 'wb') as f:
-                        for chunk in response.iter_content(CHUNK):
-                            if self._stale(generation):
-                                return
-                            f.write(chunk)
-                            size += len(chunk)
-                finally:
-                    response.close()
-            finally:
-                session.close()
-            os.replace(partial, dest)
-            index = BifIndex(dest)
-        except BifError as e:
-            util.LOG("Previews: part {0}'s index unusable: {1}", part_id, e)
-            return
-        except Exception as e:
-            util.LOG("Previews: part {0}'s index not downloaded: {1}", part_id, http.describeFailure(e))
-            return
-        finally:
-            if os.path.exists(partial):
-                try:
-                    os.remove(partial)
-                except OSError:
-                    pass
+        dest = None
+        partial = None
+        index = None
 
+        trickplay_fn = getattr(server, 'trickplayIndex', None)
+        if callable(trickplay_fn):
+            try:
+                candidate = trickplay_fn(part_id)
+            except Exception as e:
+                util.LOG("Previews: part {0}'s trickplay index failed: {1}", part_id, http.describeFailure(e))
+                return
+            if candidate is None:
+                return
+            if (isinstance(getattr(candidate, 'count', None), int)
+                    and callable(getattr(candidate, 'index_at', None))
+                    and callable(getattr(candidate, 'picture', None))):
+                index = candidate
+
+        if index is None:
+            dest = os.path.join(self.folder, '{0}.{1}.bif'.format(part_id, generation))
+            partial = dest + '.part'
+            try:
+                url = server.buildUrl(path, includeToken=True)
+                if not url:
+                    return
+                # each part's download is a thread of its own, so another may make it first
+                os.makedirs(self.folder, exist_ok=True)
+                session = asyncadapter.PlainSession()
+                try:
+                    response = session.get(url, headers=plexnet_util.BASE_HEADERS.copy(), timeout=http.DEFAULT_TIMEOUT,
+                                           stream=True)
+                    try:
+                        if response.status_code != 200:
+                            util.LOG("Previews: part {0}'s index: HTTP {1}", part_id, response.status_code)
+                            return
+                        with open(partial, 'wb') as f:
+                            for chunk in response.iter_content(CHUNK):
+                                if self._stale(generation):
+                                    return
+                                f.write(chunk)
+                                size += len(chunk)
+                    finally:
+                        response.close()
+                finally:
+                    session.close()
+                os.replace(partial, dest)
+                index = BifIndex(dest)
+            except BifError as e:
+                util.LOG("Previews: part {0}'s index unusable: {1}", part_id, e)
+                self._unlink(dest)
+                return
+            except Exception as e:
+                util.LOG("Previews: part {0}'s index not downloaded: {1}", part_id, http.describeFailure(e))
+                self._unlink(dest)
+                return
+            finally:
+                self._unlink(partial)
+
+        old_index = None
+        old_file = None
         with self._lock:
             if self._stale(generation):
                 stale = True
             else:
                 stale = False
+                old_index = self._indexes.get(part_id)
+                old_file = self._bifFiles.get(part_id)
                 self._indexes[part_id] = index
+                if dest:
+                    self._bifFiles[part_id] = dest
+                else:
+                    self._bifFiles.pop(part_id, None)
         if stale:
-            self._remove(part_id)
+            self._closeIndex(index)
+            self._unlink(dest)
             return
+        if old_index is not None and old_index is not index:
+            self._closeIndex(old_index)
+        if old_file and old_file != dest:
+            self._unlink(old_file)
 
         util.DEBUG_LOG("Previews: part {0}'s index ready: {1} pictures, every {2} ms, {3} bytes in {4:.2f} s",
                        part_id, index.count, index.interval, size, time.time() - started)
@@ -214,27 +262,29 @@ class PreviewStore(object):
                     self._written.setdefault(part_id, set()).add(i)
         return self.special + name
 
-    def _remove(self, part_id):
+    def _remove(self, part_id, bif_file=None):
         with self._lock:
             self._written.pop(part_id, None)
-        for p in (os.path.join(self.folder, '{0}.bif'.format(part_id)),
+            tracked = self._bifFiles.pop(part_id, None)
+        for p in (bif_file,
+                  tracked,
+                  os.path.join(self.folder, '{0}.bif'.format(part_id)),
                   os.path.join(self.folder, '{0}.bif.part'.format(part_id))):
-            try:
-                if os.path.exists(p):
-                    os.remove(p)
-            except OSError:
-                pass
+            self._unlink(p)
         shutil.rmtree(os.path.join(self.folder, part_id), ignore_errors=True)
 
     def clear(self):
         """Forgets every part's index and deletes its files; downloads still running are dropped when they end."""
         with self._lock:
             self._generation += 1
-            parts = list(self._indexes)
+            indexes = list(self._indexes.items())
+            bif_files = dict(self._bifFiles)
             self._indexes = {}
+            self._bifFiles = {}
             self._written = {}
-        for part_id in parts:
-            self._remove(part_id)
+        for part_id, index in indexes:
+            self._closeIndex(index)
+            self._remove(part_id, bif_file=bif_files.get(part_id))
 
 
 store = PreviewStore()

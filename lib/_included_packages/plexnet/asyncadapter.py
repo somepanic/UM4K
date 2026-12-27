@@ -21,6 +21,7 @@ except ImportError:
     # urllib3 >= 2.1.0
     from requests.packages.urllib3.connection import HTTPSConnection as VerifiedHTTPSConnection
 
+import requests
 from requests.adapters import HTTPAdapter, Retry
 from requests.compat import urlparse
 from requests_cache import CachedSession
@@ -416,6 +417,14 @@ class StoppableRetry(Retry):
         if STOP_RETRYING_REQUESTS:
             self.total = 0
         return super(StoppableRetry, self).increment(*args, **kwargs)
+
+
+class PlainSession(requests.Session):
+    """Uncached requests.Session using the stoppable async connect adapter (for large streaming downloads)."""
+    def __init__(self):
+        super(PlainSession, self).__init__()
+        self.mount('https://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
+        self.mount('http://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
 
 
 class Session(CachedSession):

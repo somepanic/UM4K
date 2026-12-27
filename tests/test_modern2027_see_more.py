@@ -447,8 +447,32 @@ class JellyfinLatestSeeMoreTest(Modern2027TestCase, KodiTestCase):
             fn, args = queued.pop(0)
             fn(*args)
 
-        self.assertEqual(win.total, 101)
+        self.assertEqual((win.total, len(win.gridControl)), (80, 80))
         self.assertEqual([win.gridControl[i].getLabel() for i in range(80)], ['New {0}'.format(i) for i in range(80)])
+
+    def test_timeout_none_response_releases_chunk_for_retry(self):
+        row = hub(1)
+        win = gridWindow(row)
+        win.setup()
+        row.server.query = mock.Mock(side_effect=[None, ET.Element('MediaContainer', {'totalSize': '1'})])
+        win.thumbFor = lambda obj: ''
+        win._fetchChunk(0)
+        self.assertNotIn(0, win._requested)
+        win.postpone_simple = lambda fn, *args: fn(*args)
+        win._requestAround(0)
+        self.assertEqual(row.server.query.call_count, 2)
+
+    def test_authoritative_total_decrease_trims_tail_and_clamps_selection(self):
+        row = hub(4)
+        win = gridWindow(row)
+        win.setup()
+        win.gridControl.selectItem(3)
+        result = ET.Element('MediaContainer', {'totalSize': '1'})
+        ET.SubElement(result, 'Video', {'ratingKey': '1', 'type': 'movie', 'title': 'One'})
+        row.server.query = mock.Mock(return_value=result)
+        win.thumbFor = lambda obj: ''
+        win._fetchChunk(0)
+        self.assertEqual((win.total, len(win.gridControl), win.gridControl.selected), (1, 1, 0))
 
 
 class Image(str):

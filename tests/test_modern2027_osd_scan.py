@@ -282,3 +282,13 @@ class HoldTest(ScanTestCase):
         self.hold(RIGHT, 0, 0.05, 0.1, 0.15, 0.2)
 
         self.assertEqual(self.scanning()[0], '')
+
+    def test_stale_scan_worker_does_not_cancel_new_trick_play(self):
+        import threading
+        from lib.windows import seekdialog_modern2027 as modern
+
+        dialog = mock.Mock(_scan=None, _scanLock=threading.Lock())
+        with mock.patch.object(modern.util, 'MONITOR', mock.Mock(waitForAbort=lambda tick: False)), \
+                mock.patch.object(modern.xbmc, 'getCondVisibility', return_value=True):
+            modern.Modern2027SeekDialog._scanLoop(dialog, object())
+        dialog.endTrickPlay.assert_not_called()

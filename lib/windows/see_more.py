@@ -59,17 +59,22 @@ class SeeMoreWindow(collection.BoundedGridWindow, TasksMixin):
 
 
 def _containerTotal(items):
-    """Total item count reported by the server on a chunk's container, or 0 when absent."""
+    """Total item count reported by the server on a chunk's container, or None when absent."""
     container = getattr(items, 'container', None)
     if container is None and items:
         container = getattr(items[0], 'container', None)
-    total = getattr(container, 'totalSize', None) if container is not None else None
-    if not total:
-        return 0
+    if container is None:
+        return None
+    raw_data = getattr(container, 'data', None)
+    if raw_data is not None and 'totalSize' not in getattr(raw_data, 'attrib', {}):
+        return None
+    total = getattr(container, 'totalSize', None)
+    if total is None or total == '':
+        return None
     try:
         return total.asInt() if hasattr(total, 'asInt') else int(total)
     except (TypeError, ValueError):
-        return 0
+        return None
 
 
 class HubGridWindow(SeeMoreWindow, SpoilersMixin):
@@ -180,6 +185,10 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
             # Always request a full CHUNK_SIZE so servers without an upfront total (e.g. Jellyfin
             # /Items/Latest) advance past their initial window and return every item for this chunk.
             items = plexobjects.listItems(self.hub.server, self.hub.key, offset=start, limit=self.CHUNK_SIZE)
+            container = getattr(items, 'container', None)
+            if container is not None and getattr(container, 'data', None) is None:
+                self._requested.discard(start)
+                return
             # episodes' panels in their season's colours (panel_colors.py), before they show; albums' after
             panel_colors.warm(items)
             panel_colors.warmLater(items)
@@ -191,8 +200,8 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
         grew = False
         selected = None
         with self._fillLock:
-            if container_total > self.total:
-                pages = getattr(self, 'versionPages', None)
+            pages = getattr(self, 'versionPages', None)
+            if container_total is not None and container_total > self.total:
                 first = len(pages.positions) if pages else self.total
                 extra = [self._placeholder(pos) for pos in range(first, first + container_total - self.total)]
                 if pages:
@@ -200,9 +209,19 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
                 self.gridControl.addItems(extra, preserve_selection=True)
                 self.total = container_total
                 grew = True
-            pages = getattr(self, 'versionPages', None)
+            elif container_total is not None and container_total < self.total:
+                self.total = container_total
+                self._requested = {s for s in self._requested if s < self.total}
+                if pages:
+                    pages.entries = pages.entries[:container_total]
+                else:
+                    for index in range(len(self.gridControl) - 1, container_total - 1, -1):
+                        self.gridControl.removeItem(index, reselect=False)
+                selected = self.gridControl.getSelectedPos()
+                if selected is not None and len(self.gridControl) and selected >= len(self.gridControl):
+                    self.gridControl.selectItem(len(self.gridControl) - 1)
             if pages:
-                visible = pages.update(start, items)
+                visible = pages.update(start, items[:max(0, self.total - start)])
                 if len(visible) != len(pages.entries) or len(visible) != len(self.gridControl):
                     items, start = visible, 0
                     # an earlier page can split a group again: the grid grows back as well as shrinks
@@ -212,9 +231,12 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
                                                   preserve_selection=True)
                     for index in range(len(self.gridControl) - 1, len(items) - 1, -1):
                         self.gridControl.removeItem(index, reselect=False)
+                    selected = self.gridControl.getSelectedPos()
+                    if selected is not None and len(self.gridControl) and selected >= len(self.gridControl):
+                        self.gridControl.selectItem(len(self.gridControl) - 1)
             for offset, obj in enumerate(items):
                 pos = start + offset
-                if pos >= self.total:
+                if pos >= self.total or pos >= len(self.gridControl):
                     break
                 if obj is not False:
                     if not pages or self.gridControl[pos].dataSource is not obj:
@@ -223,7 +245,8 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
                     self.gridControl.replaceItem(pos, self._placeholder(pos))
             # the panel's first colours: the tile focus starts on, once its chunk is in
             selected = self.gridControl.getSelectedPos()
-            if selected is not None and start <= selected < start + len(items) and items[selected - start] is not False:
+            if (selected is not None and start <= selected < start + len(items)
+                    and selected < len(self.gridControl) and items[selected - start] is not False):
                 self.updatePanelFrom(items[selected - start])
         if grew and selected is not None:
             self._requestAround(selected)

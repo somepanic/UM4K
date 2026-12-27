@@ -74,6 +74,17 @@ def Session():
     return s
 
 
+def describeFailure(exc):
+    """Safe, credential-redacted summary of an HTTP/network exception for logs."""
+    try:
+        name = type(exc).__name__
+        detail = str(exc) or ''
+        text = '{0}: {1}'.format(name, detail) if detail else name
+        return util.cleanToken(text)
+    except Exception:
+        return type(exc).__name__
+
+
 class RequestContext(dict):
     def __getattr__(self, attr):
         return self.get(attr)
