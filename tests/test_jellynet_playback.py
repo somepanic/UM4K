@@ -700,3 +700,11 @@ class JellyfinPlaybackTest(KodiTestCase):
         p.handler.setSubtitles(do_sleep=False)
         self.assertEqual(applied_subs, [f'{BASE}/Videos/item-1/src-1/Subtitles/2/0/Stream.subrip'])
         p.setSubtitleStream.assert_not_called()
+
+    def test_disabled_direct_play_and_remux_reach_playback_info_body(self):
+        session = FakeSession(playback_info_response())
+        movie = make_movie(make_server(session))
+        with mock.patch.object(type(movie.settings), 'getPlaybackFeatures', return_value=[]):
+            plexplayer.PlexPlayer(movie, 0).build()
+        body = session.calls[0]['json']
+        self.assertEqual([body['EnableDirectPlay'], body['EnableDirectStream']], [False, False])

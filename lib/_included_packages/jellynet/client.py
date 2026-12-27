@@ -84,11 +84,32 @@ class JellyfinClient:
         self.identity = identity
         self.token = token
         self.username = username
+        self.user_id = None
+        self.viewer_generation = 0
+        self._viewer_listeners = []
         self.session = session or requests.Session()
         self.timeout = timeout
         self.onSessionEnded = None
         self._ended_token = None
         self.sessionLock = RLock()
+
+    def addViewerListener(self, callback):
+        if callback not in self._viewer_listeners:
+            self._viewer_listeners.append(callback)
+
+    def setViewer(self, user_id, token, username):
+        new_uid = str(user_id) if user_id else None
+        changed = (new_uid != self.user_id) or (token != self.token) or (username != self.username)
+        self.user_id = new_uid
+        self.token = token
+        self.username = username
+        if changed:
+            self.viewer_generation += 1
+            for listener in list(self._viewer_listeners):
+                try:
+                    listener()
+                except Exception:
+                    pass
 
     def __repr__(self):
         return f'<JellyfinClient authenticated={bool(self.token)}>'

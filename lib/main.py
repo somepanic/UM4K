@@ -56,6 +56,9 @@ if util.addonSettings.debugRequests:
 
 
 def waitForThreads():
+    from . import spoiler_blur
+
+    spoiler_blur.shutdown(wait=False)
     util.DEBUG_LOG('Main: Checking for any remaining threads (current: {})'.format(threading.currentThread().name))
     started = time.time()
     exit_timer_was_alive = exit_timer.is_alive()
@@ -433,6 +436,8 @@ def _main():
             playback_sync.shutdown()
             plexapp.util.APP.preShutdown()
             util.CRON.stop()
+            from . import spoiler_blur
+            spoiler_blur.shutdown(wait=False)
             backgroundthread.BGThreader.shutdown()
             plexapp.util.APP.shutdown()
             waitForThreads()

@@ -334,7 +334,9 @@ def jumpBar(client, library_id, args, section_type='', collection_type='', cache
     include_types = resolveItemTypes(args, section_type=section_type, collection_type=collection_type)
     extra_filters = extractFilters(args) if filter_params is None else dict(filter_params)
     descending = (args.get('sort') or '').split(',')[0].endswith(':desc')
-    cache_key = (library_id, include_types, tuple(sorted(extra_filters.items())))
+    viewer_gen = getattr(client, 'viewer_generation', 0)
+    viewer_id = getattr(client, 'user_id', None) or getattr(client, 'token', None)
+    cache_key = (viewer_gen, viewer_id, library_id, include_types, tuple(sorted(extra_filters.items())))
 
     buckets = cache.get(cache_key) if cache is not None else None
     if buckets is None:
@@ -369,7 +371,7 @@ def jumpBar(client, library_id, args, section_type='', collection_type='', cache
             z_size = max(0, total - prev_cum)
             if z_size:
                 buckets.append(('Z', z_size))
-        if cache is not None:
+        if cache is not None and getattr(client, 'viewer_generation', 0) == viewer_gen:
             cache[cache_key] = buckets
 
     ordered = list(reversed(buckets)) if descending else list(buckets)

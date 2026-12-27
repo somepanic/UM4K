@@ -104,7 +104,11 @@ class PlexPlayer(BasePlayer):
         if hasattr(server, 'startPlayback'):
             # a provider's own playback: Jellyfin's PlaybackInfo decision, or a Silo attempt
             if getattr(server, 'platform', None) == 'jellyfin':
-                return self._buildJellyfin(server)
+                return self._buildJellyfin(
+                    server,
+                    allowDirectPlay=(directPlay is not False),
+                    allowDirectStream=bool(directStream),
+                )
             return self._buildSilo(server)
         isForced = directPlay is not None
         if isForced:
@@ -342,7 +346,7 @@ class PlexPlayer(BasePlayer):
         util.LOG("Constructed Silo video item for playback: {0}", util.cleanObjTokens(dict(obj)))
         return self.metadata
 
-    def _buildJellyfin(self, server):
+    def _buildJellyfin(self, server, allowDirectPlay=True, allowDirectStream=True):
         """A Jellyfin server's playback decision (jellynet.playback): POST /Items/{itemId}/PlaybackInfo yields
         a direct play URL for files Kodi plays natively (D11), or a transcode/remux URL when quality is capped
         or a format isn't direct-playable."""
@@ -380,6 +384,8 @@ class PlexPlayer(BasePlayer):
                 bandwidthCap=cap or None,
                 hdr=not self.item.settings.getPreference("disable_hdr", False),
                 explicitTracks={name for kind, name in ((2, 'Audio'), (3, 'Subtitle')) if explicit.get(kind)},
+                allowDirectPlay=allowDirectPlay,
+                allowDirectStream=allowDirectStream,
             )
         except JellyfinError as e:
             raise DecisionFailure(str(e.status), e.message or str(e.status))

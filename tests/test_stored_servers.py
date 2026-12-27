@@ -50,6 +50,10 @@ class ServerListTest(KodiTestCase):
         self.assertEqual(self.servers.all(), [])
         ENV.settings[SETTING] = '{not json'
         self.assertEqual(self.servers.all(), [])
+        ENV.settings[SETTING] = 'null'
+        self.assertEqual(self.servers.all(), [])
+        ENV.settings[SETTING] = '{}'
+        self.assertEqual(self.servers.all(), [])
 
     def test_entries_without_an_address_or_id_are_skipped(self):
         ENV.settings[SETTING] = json.dumps([{'base_url': 'http://a'}, {'server_id': 'x'}, 'junk', TWO[0]])
@@ -117,12 +121,18 @@ class PickTest(KodiTestCase):
         self.assertEqual(self.servers.pick(self.add), 'srv-2')
         self.add.assert_called_once_with()
 
-    def test_add_server_given_up_or_the_same_server_returns_none(self):
+    def test_add_server_given_up_or_the_same_server_and_address_returns_none(self):
         self.picker.return_value = ADD_SERVER
 
         self.assertIsNone(self.servers.pick(self.add))
-        self.add.return_value = StoredServer('http://b2.lan:8096', 'srv-2', 'B')
+        self.add.return_value = StoredServer('http://b.lan:8096/', 'srv-2', 'B')
         self.assertIsNone(self.servers.pick(self.add))
+
+    def test_add_server_with_new_address_for_active_server_triggers_switch(self):
+        self.picker.return_value = ADD_SERVER
+        self.add.return_value = StoredServer('http://b2.lan:8096', 'srv-2', 'B')
+
+        self.assertEqual(self.servers.pick(self.add), 'srv-2')
 
     def test_with_no_servers_nothing_is_selected(self):
         ENV.settings[SETTING] = ''

@@ -111,6 +111,26 @@ class JellyfinServer(ProviderServer):
         self._subtitleResults = {}
         self.trackPrefs = trackprefs.TrackPrefsStore()
         self.playback = playback.Playback(client)
+        if hasattr(client, 'addViewerListener'):
+            client.addViewerListener(self.resetViewerState)
+
+    def resetViewerState(self):
+        """Clear viewer-specific caches when the signed-in Jellyfin user changes."""
+        self._virtualFolders = None
+        self._foldersRefused = False
+        self._jumpBarCache.clear()
+        self._favorites.clear()
+        self._subtitlePolicy = None
+        self._subtitleResults.clear()
+        self._libraryTypes.clear()
+        self._libraryTitles.clear()
+        self._collectionTypes.clear()
+        self._itemSections.clear()
+        self._itemMeta.clear()
+        self._trickplayMeta.clear()
+        with self._versionIndexLock:
+            self._versionIndex.clear()
+        self.trackPrefs.clear()
 
     def __repr__(self):
         return f'<JellyfinServer {self.uuid}>'
@@ -582,16 +602,21 @@ class JellyfinServer(ProviderServer):
     def _loadVirtualFolders(self):
         """Fetch and cache GET /Library/VirtualFolders; 403 caches empty, transient errors return None to retry."""
         if self._virtualFolders is None:
+            gen = getattr(self.client, 'viewer_generation', 0)
             try:
                 data = self.client.get('/Library/VirtualFolders')
             except JellyfinError as e:
                 if e.status == 403:
-                    self._virtualFolders = []
-                    self._foldersRefused = True
-                    return self._virtualFolders
+                    if getattr(self.client, 'viewer_generation', 0) == gen:
+                        self._virtualFolders = []
+                        self._foldersRefused = True
+                    return []
                 log(f'virtual folders failed: {e.status}')
                 return None
-            self._virtualFolders = [f for f in (data or ()) if isinstance(f, dict)]
+            folders = [f for f in (data or ()) if isinstance(f, dict)]
+            if getattr(self.client, 'viewer_generation', 0) == gen:
+                self._virtualFolders = folders
+            return folders
         return self._virtualFolders
 
     def libraryLocations(self, libraryId):
@@ -705,6 +730,8 @@ class JellyfinServer(ProviderServer):
         bandwidthCap=None,
         hdr=True,
         explicitTracks=(),
+        allowDirectPlay=True,
+        allowDirectStream=True,
     ):
         """Negotiate a Jellyfin playback session for item and its chosen part (version). explicitTracks: 'Audio',
         'Subtitle', the tracks the viewer chose, which the session must keep (jellynet.playback.Playback.start())."""
@@ -732,6 +759,8 @@ class JellyfinServer(ProviderServer):
             fallback_tracks=fallback_tracks,
             exact_source=bool(versions.requested(item)),
             explicit_tracks=explicitTracks,
+            enable_direct_play=allowDirectPlay,
+            enable_direct_stream=allowDirectStream,
         )
 
     def fileId(self, video):
