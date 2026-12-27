@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="script.plexmod"
        name="Pendulum"
-       version="2.1.19"
+       version="2.1.20"
        provider-name="pannal">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -35,6 +35,7 @@
         <source>https://github.com/pannal/plex-for-kodi</source>
         <platform>all</platform>
         <news>
+- Reliability and stability fixes (2.1.20): Close synchronized playback command, convergence, seek, and WebSocket startup races across Jellyfin SyncPlay, Silo Watch Together, and Plex Watch Together; resolve Silo pinned files across all parts and release pins cleanly; match multi-part versions accurately, exclude conflicting copy candidates, preserve unexpected version history files, and check secondary libraries for unwatched episode gaps; restore BIF and trickplay preview downloads, generation-scoped cache cleanup, off-thread classic trickplay previews, scan ownership locking, and See More paging recovery; bound Jellyfin 401 startup retries, reset per-viewer caches cleanly without lock inversion, forward direct-play/direct-stream toggles, shut down spoiler blur workers on exit, harden stored server list parsing and URL switching, and handle high socket file descriptors and pre-connect cancellation.
 - Modern (2027) player OSD and idle stop: Restore the opaque player-fade.png cover behind the Modern (2027) and Compact player overlays so skin seek bars (such as Arctic Fuse 3's DialogSeekBar on pause) no longer bleed through, keep it visible while the floating Settings menu is open while yielding to Kodi's delay slider (THEME_VERSION 211), and cancel the repeating timeKeeper before stopping on idle timeout so STATE_STOPPED is never sent twice.
 - Aspect ratio scaling fixes: Read the active skin's matched resolution from special://skin/addon.xml so Estuary and Plextuary no longer get double-shrunk or horizontally squished text on non-16:9 displays, apply Y-only font zoom on 16:9-only skins at narrower-than-16:9 resolutions, protect non-conditional zoom animations, scale ultrawide runtime X geometry across classic seekbar, music player, current playlist, player settings, and detail progress bars, and make dialog row heights update dynamically across resolution changes (THEME_VERSION 210).
 - Skin fonts: Resolve skin XML include definitions (with param defaults, $PARAM overrides, nested includes, Kodi depth-first precedence, .ttf validation, and case-insensitive font lookups) and full VFS/filesystem font paths (special:// and resource://) so skins such as Arctic Fuse 3 keep their real fonts instead of falling back to 32 px Arial.
