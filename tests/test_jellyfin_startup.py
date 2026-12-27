@@ -422,24 +422,6 @@ class JellyfinStartupTest(KodiTestCase):
         self.assertEqual(win.closeOption, 'session_ended')
         win.doClose.assert_called_once_with()
 
-
-class UserListClickTest(KodiTestCase):
-    def test_a_click_with_no_user_selected_does_nothing(self):
-        from unittest import mock
-
-        from lib.windows import jellyfinuserselect
-
-        win = jellyfinuserselect.UserSelectWindow.__new__(jellyfinuserselect.UserSelectWindow)
-        win.userList = mock.Mock()
-        win.userList.getSelectedItem.return_value = None
-        win.userSelected = mock.Mock()
-        win.showForm = mock.Mock()
-
-        win.onClick(win.USER_LIST_ID)
-
-        win.userSelected.assert_not_called()
-        win.showForm.assert_not_called()
-
     def test_public_users_401_does_not_loop_startup(self):
         self.patch(jellyfin, 'deviceIdentity', lambda: IDENTITY)
         self.patch(jellyfin, 'loadSessions', lambda sid: ({}, None))
@@ -476,3 +458,21 @@ class UserListClickTest(KodiTestCase):
             self.assertEqual(sum(int(row.get('size')) for row in srv.query(route)), 3)
             self.assertTrue(viewer.switchHomeUser('a'))
             self.assertEqual(sum(int(row.get('size')) for row in srv.query(route)), 1)
+
+
+class UserListClickTest(KodiTestCase):
+    def test_a_click_with_no_user_selected_does_nothing(self):
+        from unittest import mock
+
+        from lib.windows import jellyfinuserselect
+
+        win = jellyfinuserselect.UserSelectWindow.__new__(jellyfinuserselect.UserSelectWindow)
+        win.userList = mock.Mock()
+        win.userList.getSelectedItem.return_value = None
+        win.userSelected = mock.Mock()
+        win.showForm = mock.Mock()
+
+        win.onClick(win.USER_LIST_ID)
+
+        win.userSelected.assert_not_called()
+        win.showForm.assert_not_called()
