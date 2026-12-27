@@ -140,6 +140,20 @@ def _submit(fn):
     return executor.submit(fn)
 
 
+def shutdown(wait=False):
+    """Stop accepting/queuing new blur work and release the background worker pool for clean exit."""
+    global _executor
+    with _lock:
+        executor = _executor
+        _executor = None
+        _in_flight.clear()
+    if executor is not None:
+        try:
+            executor.shutdown(wait=wait, cancel_futures=True)
+        except TypeError:
+            executor.shutdown(wait=wait)
+
+
 def _prune_cache(cache_dir):
     try:
         entries = []

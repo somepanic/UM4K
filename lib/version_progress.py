@@ -12,12 +12,29 @@ def duration(source):
     return source.media.duration.asInt() or catalog or source.item.duration.asInt()
 
 
+def _match_media(candidates, media):
+    """Match a chosen Media object by identity first, then by media ID and complete ordered part IDs."""
+    exact = next((s for s in candidates if s.media is media), None)
+    if exact is not None:
+        return exact
+    media_parts = tuple(str(part.id) for part in (getattr(media, 'parts', None) or ()) if getattr(part, 'id', None))
+    matches = [
+        s
+        for s in candidates
+        if s.media.id == media.id and (not media_parts or not s.parts or s.parts == media_parts)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def active(choices, item):
     local = [s for s in choices if s.item is item]
     if item.mediaChoice and item.mediaChoice.media:
-        found = next((s for s in local if s.media.id == item.mediaChoice.media.id), None)
+        found = _match_media(local, item.mediaChoice.media)
         if found:
             return found
+        # If multiple local sources share the media ID ambiguously, avoid attributing to the first one.
+        if sum(1 for s in local if s.media.id == item.mediaChoice.media.id) > 1:
+            return None
     return local[0] if local else None
 
 
@@ -26,7 +43,7 @@ def chosen(item):
     no choice names one of several files, so no one file's history is the item's."""
     choices = sources.sources(item, offline=True)
     if item.mediaChoice and item.mediaChoice.media:
-        found = next((s for s in choices if s.media.id == item.mediaChoice.media.id), None)
+        found = _match_media(choices, item.mediaChoice.media)
         if found:
             return found
     return choices[0] if len(choices) == 1 else None
@@ -37,7 +54,10 @@ def mark(item):
     state after it outranks the earlier local history of every file under it (local(), timeline()). An item's mark
     is its title's, as its history is (record())."""
     if getattr(item, 'TYPE', None) in ('movie', 'episode', 'season', 'show') and state.can_store(item):
-        state.put(item, 'marked', marked_key(item), {'at': time()})
+        payload = {'at': time()}
+        if item.TYPE in ('movie', 'episode'):
+            payload['ids'] = sources.external_ids(item)
+        state.put(item, 'marked', marked_key(item), payload)
 
 
 def marked_key(item):

@@ -403,3 +403,17 @@ class UnionTest(KodiTestCase):
             version_state.remember(version_sources.sources(copy)[0], True)
             version_tv.resolve(first)
         self.assertEqual(notice.call_count, 1)  # the viewer's own pick is not
+
+    def test_watched_primary_fallback_does_not_displace_unwatched_secondary_gap(self):
+        old = self.episode(self.show, 1)
+        old.set('viewCount', 1)
+        extra = self.episode(self.other, 2)
+        version_tv.attach(
+            self.show, [(self.show, [old]), (self.other, [self.episode(self.other, 1), extra])]
+        )
+        with mock.patch.object(
+            self.show, 'episodes', side_effect=lambda watched=None: [] if watched is False else [old]
+        ):
+            primary = self.show.all(unwatched=True)
+            items = version_tv.queue(self.show, primary, unwatched=True)
+        self.assertEqual([e.ratingKey for e in items], ['b2'])

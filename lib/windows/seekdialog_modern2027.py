@@ -17,7 +17,7 @@ import weakref
 
 from kodi_six import xbmc
 from kodi_six import xbmcgui
-from plexnet import plexapp
+from plexnet import plexapp, plexplayer
 
 import lib.cache  # noqa: F401 (Plex Uno's methods as they are)
 from lib import util
@@ -1088,13 +1088,13 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def _scanLoop(self, scan):
         try:
             while not util.MONITOR.waitForAbort(self.SCAN_TICK):
-                # a scan's video stays paused: should Kodi's FF/RW have sped it up after all (its speed change not
-                # yet in when startScan() looked), put that right
-                if xbmc.getCondVisibility('Player.Forwarding | Player.Rewinding'):
-                    self.endTrickPlay()
                 with self._scanLock:
                     if self._scan is not scan:
                         break
+                    # a scan's video stays paused: should Kodi's FF/RW have sped it up after all (its speed change not
+                    # yet in when startScan() looked), put that right
+                    if xbmc.getCondVisibility('Player.Forwarding | Player.Rewinding'):
+                        self.endTrickPlay()
                     self.selectedOffset = scan.advance(time.time())
                 self.updateProgress(set_to_current=False)
                 self.showScanSpeed(scan)
@@ -1791,7 +1791,10 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
     def _remotePreviewUrl(self, offset, scanning=False):
         if scanning:
             offset -= offset % self.SCAN_BIF_STEP
-        return self.handler.player.playerObject.getBifUrl(offset)
+        url = self.handler.player.playerObject.getBifUrl(offset)
+        if url == plexplayer.SILO_PREVIEWS:
+            return None
+        return url
 
     def previewImage(self, offset, scanning=False):
         """

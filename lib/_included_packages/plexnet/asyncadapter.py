@@ -1,6 +1,10 @@
 from __future__ import absolute_import
 import time
 import select
+try:
+    import selectors
+except ImportError:
+    selectors = None
 import socket
 import six
 import os
@@ -17,6 +21,7 @@ except ImportError:
     # urllib3 >= 2.1.0
     from requests.packages.urllib3.connection import HTTPSConnection as VerifiedHTTPSConnection
 
+import requests
 from requests.adapters import HTTPAdapter, Retry
 from requests.compat import urlparse
 from requests_cache import CachedSession
@@ -120,9 +125,14 @@ class AsyncConnectionMixin:
         self._timeout = timeout
         self.identifier = address
 
+        if self._canceled or ABORT_FLAG_FUNCTION():
+            raise CanceledException('Request canceled: {0}'.format(str(self)))
+
         host, port = address
         err = None
         for res in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+            if self._canceled or ABORT_FLAG_FUNCTION():
+                raise CanceledException('Request canceled: {0}'.format(str(self)))
             af, socktype, proto, canonname, sa = res
             sock = None
             try:
@@ -155,10 +165,24 @@ class AsyncConnectionMixin:
         else:
             raise socket.error("getaddrinfo returns an empty list")
 
+    @staticmethod
+    def _wait_writable(sock, timeout):
+        if selectors is not None:
+            with selectors.DefaultSelector() as sel:
+                sel.register(sock, selectors.EVENT_WRITE)
+                sel.select(timeout)
+        else:
+            select.select([], [sock], [], timeout)
+
     def _connect(self, sock, sa):
         # Try at once, then wait until the socket is writable (connected or failed) instead of sleeping a
         # fixed 10 ms per round: a LAN connect completes in well under a millisecond. The wait is capped at
         # 50 ms so a cancel or abort is still noticed promptly.
+        if self._canceled or ABORT_FLAG_FUNCTION():
+            if DEBUG_REQUESTS:
+                xbmc.log('{1}._connect: Canceled: {0}'.format(self.identifier, self.__class__.__name__), xbmc.LOGINFO)
+            raise CanceledException('Request canceled: {0}'.format(str(self)))
+
         status = sock.connect_ex(sa)
         while not self._canceled and not ABORT_FLAG_FUNCTION():
             self._check_timeout()  # this should be done at the beginning of each loop
@@ -169,7 +193,7 @@ class AsyncConnectionMixin:
                 if not self.deadline_extended:
                     self.deadline = time.time() + self._timeout.getConnectTimeout()
                     self.deadline_extended = True
-                select.select([], [sock], [], 0.05)
+                self._wait_writable(sock, 0.05)
             else:
                 # an error status: retry at the old pace until the deadline, as before
                 time.sleep(0.01)
@@ -177,6 +201,8 @@ class AsyncConnectionMixin:
             # elif status in (errno.EWOULDBLOCK, errno.EALREADY) or (os.name == 'nt' and status == errno.WSAEINVAL):
             #     pass
             yield
+            if self._canceled or ABORT_FLAG_FUNCTION():
+                break
             status = sock.connect_ex(sa)
 
         if self._canceled or ABORT_FLAG_FUNCTION():
@@ -391,6 +417,14 @@ class StoppableRetry(Retry):
         if STOP_RETRYING_REQUESTS:
             self.total = 0
         return super(StoppableRetry, self).increment(*args, **kwargs)
+
+
+class PlainSession(requests.Session):
+    """Uncached requests.Session using the stoppable async connect adapter (for large streaming downloads)."""
+    def __init__(self):
+        super(PlainSession, self).__init__()
+        self.mount('https://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
+        self.mount('http://', AsyncHTTPAdapter(max_retries=StoppableRetry(MAX_RETRIES)))
 
 
 class Session(CachedSession):

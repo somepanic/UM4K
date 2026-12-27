@@ -187,33 +187,37 @@ def init(session=None):
         on_change=lambda updated_users, updated_active: saveSessions(stored.serverId, updated_users, updated_active),
     )
 
-    while True:
-        try:
-            if account.isSignedIn:
+    try:
+        if account.isSignedIn:
+            try:
                 account.verifyCurrentUser()
+            except JellyfinAuthError:
+                util.DEBUG_LOG('Jellyfin: stored session ended, signing in again')
+                if account.ID:
+                    account.sessions.pop(account.ID, None)
+                account._active_user_id = None
+                account._sync_client()
+                account.isAuthenticated = False
+                saveSessions(stored.serverId, account.sessions, None)
+        try:
             account.updateHomeUsers()
-            break
         except JellyfinAuthError:
-            util.DEBUG_LOG('Jellyfin: stored session ended, signing in again')
-            if account.ID:
-                account.sessions.pop(account.ID, None)
-            account._active_user_id = None
-            account._sync_client()
-            account.isAuthenticated = False
-            saveSessions(stored.serverId, account.sessions, None)
-        except JellyfinUnavailable:
-            if relocate(stored, identity, session=session):
-                return init(session)
-            error = T(35317, 'Could not reach a Jellyfin server at {address}.').format(address=stored.baseUrl)
-            if connectToServer(identity, session=session, address=stored.baseUrl, error=error, changeType=True) is None:
-                return False
+            util.DEBUG_LOG('Jellyfin: /Users/Public refused (401/403), continuing to sign-in')
+            account._public_users = []
+            account._rebuild_home_users()
+    except JellyfinUnavailable:
+        if relocate(stored, identity, session=session):
             return init(session)
-        except JellyfinError:
-            util.messageDialog(
-                T(32427, 'Failed'),
-                T(35319, "Can't reach the Jellyfin server. Check your connection and try again."),
-            )
+        error = T(35317, 'Could not reach a Jellyfin server at {address}.').format(address=stored.baseUrl)
+        if connectToServer(identity, session=session, address=stored.baseUrl, error=error, changeType=True) is None:
             return False
+        return init(session)
+    except JellyfinError:
+        util.messageDialog(
+            T(32427, 'Failed'),
+            T(35319, "Can't reach the Jellyfin server. Check your connection and try again."),
+        )
+        return False
 
     plexapp.ACCOUNT = pnUtil.ACCOUNT = account
     plexapp.SERVERMANAGER = pnUtil.SERVERMANAGER = ProviderServerManager([JellyfinServer(stored, client)])

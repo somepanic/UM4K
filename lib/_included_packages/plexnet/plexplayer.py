@@ -104,7 +104,11 @@ class PlexPlayer(BasePlayer):
         if hasattr(server, 'startPlayback'):
             # a provider's own playback: Jellyfin's PlaybackInfo decision, or a Silo attempt
             if getattr(server, 'platform', None) == 'jellyfin':
-                return self._buildJellyfin(server)
+                return self._buildJellyfin(
+                    server,
+                    allowDirectPlay=(directPlay is not False),
+                    allowDirectStream=bool(directStream),
+                )
             return self._buildSilo(server)
         isForced = directPlay is not None
         if isForced:
@@ -248,7 +252,20 @@ class PlexPlayer(BasePlayer):
         parts = self.media.parts
         index = start = 0
         pinned = server.pinnedFiles.get(str(self.item.ratingKey))
-        if not pinned:
+        pinned_resolved = False
+        if pinned:
+            pinned_id = str(pinned)
+            for media in (getattr(self.item, 'media', None) or (self.media,)):
+                for part_idx, candidate in enumerate(getattr(media, 'parts', None) or ()):
+                    if str(candidate.id) == pinned_id:
+                        self.media = media
+                        parts = media.parts
+                        index = part_idx
+                        pinned_resolved = True
+                        break
+                if pinned_resolved:
+                    break
+        else:
             for part in parts[:-1]:
                 length = part.duration.asInt()
                 if not length or self.seekValue < start + length:
@@ -264,12 +281,13 @@ class PlexPlayer(BasePlayer):
         position = self.seekValue - start
         if position > 0:
             position = max(0, position + self.item.settings.getPreference("resume_offset", -3500))
-        audio = self.choice.audioStream
-        subtitle = None if self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
+        audio = self.choice.audioStream if (not pinned or pinned_resolved) else None
+        subtitle = None if (pinned and not pinned_resolved) or self.shouldSuppressSubtitleForAudioLanguage() else self.choice.subtitleStream
         # the Quality setting (decision D12): Original lets Silo send the file, a lower one caps its bitrate
         quality = self.item.settings.getQualityIndex(self.item.getQualityType(server))
         bitrates = self.item.settings.getGlobal("transcodeVideoBitrates")
         cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
+        file_id = str(pinned) if pinned else part.id
         # Watch metadata covers all versions. Start the read while Silo negotiates playback of the selected file.
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='silo-watch')
         watch = pool.submit(server.fetchWatchInfo, self.item)
@@ -282,7 +300,7 @@ class PlexPlayer(BasePlayer):
                                            bandwidthCap=cap or None,
                                            hdr=not self.item.settings.getPreference("disable_hdr", False))
             # The player reads the played file's markers and chapters from the item (decision D16).
-            self.item.markers, chapters = server.watchInfo(self.item, part.id, watch.result())
+            self.item.markers, chapters = server.watchInfo(self.item, file_id, watch.result())
             attempt.partStart = start / 1000.0
         except PlaybackRefused as e:
             raise DecisionFailure(e.reason, e.message)
@@ -297,7 +315,7 @@ class PlexPlayer(BasePlayer):
                     entry.set(field, start + entry.get(field).asInt())
         if chapters or len(parts) > 1:
             self.item.chapters = chapters
-        if server.hasPreviews(part.id):
+        if (not pinned or pinned_resolved) and server.hasPreviews(file_id):
             # its seek-bar previews: the preview store asks the server for them (SiloServer.trickplayIndex())
             part.set('indexes', 'sd')
 
@@ -331,7 +349,7 @@ class PlexPlayer(BasePlayer):
         obj.streamUrls = [attempt.url]
         # path mapping: the original straight from the Kodi source its folder maps to (path_mapping.json), the
         # attempt still Silo's (its progress, markers and subtitles); a remux or transcode is never the file itself
-        mapped = attempt.delivery == 'original_http' and part.getPathMappedUrl()
+        mapped = (not pinned or pinned_resolved) and attempt.delivery == 'original_http' and part.getPathMappedUrl()
         if mapped:
             obj.streamUrls, obj.isMapped, obj.isRequestToServer = [mapped], True, False
         obj.playStart = int(timeline.get('player_start_seconds') or 0)
@@ -342,7 +360,7 @@ class PlexPlayer(BasePlayer):
         util.LOG("Constructed Silo video item for playback: {0}", util.cleanObjTokens(dict(obj)))
         return self.metadata
 
-    def _buildJellyfin(self, server):
+    def _buildJellyfin(self, server, allowDirectPlay=True, allowDirectStream=True):
         """A Jellyfin server's playback decision (jellynet.playback): POST /Items/{itemId}/PlaybackInfo yields
         a direct play URL for files Kodi plays natively (D11), or a transcode/remux URL when quality is capped
         or a format isn't direct-playable."""
@@ -380,6 +398,8 @@ class PlexPlayer(BasePlayer):
                 bandwidthCap=cap or None,
                 hdr=not self.item.settings.getPreference("disable_hdr", False),
                 explicitTracks={name for kind, name in ((2, 'Audio'), (3, 'Subtitle')) if explicit.get(kind)},
+                allowDirectPlay=allowDirectPlay,
+                allowDirectStream=allowDirectStream,
             )
         except JellyfinError as e:
             raise DecisionFailure(str(e.status), e.message or str(e.status))

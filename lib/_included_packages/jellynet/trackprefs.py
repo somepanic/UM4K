@@ -214,3 +214,8 @@ class TrackPrefsStore:
         with self._lock:
             entry = self._by_series.setdefault(str(series_id), {})
             entry[kind] = record
+
+    def clear(self):
+        """Drop all cached per-series track preferences (e.g. when switching users)."""
+        with self._lock:
+            self._by_series.clear()

@@ -75,13 +75,21 @@ class JellyfinAccount:
     def _sync_client(self):
         session = self._active_session()
         if session and session.get('access_token'):
-            self.client.token = session['access_token']
-            self.client.username = session.get('username') or None
+            token = session['access_token']
+            username = session.get('username') or None
+            if hasattr(self.client, 'setViewer'):
+                self.client.setViewer(self._active_user_id, token, username)
+            else:
+                self.client.token = token
+                self.client.username = username
             self.client._ended_token = None
             self._session_ended_sent = False
         else:
-            self.client.token = None
-            self.client.username = None
+            if hasattr(self.client, 'setViewer'):
+                self.client.setViewer(None, None, None)
+            else:
+                self.client.token = None
+                self.client.username = None
 
     def _notify_change(self):
         if self.on_change:

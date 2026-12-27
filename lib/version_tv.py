@@ -153,6 +153,11 @@ def queue(show, items, unwatched=False):
     if not snapshot:
         return items
     result = list(items)
+    # When every primary episode is already watched, show.all(unwatched=True) falls back to all primary episodes.
+    # Defer that fallback until after checking verified secondary libraries for genuine unwatched gaps.
+    primary_all_watched = bool(unwatched and result and all(ep.isPlayed for ep in result))
+    if primary_all_watched:
+        result = []
     # Whole-show Play receives an already filtered list, which can omit a
     # season whose only unwatched episode belongs to another library.
     numbers = snapshot[1] if unwatched else {str(ep.parentIndex) for ep in result}
@@ -184,6 +189,8 @@ def queue(show, items, unwatched=False):
                 len(result),
             )
             result.insert(at, row)
+    if primary_all_watched and not result:
+        return list(items)
     return result
 
 

@@ -118,13 +118,15 @@ def playback_info_body(
     max_bitrate=None,
     hdr=True,
     user_id=None,
+    enable_direct_play=True,
+    enable_direct_stream=True,
 ):
     """Build the PlaybackInfoDto JSON body for POST /Items/{itemId}/PlaybackInfo."""
     body = {
         'DeviceProfile': device_profile(max_bitrate=max_bitrate, hdr=hdr),
         'StartTimeTicks': seconds_to_ticks(start_seconds),
-        'EnableDirectPlay': True,
-        'EnableDirectStream': True,
+        'EnableDirectPlay': bool(enable_direct_play),
+        'EnableDirectStream': bool(enable_direct_stream),
         'EnableTranscoding': True,
         'AllowVideoStreamCopy': True,
         'AllowAudioStreamCopy': True,
@@ -345,6 +347,8 @@ class Playback:
         fallback_tracks=None,
         exact_source=False,
         explicit_tracks=(),
+        enable_direct_play=True,
+        enable_direct_stream=True,
     ):
         """Negotiate playback via POST /Items/{itemId}/PlaybackInfo and return a PlaybackSession. exact_source: the
         viewer chose the file, which isn't substituted; explicit_tracks: 'Audio', 'Subtitle', tracks the viewer
@@ -360,6 +364,8 @@ class Playback:
             max_bitrate=max_bitrate,
             hdr=hdr,
             user_id=user_id,
+            enable_direct_play=enable_direct_play,
+            enable_direct_stream=enable_direct_stream,
         )
         route = f'/Items/{quote(key, safe="")}/PlaybackInfo'
         response = self.client.post(route, json=body)
@@ -401,7 +407,7 @@ class Playback:
         source_bitrate = int(source.get('Bitrate') or 0)
         over_cap = bool(max_bitrate and source_bitrate and source_bitrate > max_bitrate)
 
-        if supports_dp and not (over_cap and transcoding_url):
+        if supports_dp and enable_direct_play and not (over_cap and transcoding_url):
             play_method = 'DirectPlay'
             stream_url = direct_stream_url(
                 self.client.base_url,
@@ -413,9 +419,31 @@ class Playback:
             )
             container = str(source.get('Container') or '')
         elif transcoding_url:
-            play_method = 'DirectStream' if (supports_ds and not supports_tc) else 'Transcode'
+            play_method = 'DirectStream' if (supports_ds and enable_direct_stream and not supports_tc) else 'Transcode'
             stream_url = _join_url(self.client.base_url, detail.cleanDeliveryUrl(transcoding_url))
             container = str(source.get('TranscodingContainer') or source.get('Container') or '')
+        elif supports_ds and enable_direct_stream:
+            play_method = 'DirectStream'
+            stream_url = direct_stream_url(
+                self.client.base_url,
+                key,
+                source_id,
+                play_session_id,
+                static=False,
+                etag=source.get('ETag'),
+            )
+            container = str(source.get('Container') or '')
+        elif supports_dp:
+            play_method = 'DirectPlay'
+            stream_url = direct_stream_url(
+                self.client.base_url,
+                key,
+                source_id,
+                play_session_id,
+                static=True,
+                etag=source.get('ETag'),
+            )
+            container = str(source.get('Container') or '')
         elif supports_ds:
             play_method = 'DirectStream'
             stream_url = direct_stream_url(

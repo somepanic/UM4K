@@ -422,6 +422,43 @@ class JellyfinStartupTest(KodiTestCase):
         self.assertEqual(win.closeOption, 'session_ended')
         win.doClose.assert_called_once_with()
 
+    def test_public_users_401_does_not_loop_startup(self):
+        self.patch(jellyfin, 'deviceIdentity', lambda: IDENTITY)
+        self.patch(jellyfin, 'loadSessions', lambda sid: ({}, None))
+        self.patch(jellyfin, 'saveSessions', mock.Mock())
+        self.patch(jellyfin.SERVERS, 'all', lambda: [jellyfin.StoredServer('http://jellyfin.lan', 'srv-1')])
+        self.patch(jellyfin, 'signInScreen', lambda: False)
+        self.patch(jellyfin.util, 'messageDialog', mock.Mock())
+        session = FakeSession(problem(401), problem(401), problem(401))
+        self.assertFalse(jellyfin.init(session))
+        self.assertEqual(len(session.calls), 1)
+
+    def test_switching_user_invalidates_server_caches_and_track_prefs(self):
+        from jellynet.account import JellyfinAccount
+        from jellynet.errors import JellyfinError
+        from . import test_jellynet_playback as jf
+
+        srv = jf.make_server(jf.FakeSession())
+        users = {u: {'username': u, 'access_token': u, 'user_id': u} for u in ('a', 'b')}
+        viewer = JellyfinAccount(srv.client, sessions=users, active_user_id='a')
+        srv.trackPrefs.remember('series', 3, None, [])
+        with mock.patch.object(
+            srv.client,
+            'get',
+            side_effect=[[{'ItemId': 'x', 'Locations': ['/media']}], JellyfinError(403, 'forbidden')],
+        ):
+            self.assertEqual(srv.libraryLocations('x'), ['/media'])
+            self.assertTrue(viewer.switchHomeUser('b'))
+            self.assertEqual(srv.libraryLocations('x'), [])
+            self.assertEqual(srv.trackPrefs.get('series'), (None, None))
+        with mock.patch.object(
+            srv.client, 'get', side_effect=lambda path, params: {'TotalRecordCount': 1 if viewer.ID == 'a' else 3}
+        ):
+            route = '/library/sections/movies/firstCharacter?type=1'
+            self.assertEqual(sum(int(row.get('size')) for row in srv.query(route)), 3)
+            self.assertTrue(viewer.switchHomeUser('a'))
+            self.assertEqual(sum(int(row.get('size')) for row in srv.query(route)), 1)
+
 
 class UserListClickTest(KodiTestCase):
     def test_a_click_with_no_user_selected_does_nothing(self):

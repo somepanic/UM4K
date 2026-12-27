@@ -115,6 +115,66 @@ class PreviewStoreTest(unittest.TestCase):
         self.assertIsNone(self.store.picture(42, 0))
         self.assertEqual(os.listdir(self.store.folder), [])
 
+    def test_download_valid_bif_and_redacts_failure_tokens(self):
+        from unittest import mock
+        import requests
+        from plexnet import http
+
+        store = previews.PreviewStore()
+        store.folder = os.path.join(self.dir, 'dl-bif')
+        response = mock.Mock(status_code=200)
+        response.iter_content.return_value = [build([jpeg(1), jpeg(2)])]
+        server = mock.Mock(spec=['buildUrl'])
+        server.buildUrl.return_value = 'https://example.invalid/preview?X-Plex-Token=secret123'
+        with mock.patch.object(previews.util, 'MONITOR', mock.Mock(abortRequested=lambda: False)):
+            with mock.patch.object(requests.Session, 'request', return_value=response):
+                store._download(0, '42', '/index', server, None)
+        self.assertTrue(store.picture(42, 0))
+        self.assertNotIn('secret123', http.describeFailure(RuntimeError('failed https://x?X-Plex-Token=secret123')))
+
+    def test_download_uses_trickplay_sheet_index_when_server_exposes_it(self):
+        from unittest import mock
+        from silonet import trickplay
+        from .test_silonet_trickplay import TRICKPLAY, sheet
+
+        store = previews.PreviewStore()
+        store.folder = os.path.join(self.dir, 'dl-sheet')
+        server = mock.Mock()
+        server.trickplayIndex.return_value = trickplay.SheetIndex(TRICKPLAY, 'http://silo.lan', lambda url: sheet())
+        with mock.patch.object(previews.util, 'MONITOR', mock.Mock(abortRequested=lambda: False)):
+            store._download(0, '241', '/library/parts/241/indexes/sd', server, None)
+        self.assertTrue(store.picture('241', 10000))
+        server.buildUrl.assert_not_called()
+
+    def test_superseded_download_cannot_delete_newer_generation(self):
+        from unittest import mock
+        import requests
+
+        store = previews.PreviewStore()
+        store.folder = os.path.join(self.dir, 'dl-race')
+        server = mock.Mock(spec=['buildUrl'])
+        server.buildUrl.return_value = 'https://example.invalid/preview'
+        old, new = mock.Mock(status_code=200), mock.Mock(status_code=200)
+        old.iter_content.return_value = [build([jpeg(1), jpeg(2)])]
+        new.iter_content.return_value = [build([jpeg(3), jpeg(4)])]
+        real_bif = previews.BifIndex
+        ready = []
+
+        def load(path):
+            idx = real_bif(path)
+            store.clear()
+            with mock.patch.object(previews, 'BifIndex', real_bif):
+                store._download(1, '42', '/new', server, None)
+                ready.append(store.picture(42, 0))
+            return idx
+
+        with mock.patch.object(previews.util, 'MONITOR', mock.Mock(abortRequested=lambda: False)):
+            with mock.patch.object(requests.Session, 'request', side_effect=[old, new]):
+                with mock.patch.object(previews, 'BifIndex', side_effect=load):
+                    store._download(0, '42', '/old', server, None)
+        self.assertTrue(ready and ready[0])
+        self.assertTrue(store.picture(42, 0))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -43,10 +43,16 @@ class ServerList:
             data = json.loads(util.getSetting(self.setting, '') or '[]')
         except ValueError:
             data = []
+        if not isinstance(data, list):
+            return []
         return [
             StoredServer(d['base_url'], d['server_id'], d.get('name'), version=d.get('version'))
             for d in data
-            if isinstance(d, dict) and d.get('base_url') and d.get('server_id')
+            if isinstance(d, dict)
+            and isinstance(d.get('base_url'), str)
+            and d['base_url']
+            and isinstance(d.get('server_id'), str)
+            and d['server_id']
         ]
 
     def save(self, servers):
@@ -69,6 +75,7 @@ class ServerList:
         """
         servers = self.all()
         current = servers[-1].serverId if servers else None
+        current_url = normalizeUrl(servers[-1].baseUrl) if servers else None
         options = [(s.serverId, f'{s.name or s.baseUrl} ({s.baseUrl})') for s in servers]
         kwargs = {
             'non_playback': True,
@@ -89,4 +96,8 @@ class ServerList:
             self.use(choice)
             return current
         added = add()
-        return current if added is not None and added.serverId != current else None
+        if added is None:
+            return None
+        if added.serverId != current or normalizeUrl(added.baseUrl) != current_url:
+            return current
+        return None

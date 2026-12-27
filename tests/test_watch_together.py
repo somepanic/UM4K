@@ -600,17 +600,23 @@ class PartyLoopTest(KodiTestCase):
     def test_a_guest_plays_what_the_room_starts_then_leaves_when_it_stops_here(self):
         session = FakeSession(GUEST_LOBBY, 'guest')
         played = []
+        pinned_during_play = []
 
         def screen(s):
             s.party.adopt(dict(s.party.snapshot, phase='playing', playback_state='playing', generation=20))
             return 'play'
 
+        def play(video, seconds):
+            played.append(video)
+            pinned_during_play.append(dict(session.server.pinnedFiles))
+
         watch_together.runParty(
-            session, lambda video, seconds: played.append(video), screen=screen, ask=lambda *a: True
+            session, play, screen=screen, ask=lambda *a: True
         )
 
         self.assertEqual(played, ['/library/metadata/movie-tmdb-238'])
-        self.assertEqual(session.server.pinnedFiles, {'movie-tmdb-238': 4711})
+        self.assertEqual(pinned_during_play, [{'movie-tmdb-238': 4711}])
+        self.assertEqual(session.server.pinnedFiles, {})
         self.assertTrue(session.left)
 
     def test_the_host_going_back_leaves_the_party_running(self):
@@ -778,3 +784,88 @@ class PartyTurnTest(KodiTestCase):
 
         turns = {turn for mine in claimed for turn in mine}
         self.assertEqual(len(turns), 8 * 20000)  # every claim made, none shared
+
+
+class PartySyncRegressionTest(KodiTestCase):
+    def test_stale_scheduled_command_ignored_after_selection_change_or_stop(self):
+        scheduled = []
+        player = FakePlayer(key='movie-tmdb-238', position=50.0, paused=False)
+        p = watch_together.Party(
+            dict(PLAYING),
+            player,
+            FakeLink(1000.0),
+            later=lambda delay, fn: scheduled.append(fn),
+        )
+        p.clock = lambda: 1000.0
+        p.sleep = lambda seconds: None
+
+        # Scheduled pause on selection_revision 2, then room moves to revision 3
+        p.onMessage(command('pause', 55.0, state='paused', at='1970-01-01T00:16:45Z', cid='c-old'))
+        p.adopt(
+            dict(
+                PLAYING,
+                selection_revision=3,
+                selected_content_id='movie-tmdb-999',
+                selected_file_id=9999,
+                generation=6,
+            )
+        )
+        player.key = 'movie-tmdb-999'
+
+        for fn in scheduled:
+            fn()
+
+        self.assertFalse(player.paused)
+        self.assertEqual(player.calls, [])
+
+        # Scheduled pause followed by stop()/leave must also be ignored
+        scheduled.clear()
+        p.onMessage(
+            {
+                'type': 'transport_command',
+                'command': {
+                    'command_id': 'c-leave',
+                    'selection_revision': 3,
+                    'action': 'pause',
+                    'position_seconds': 60.0,
+                    'execute_at': '1970-01-01T00:16:45Z',
+                    'playback_state': 'paused',
+                },
+            }
+        )
+        p.stop()
+        for fn in scheduled:
+            fn()
+        self.assertFalse(player.paused)
+        self.assertEqual(player.calls, [])
+
+    def test_older_convergence_hold_does_not_resume_after_newer_pause(self):
+        player = FakePlayer(key='movie-tmdb-238', position=105.0, paused=False)
+        p = party(player=player, now=1000.0)
+        paused_mid_hold = []
+
+        def fake_sleep(seconds):
+            if not paused_mid_hold:
+                paused_mid_hold.append(True)
+                p.onMessage(command('pause', 100.0, state='paused', at='1970-01-01T00:16:40Z', cid='c2'))
+
+        p.sleep = fake_sleep
+        p.onMessage(command('play', 100.0, state='playing', at='1970-01-01T00:16:40Z', cid='c1'))
+
+        self.assertTrue(player.paused)
+        self.assertNotIn(('paused', False), player.calls)
+
+    def test_guest_seek_rollback_uses_live_projected_position_when_playing(self):
+        player = FakePlayer(key='movie-tmdb-238', position=250.0, paused=False)
+        p = party(
+            player=player,
+            now=1100.0,
+            anchor_position_seconds=100.0,
+            anchor_updated_at='1970-01-01T00:16:40Z',  # t=1000 -> live position at t=1100 is 200.0
+        )
+        p.lastTarget = 100.0
+
+        p.onLocalSeek(250.0)
+
+        self.assertEqual(player.calls, [('seek', 200.0)])
+        self.assertEqual(p.link.sent, [])

@@ -9,7 +9,7 @@ from collections import OrderedDict
 from kodi_six import xbmc
 from kodi_six import xbmcgui
 
-from plexnet import plexapp
+from plexnet import plexapp, plexplayer
 from plexnet.util import AttributeDict
 from plexnet.exceptions import ServerNotOwned, NotFound
 from plexnet.videosession import VideoSessionInfo, ATTRIBUTE_TYPES as SESSION_ATTRIBUTE_TYPES
@@ -24,6 +24,7 @@ from lib.osd import markerNeedsOSD
 from . import busy
 from . import dropdown
 from . import kodigui
+from . import previews
 from . import windowutils
 from . import playersettings
 from . import optionsdialog
@@ -637,6 +638,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
     def reuseDialog(self):
         # in case of a reused handler/dialog (consecutive playback), onFirstInit and onReInit won't be called;
         # setup() will reset certain assumptions, set them here
+        if getattr(self, '_classicPreviewsStarted', False):
+            self._classicPreviewsStarted = False
+            self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
+            previews.store.clear()
         self.setBoolProperty("initialized", True)
 
     def _setupHead(self, keepMarkerDef):
@@ -1162,6 +1167,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
     def doClose(self, delete=False, **kw):
         util.DEBUG_LOG("SeekDialog: Closing")
+        if getattr(self, '_classicPreviewsStarted', False):
+            self._classicPreviewsStarted = False
+            self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
+            previews.store.clear()
         if delete:
             server = getattr(self, '_timelineServer', None)
             self._timelineServer = None
@@ -2027,8 +2036,8 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     if skipMarker:
                         continue
 
-                    bifUrl = self.handler.player.playerObject.getBifUrl(offset)
-                    if "blur_chapters" in self.no_spoilers:
+                    bifUrl = self._resolveClassicPreviewUrl(offset)
+                    if bifUrl and "blur_chapters" in self.no_spoilers:
                         bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
                                                                                *PlaylistDialog.LI_AR16X9_THUMB_DIM,
                                                                                **thumb_opts)
@@ -2188,6 +2197,48 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         except RuntimeError:  # Not playing
             return 1
 
+    def _resolveClassicPreviewUrl(self, offset, bifx=None):
+        playerObject = self.handler.player.playerObject
+        if not playerObject:
+            return None
+        url = playerObject.getBifUrl(offset)
+        if url != plexplayer.SILO_PREVIEWS:
+            return url
+        media = getattr(playerObject, 'media', None)
+        parts = getattr(media, 'parts', None) or []
+        if not parts:
+            return None
+        if not getattr(self, '_classicPreviewsStarted', False):
+            self._classicPreviewsStarted = True
+            index_parts = []
+            for part in parts:
+                path = part.getIndexPath("hd") or part.getIndexPath("sd")
+                if path:
+                    index_parts.append((part.id, path))
+            if index_parts:
+                previews.store.start(index_parts, playerObject.item.getServer())
+        found = previews.part_at([(part.id, part.duration.asInt()) for part in parts], offset)
+        if not found:
+            return None
+        cached, ready = previews.store.peek(*found)
+        if cached:
+            return cached
+        if ready and bifx is not None and "blur_chapters" not in self.no_spoilers:
+            gen = getattr(self, '_classicPreviewGen', 0) + 1
+            self._classicPreviewGen = gen
+
+            def _fetch():
+                if getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized or util.MONITOR.abortRequested():
+                    return
+                pic = previews.store.picture(*found)
+                if not pic or getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized:
+                    return
+                self.setProperty('bif.image', pic)
+                self.bifImageControl.setPosition(bifx, 752)
+
+            threading.Thread(target=_fetch, name='SeekDialog.classicPreview', daemon=True).start()
+        return None
+
     def updateProgress(self, set_to_current=True, offset=None, onlyTimeIndicator=False, no_osd=False):
         """
         Updates the progress bars (seek and position) and the currently-selected-time-label for the current position or
@@ -2235,13 +2286,17 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if not no_osd or (no_osd and not self.no_time_no_osd_spoilers):
             if self.hasBif:
-                bifUrl = self.handler.player.playerObject.getBifUrl(offset)
-                if "blur_chapters" in self.no_spoilers:
-                    bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
-                                                                           *PlaylistDialog.LI_AR16X9_THUMB_DIM,
-                                                                           **{"blur": util.addonSettings.episodeNoSpoilerBlur})
-                self.setProperty('bif.image', bifUrl)
-                self.bifImageControl.setPosition(bifx, 752)
+                bifUrl = self._resolveClassicPreviewUrl(offset, bifx=bifx)
+                if bifUrl and "blur_chapters" in self.no_spoilers:
+                    if bifUrl.startswith('special://'):
+                        bifUrl = None
+                    else:
+                        bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
+                                                                               *PlaylistDialog.LI_AR16X9_THUMB_DIM,
+                                                                               **{"blur": util.addonSettings.episodeNoSpoilerBlur})
+                if bifUrl:
+                    self.setProperty('bif.image', bifUrl)
+                    self.bifImageControl.setPosition(bifx, 752)
 
         self.seekbarControl.setPosition(self.BAR_X, self.seekbarControl.getPosition()[1])
         if set_to_current:

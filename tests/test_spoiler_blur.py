@@ -465,6 +465,34 @@ class SiloAndJellyfinSpoilerBlurTest(KodiTestCase):
         self.assertTrue(os.path.isfile(mli.thumbnailImage))
         self.assertTrue(mli.thumbnailImage.startswith(self.cache_dir))
 
+    def test_blur_worker_exits_cleanly_on_shutdown(self):
+        import threading
+        from lib import main, spoiler_blur
+
+        done = threading.Event()
+        with (
+            mock.patch.object(spoiler_blur, '_executor', None),
+            mock.patch.object(spoiler_blur, 'CACHE_DIR', self.cache_dir),
+            mock.patch.object(spoiler_blur, '_blur_to_file', return_value='picture.jpg'),
+            mock.patch.object(main.util, 'addonSettings', mock.Mock(maxShutdownWait=0.15)),
+        ):
+            try:
+                self.assertTrue(spoiler_blur.blur_async('https://example.invalid/x', 20, 20, 3, lambda p: done.set()))
+                self.assertTrue(done.wait(2))
+                listing = threading.enumerate
+
+                def threads():
+                    return [
+                        t
+                        for t in listing()
+                        if t is threading.current_thread() or t.name.startswith('spoiler-blur')
+                    ]
+
+                with mock.patch.object(threading, 'enumerate', side_effect=threads):
+                    main.waitForThreads()
+            finally:
+                spoiler_blur.shutdown(wait=True)
+
 
 if __name__ == '__main__':
     unittest.main()
