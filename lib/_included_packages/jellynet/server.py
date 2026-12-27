@@ -128,8 +128,7 @@ class JellyfinServer(ProviderServer):
         self._itemSections.clear()
         self._itemMeta.clear()
         self._trickplayMeta.clear()
-        with self._versionIndexLock:
-            self._versionIndex.clear()
+        self._versionIndex = {}
         self.trackPrefs.clear()
 
     def __repr__(self):

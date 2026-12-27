@@ -624,7 +624,10 @@ def start_with_item(video, play):
                 return
         before_seq = getattr(session.controller, '_queue_update_seq', 0)
         jf_syncplay.set_new_queue(server.client, [item_id])
-        if getattr(session.controller, '_queue_update_seq', 0) == before_seq:
+        if (
+            getattr(session.controller, '_queue_update_seq', 0) == before_seq
+            or getattr(session.controller, 'selected_item_id', None) != item_id
+        ):
             session.controller.adopt_queue([item_id], playing_position=0, start_seconds=0.0)
     except JellyfinError as e:
         util.LOG('SyncPlay: starting item failed: {0}', e)

@@ -92,7 +92,8 @@ def index(item, kind, sections, cancelled, series_id=None):
                 if page is None or cancelled():
                     return {}
                 cached = monotonic() + 300, page
-            versions.cache_put(cache, key, cached)
+            if server._versionIndex is cache:
+                versions.cache_put(cache, key, cached)
             rows.update(cached[1])
     return rows
 

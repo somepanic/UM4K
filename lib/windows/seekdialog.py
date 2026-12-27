@@ -640,6 +640,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         # setup() will reset certain assumptions, set them here
         if getattr(self, '_classicPreviewsStarted', False):
             self._classicPreviewsStarted = False
+            self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
             previews.store.clear()
         self.setBoolProperty("initialized", True)
 
@@ -1168,6 +1169,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         util.DEBUG_LOG("SeekDialog: Closing")
         if getattr(self, '_classicPreviewsStarted', False):
             self._classicPreviewsStarted = False
+            self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
             previews.store.clear()
         if delete:
             server = getattr(self, '_timelineServer', None)
@@ -2195,7 +2197,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         except RuntimeError:  # Not playing
             return 1
 
-    def _resolveClassicPreviewUrl(self, offset):
+    def _resolveClassicPreviewUrl(self, offset, bifx=None):
         playerObject = self.handler.player.playerObject
         if not playerObject:
             return None
@@ -2216,7 +2218,26 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             if index_parts:
                 previews.store.start(index_parts, playerObject.item.getServer())
         found = previews.part_at([(part.id, part.duration.asInt()) for part in parts], offset)
-        return found and previews.store.picture(*found) or None
+        if not found:
+            return None
+        cached, ready = previews.store.peek(*found)
+        if cached:
+            return cached
+        if ready and bifx is not None and "blur_chapters" not in self.no_spoilers:
+            gen = getattr(self, '_classicPreviewGen', 0) + 1
+            self._classicPreviewGen = gen
+
+            def _fetch():
+                if getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized or util.MONITOR.abortRequested():
+                    return
+                pic = previews.store.picture(*found)
+                if not pic or getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized:
+                    return
+                self.setProperty('bif.image', pic)
+                self.bifImageControl.setPosition(bifx, 752)
+
+            threading.Thread(target=_fetch, name='SeekDialog.classicPreview', daemon=True).start()
+        return None
 
     def updateProgress(self, set_to_current=True, offset=None, onlyTimeIndicator=False, no_osd=False):
         """
@@ -2265,11 +2286,14 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
         if not no_osd or (no_osd and not self.no_time_no_osd_spoilers):
             if self.hasBif:
-                bifUrl = self._resolveClassicPreviewUrl(offset)
+                bifUrl = self._resolveClassicPreviewUrl(offset, bifx=bifx)
                 if bifUrl and "blur_chapters" in self.no_spoilers:
-                    bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
-                                                                           *PlaylistDialog.LI_AR16X9_THUMB_DIM,
-                                                                           **{"blur": util.addonSettings.episodeNoSpoilerBlur})
+                    if bifUrl.startswith('special://'):
+                        bifUrl = None
+                    else:
+                        bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
+                                                                               *PlaylistDialog.LI_AR16X9_THUMB_DIM,
+                                                                               **{"blur": util.addonSettings.episodeNoSpoilerBlur})
                 if bifUrl:
                     self.setProperty('bif.image', bifUrl)
                     self.bifImageControl.setPosition(bifx, 752)
