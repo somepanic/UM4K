@@ -526,3 +526,215 @@ class SiloPlayerSeamsTest(KodiTestCase):
         cleaned = util.cleanToken('http://silo.lan:8090/api/v2/stream/S1?st=eyJhbGci.secret&seek=5')
 
         self.assertEqual(cleaned, 'http://silo.lan:8090/api/v2/stream/S1?st=****&seek=5')
+
+    def test_original_http_claims_client_managed_dynamic_range_and_multipart_timeline(self):
+        from silonet import playback as silo_playback
+
+        hdr_body = silo_playback.startBody(
+            'inst-1',
+            'prof-1',
+            '241',
+            hdr=True,
+            serverFeatures=('subrip_sidecar_v1', 'multipart_item_timeline_v1'),
+        )
+        orig_claims = hdr_body['client_playback_context']['deliveries']['original_http']['validated_claims']
+        self.assertIn('client_selected_audio_track_v1', orig_claims)
+        self.assertIn('client_managed_dynamic_range_v1', orig_claims)
+        self.assertEqual(hdr_body['client_capabilities']['hdr_details']['dolby_vision_profiles'], [5, 7, 8, 10])
+        self.assertIn('multipart_item_timeline_v1', hdr_body['client_features'])
+        self.assertIn('subrip_sidecar_v1', hdr_body['client_features'])
+
+        # When Disable HDR is enabled (hdr=False), do not claim client-managed dynamic range so Silo tone-maps.
+        sdr_body = silo_playback.startBody('inst-1', 'prof-1', '241', hdr=False)
+        sdr_claims = sdr_body['client_playback_context']['deliveries']['original_http']['validated_claims']
+        self.assertIn('client_selected_audio_track_v1', sdr_claims)
+        self.assertNotIn('client_managed_dynamic_range_v1', sdr_claims)
+        self.assertEqual(sdr_body['client_capabilities']['hdr_details']['dolby_vision_profiles'], [])
+
+    def test_direct_play_subtitle_and_audio_switch_do_not_rebuild_silo_session(self):
+        from lib.windows import seekdialog, seekdialog_modern2027
+
+        session = playback_session(ok(decision(), 201))
+        srv = server(session)
+        movie = tile(srv, MOVIE).reload()
+        po = plexplayer.PlexPlayer(movie, 0)
+        po.build()
+        self.assertEqual(len(starts(session)), 1)
+        self.assertFalse(po.metadata.isTranscoded)
+
+        for cls, trigger in (
+            (seekdialog_modern2027.Modern2027SeekDialog, lambda d: d.applyVideoSettingsChanges()),
+            (seekdialog.SeekDialog, lambda d: d.showSettings()),
+        ):
+            with self.subTest(dialog=cls.__name__):
+                dlg = cls.__new__(cls)
+                dlg.handler = mock.Mock(player=mock.Mock(video=movie, playerObject=po))
+                dlg.useAlternateSeek = False
+                dlg.setSubtitles = mock.Mock()
+                dlg.doSeek = mock.Mock()
+                dlg.propertyContext = mock.MagicMock()
+                dlg.videoSettingsHaveChanged = mock.Mock(
+                    return_value=util.AttributeDict(video=False, audio=True, subtitle=True, reload=False)
+                )
+                with mock.patch('lib.windows.playersettings.showDialog'):
+                    res = trigger(dlg)
+                self.assertTrue(res)
+                dlg.setSubtitles.assert_called_once_with(do_sleep=False)
+                dlg.handler.setAudioTrack.assert_called_once_with()
+                dlg.doSeek.assert_not_called()
+                # Crucially: no second POST /playback/start was sent, so the live HTTP session stays valid
+                self.assertEqual(len(starts(session)), 1)
+
+    def test_multipart_direct_play_audio_switch_preserves_playing_part(self):
+        from lib.windows import seekdialog_modern2027
+
+        files = [dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d) for i, d in enumerate((1800, 1900))]
+        parts = [{'part_index': i, 'versions': [v]} for i, v in enumerate(files, 1)]
+        film = dict(MOVIE, playback_variants=[{'parts': parts, 'total_duration': 3700}])
+        session = FakeSession(ok(film), ok(CAPABILITIES), ok(decision(), 201), routes={WATCH_ROUTE: NO_WATCH})
+        srv = server(session)
+        movie = tile(srv, film).reload()
+        po = plexplayer.PlexPlayer(movie, 1860000)
+        po.build()
+        self.assertEqual(po.metadata.partIndex, 1)
+        self.assertEqual(srv.fileId(movie), '242')
+
+        dlg = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
+        dlg.handler = mock.Mock(player=mock.Mock(video=movie, playerObject=po))
+        dlg.useAlternateSeek = False
+        dlg.setSubtitles = mock.Mock()
+        dlg.doSeek = mock.Mock()
+        dlg.videoSettingsHaveChanged = mock.Mock(
+            return_value=util.AttributeDict(video=False, audio=True, subtitle=False, reload=False)
+        )
+
+        self.assertTrue(dlg.applyVideoSettingsChanges())
+        # Must remain on part 2 ('242'), never reset mediaChoice back to part 1 ('241')
+        self.assertEqual(po.choice.part.id, '242')
+        self.assertEqual(movie.mediaChoice.part.id, '242')
+        self.assertEqual(srv.fileId(movie), '242')
+        self.assertEqual(len(starts(session)), 1)
+
+    def test_seekable_silo_transcode_audio_switch_reloads_while_subtitle_stays_local(self):
+        from lib.windows import seekdialog_modern2027
+
+        hls_decision = decision(delivery='server_transcode_hls', start=0.0)
+        session = playback_session(ok(hls_decision, 201))
+        srv = server(session)
+        movie = tile(srv, MOVIE).reload()
+        po = plexplayer.PlexPlayer(movie, 0)
+        po.build()
+        # Seekable HLS transcode: Kodi seeks natively (isTranscoded=False), but it is NOT original_http
+        self.assertFalse(po.metadata.isTranscoded)
+        self.assertFalse(po.metadata.isOriginalStream)
+
+        # Switching audio must mark reload=True in videoSettingsHaveChanged and restart playback
+        dlg = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
+        dlg.handler = mock.Mock(player=mock.Mock(video=movie, playerObject=po))
+        dlg.isDirectPlay = not po.metadata.isTranscoded
+        dlg.isTranscoded = po.metadata.isTranscoded
+        dlg.useAlternateSeek = False
+        dlg.initialVideoSettings = dict(movie.settings.prefOverrides)
+        dlg.initialAudioStream = movie.selectedAudioStream()
+        dlg.initialSubtitleStream = movie.selectedSubtitleStream()
+        dlg.currentSubtitleStream = lambda: movie.selectedSubtitleStream()
+        dlg.setSubtitles = mock.Mock()
+        dlg.doSeek = mock.Mock()
+        dlg.trueOffset = mock.Mock(return_value=120000)
+
+        # Simulate picking the second audio track
+        movie.selectStream(movie.audioStreams[1], sync_to_server=False)
+        changed = dlg.videoSettingsHaveChanged()
+        self.assertTrue(changed.audio)
+        self.assertTrue(changed.reload)
+
+        # Even if reload=False reaches applyVideoSettingsChanges, audio change on seekable transcode forces restart
+        dlg.videoSettingsHaveChanged = mock.Mock(
+            return_value=util.AttributeDict(video=False, audio=True, subtitle=False, reload=False)
+        )
+        self.assertFalse(dlg.applyVideoSettingsChanges())
+        dlg.doSeek.assert_called_once_with(120000, settings_changed=True)
+        self.assertEqual(len(starts(session)), 1)
+
+        # Subtitle-only switch on seekable Silo HLS stays local without revoking the live HLS stream
+        dlg.doSeek.reset_mock()
+        dlg.videoSettingsHaveChanged = mock.Mock(
+            return_value=util.AttributeDict(video=False, audio=False, subtitle=True, reload=False)
+        )
+        self.assertTrue(dlg.applyVideoSettingsChanges())
+        dlg.setSubtitles.assert_called_once_with(do_sleep=False)
+        dlg.doSeek.assert_not_called()
+        self.assertEqual(len(starts(session)), 1)
+
+    def test_multipart_resume_omits_start_position_and_uses_server_part_and_offset(self):
+        # Copy A Part 1 is 3600s, Copy B Part 1 is 3720s (120s longer). Saved progress is Part 2 at 300s ->
+        # Silo reports whole-item viewOffset = 3720 + 300 = 4020s. With multipart_item_timeline_v1, resuming
+        # omits start_position so Silo opens Part 2 at 300s (0s error instead of 420s / 120s drift).
+        copy_a = [
+            dict(MOVIE['versions'][0], file_id=str(241 + i), duration=d)
+            for i, d in enumerate((3600, 3600))
+        ]
+        copy_b = [
+            dict(
+                MOVIE['versions'][0],
+                file_id=str(341 + i),
+                duration=d,
+                resolution='1080p',
+                bitrate=10000,
+                video_tracks=[dict(MOVIE['versions'][0]['video_tracks'][0], width=1920, height=1080)],
+            )
+            for i, d in enumerate((3720, 3600))
+        ]
+        parts = [
+            {'part_index': 1, 'default_file_id': '241', 'versions': [copy_a[0], copy_b[0]]},
+            {'part_index': 2, 'default_file_id': '242', 'versions': [copy_a[1], copy_b[1]]},
+        ]
+        film = dict(
+            MOVIE,
+            position_seconds=4020,
+            playback_variants=[{'parts': parts, 'default_file_id': '241', 'total_duration': 7320}],
+            user_data={'position_seconds': 4020, 'last_file_id': '242'},
+        )
+        caps = {'installation_id': 'inst-1', 'features': ['multipart_item_timeline_v1']}
+        plan = decision(start=300.0)
+        plan['playback_plan']['effective_media_file_id'] = '242'
+        session = FakeSession(ok(film), ok(caps), ok(plan, 201), routes={WATCH_ROUTE: NO_WATCH})
+        srv = server(session)
+        movie = tile(srv, film).reload()
+        self.assertEqual(movie.viewOffset.asInt(), 4020000)
+
+        po = plexplayer.PlexPlayer(movie, movie.viewOffset.asInt())
+        po.build()
+
+        start_body = starts(session)[0]['json']
+        self.assertIn('multipart_item_timeline_v1', start_body['client_features'])
+        self.assertNotIn('start_position', start_body)
+        self.assertEqual(po.metadata.partIndex, 1)
+        self.assertEqual(po.metadata.startOffset, 3600.0)
+        self.assertEqual(po.metadata.playStart, 300)
+        self.assertEqual(srv.playback.attempts[str(movie.ratingKey)].partStart, 3600.0)
+        self.assertIsNotNone(srv.playback.attemptFor('242'))
+
+        # If Silo opens a different part than UM4K's initial guess (e.g. saved point was in Part 1 at 3650s of Copy B,
+        # while Copy A Part 1 is 3600s -> Silo returns effective_media_file_id='241' at 0s), UM4K aligns to Part 1.
+        film_p1 = dict(
+            film,
+            position_seconds=3650,
+            user_data={'position_seconds': 3650, 'last_file_id': '241'},
+        )
+        plan_p1 = decision(start=0.0)
+        plan_p1['playback_plan']['effective_media_file_id'] = '241'
+        session2 = FakeSession(ok(film_p1), ok(caps), ok(plan_p1, 201), routes={WATCH_ROUTE: NO_WATCH})
+        srv2 = server(session2)
+        movie2 = tile(srv2, film_p1).reload()
+        po2 = plexplayer.PlexPlayer(movie2, movie2.viewOffset.asInt())
+        po2.build()
+
+        self.assertNotIn('start_position', starts(session2)[0]['json'])
+        self.assertEqual(po2.metadata.partIndex, 0)
+        self.assertEqual(po2.metadata.startOffset, 0.0)
+        self.assertEqual(po2.metadata.playStart, 0)
+        self.assertEqual(po2.choice.part.id, '241')
+        self.assertEqual(srv2.fileId(movie2), '241')
+        self.assertEqual(srv2.playback.attempts[str(movie2.ratingKey)].partStart, 0.0)
+        self.assertIsNotNone(srv2.playback.attemptFor('241'))

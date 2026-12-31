@@ -347,7 +347,16 @@ class SiloServer(ProviderServer):
         return False  # Plex server features (transcoder, BIF indexes); Silo's are asked of it directly
 
     def startPlayback(
-        self, item, part, seconds=0.0, audioIndex=None, subtitleIndex=None, quality='auto', bandwidthCap=None, hdr=True
+        self,
+        item,
+        part,
+        seconds=0.0,
+        audioIndex=None,
+        subtitleIndex=None,
+        quality='auto',
+        bandwidthCap=None,
+        hdr=True,
+        resume=False,
     ):
         """Starts a Silo attempt for the item's version (part: its Media's Part, whose id is Silo's file id) and
         returns it (silonet.playback.Attempt); PlaybackRefused when Silo decides it can't play."""
@@ -357,7 +366,8 @@ class SiloServer(ProviderServer):
         multipart = media and len(media.parts) > 1
         return self.playback.start(
             key, pinned or part.id, seconds, audioIndex, subtitleIndex, quality, bandwidthCap, hdr,
-            pinned=bool(pinned or versions.requested(item) or multipart)
+            pinned=bool(pinned or versions.requested(item) or multipart),
+            resume=bool(resume),
         )
 
     def fileId(self, video):

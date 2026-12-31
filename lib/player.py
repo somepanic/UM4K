@@ -3005,7 +3005,10 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
         )
         try:
             if not playerObject:
-                self.playerObject = plexplayer.PlexPlayer(self.video, offset, forceUpdate=force_update, session_id=self.sessionID)
+                is_resume = bool(getattr(self, 'resume', False)) and seeking in (0, handler.SEEK_PLAYLIST) and bool(offset)
+                self.playerObject = plexplayer.PlexPlayer(
+                    self.video, offset, forceUpdate=force_update, session_id=self.sessionID, resume=is_resume
+                )
                 self.playerObject.build()
             self.playerObject = self.playerObject.getServerDecision()
         except plexplayer.DecisionFailure as e:
@@ -3103,8 +3106,16 @@ class PlexPlayer(xbmc.Player, signalsmixin.SignalsMixin):
                 # a new playback of this item, not a seek inside one: it starts with the progress of its own
                 handler._progressHld.pop(str(self.video.ratingKey), None)
         # Jellyfin's HLS VOD playlist always starts at segment 0 (the whole timeline), so baseOffset stays 0 and resume
-        # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model
-        setup_offset = 0 if (meta.isTranscoded and is_jellyfin) else offset
+        # or intro seeking uses Kodi's absolute seekOnStart instead of Plex's relative offset= transcode model.
+        # For a non-seekable Silo remux/transcode, baseOffset follows the server's stream_origin_seconds inside the
+        # playing part so multipart copy-duration differences never skew timeline progress reports.
+        is_silo = getattr(getattr(self.video, 'server', None), 'platform', None) == 'silo'
+        if meta.isTranscoded and is_jellyfin:
+            setup_offset = 0
+        elif meta.isTranscoded and is_silo and getattr(meta, 'streamOriginSeconds', None) is not None:
+            setup_offset = int(round((meta.startOffset + meta.streamOriginSeconds) * 1000))
+        else:
+            setup_offset = offset
         handler.setup(self.video.duration.asInt(), meta, setup_offset, bifURL, title=self.video.grandparentTitle,
                       title2=self.video.title, seeking=seeking, chapters=self.video.chapters,
                       is_mapped=meta.isMapped)

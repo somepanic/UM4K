@@ -1469,7 +1469,10 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             changed.reload = True
         if self.player.video.selectedAudioStream() != self.initialAudioStream:
             changed.audio = True
-            if not self.isDirectPlay:
+            meta = getattr(getattr(self.player, 'playerObject', None), 'metadata', None)
+            orig = getattr(meta, 'isOriginalStream', None)
+            is_original = True if orig is None else bool(orig)
+            if not (self.isDirectPlay and is_original):
                 changed.reload = True
 
         if changed.video or changed.audio:
@@ -1810,6 +1813,50 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             util.LOG("Tried switching embedded subtitle stream to the correct one, but we've waited too long for "
                       "seekOnStart.")
 
+    def _syncProviderTrackSelection(self, server, changed):
+        """Keep a live direct-play provider session's reported track indices and IDs in sync without a new session."""
+        timeline_fn = getattr(server, 'timelineSession', None)
+        if not callable(timeline_fn):
+            return
+        session = timeline_fn(self.player.video.ratingKey)
+        if session is None:
+            return
+        if changed.audio:
+            audio = self.player.video.selectedAudioStream()
+            if hasattr(session, 'audio_stream_index'):
+                session.audio_stream_index = audio.index.asInt() if audio and audio.index else None
+            if hasattr(session, 'audio_stream_id'):
+                session.audio_stream_id = str(audio.id) if audio and audio.id else None
+        if changed.subtitle:
+            sub = self.currentSubtitleStream()
+            if hasattr(session, 'subtitle_stream_index'):
+                session.subtitle_stream_index = sub.index.asInt() if sub and sub.index else None
+            if hasattr(session, 'subtitle_stream_id'):
+                session.subtitle_stream_id = str(sub.id) if sub and sub.id else None
+
+    def _applyDirectPlayProviderTrackChange(self, oldTranscoded, changed):
+        """Apply track switches locally on Silo/Jellyfin when possible without rebuilding the server session.
+        Returns 'handled' when applied in place, 'reload' when a seekable transcode needs a server restart for audio,
+        or False for non-provider / transcoded playback."""
+        if oldTranscoded:
+            return False
+        get_server = getattr(self.player.video, 'getServer', None)
+        server = get_server() if callable(get_server) else getattr(self.player.video, 'server', None)
+        if not callable(getattr(type(server), 'startPlayback', None)):
+            return False
+        meta = getattr(self.player.playerObject, 'metadata', None)
+        orig = getattr(meta, 'isOriginalStream', None)
+        is_original = True if orig is None else bool(orig)
+        if changed.audio and not is_original:
+            return 'reload'
+        refresh_fn = getattr(self.player.playerObject, 'refreshCurrentPartChoice', None)
+        if callable(refresh_fn):
+            refresh_fn(self.player.video)
+        else:
+            self.player.playerObject.init(self.player.video, True)
+        self._syncProviderTrackSelection(server, changed)
+        return 'handled'
+
     def showSettings(self):
         with self.propertyContext('settings.visible'):
             playersettings.showDialog(self.player.video, via_osd=True, parent=self)
@@ -1827,14 +1874,23 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     self.handler.setAudioTrack()
 
                 oldTranscoded = self.player.playerObject.metadata.isTranscoded
+                force_reload = False
 
-                # check if we need to restart
-                self.player.playerObject.rebuild(self.player.video)
+                # Silo and Jellyfin start a new server playback session inside rebuild()/startPlayback();
+                # doing so during direct play revokes Silo's live HTTP stream (HTTP 410) while Kodi keeps
+                # reading the original URL. Direct-play tracks switch locally on Kodi without renegotiation,
+                # whereas audio switches on seekable Silo transcodes must restart playback.
+                provider_mode = self._applyDirectPlayProviderTrackChange(oldTranscoded, changed)
+                if provider_mode == 'reload':
+                    force_reload = True
+                elif not provider_mode:
+                    # check if we need to restart
+                    self.player.playerObject.rebuild(self.player.video)
 
-                # ping server to update activity/session
-                self.player.playerObject.getServerDecision()
+                    # ping server to update activity/session
+                    self.player.playerObject.getServerDecision()
 
-                if oldTranscoded == self.player.playerObject.metadata.isTranscoded:
+                if not force_reload and oldTranscoded == self.player.playerObject.metadata.isTranscoded:
                     # On CoreELEC changing the audio stream causes the audio to stutter or delay
                     # so this small seek helps sync things back up.  But we also need to pause the
                     # video for a short time if it's playing or the seek doesn't work

@@ -40,9 +40,10 @@ class BasePlayer(object):
 class PlexPlayer(BasePlayer):
     DECISION_ENDPOINT = "/video/:/transcode/universal/decision"
 
-    def __init__(self, item, seekValue=0, forceUpdate=False, session_id=None):
+    def __init__(self, item, seekValue=0, forceUpdate=False, session_id=None, resume=None):
         self.decision = None
         self.seekValue = seekValue
+        self.resume = resume
         self.metadata = None
         self.sessionID = session_id
         self.init(item, forceUpdate)
@@ -52,6 +53,21 @@ class PlexPlayer(BasePlayer):
         self.choice = mediadecisionengine.MediaDecisionEngine().chooseMedia(item, forceUpdate=forceUpdate)
         if self.choice:
             self.media = self.choice.media
+
+    def refreshCurrentPartChoice(self, item):
+        """Re-evaluate the active media choice while staying on the currently playing part of a multipart item."""
+        self.item = item
+        part_index = getattr(self.metadata, 'partIndex', None)
+        if (
+            isinstance(part_index, int)
+            and not isinstance(part_index, bool)
+            and self.media is not None
+            and 0 <= part_index < len(self.media.parts)
+        ):
+            self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(item, self.media, part_index)
+            item.mediaChoice = self.choice
+            return
+        self.init(item, True)
 
     def terminate(self, code, reason):
         util.LOG('TERMINATE PLAYER: ({0}, {1})', code, reason)
@@ -289,6 +305,12 @@ class PlexPlayer(BasePlayer):
         cap = int(bitrates[quality]) if 0 <= quality < len(bitrates) else 0
         file_id = str(pinned) if pinned else part.id
         # Watch metadata covers all versions. Start the read while Silo negotiates playback of the selected file.
+        view_offset = self.item.viewOffset.asInt() if getattr(self.item, 'viewOffset', None) else 0
+        if self.resume is None:
+            is_resume = self.seekValue > 0 and view_offset > 0 and self.seekValue == view_offset
+        else:
+            is_resume = bool(self.resume) and self.seekValue > 0
+        is_multipart_resume = len(parts) > 1 and not pinned and is_resume
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='silo-watch')
         watch = pool.submit(server.fetchWatchInfo, self.item)
         try:
@@ -298,7 +320,41 @@ class PlexPlayer(BasePlayer):
                                            audio.index.asInt() if audio else None,
                                            None,
                                            bandwidthCap=cap or None,
-                                           hdr=not self.item.settings.getPreference("disable_hdr", False))
+                                           hdr=not self.item.settings.getPreference("disable_hdr", False),
+                                           resume=is_multipart_resume)
+            eff_id = getattr(attempt, 'effectiveFileId', '') or ''
+            if eff_id and eff_id != str(file_id) and (not pinned or pinned_resolved):
+                candidates = [self.media] + [
+                    m for m in (getattr(self.item, 'media', None) or ()) if m is not self.media
+                ]
+                for candidate in candidates:
+                    cand_start = 0
+                    matched = False
+                    for cand_idx, cand_part in enumerate(getattr(candidate, 'parts', None) or ()):
+                        if str(cand_part.id) == eff_id:
+                            self.media = candidate
+                            parts = candidate.parts
+                            index = cand_idx
+                            start = cand_start
+                            part = cand_part
+                            file_id = eff_id
+                            if self.choice.part is not part:
+                                self.choice = mediadecisionengine.MediaDecisionEngine().evaluateMediaVideo(
+                                    self.item, self.media, index
+                                )
+                                self.item.mediaChoice = self.choice
+                                self.item.resetStreams()
+                                self.item._current_subtitle_idx = None
+                                subtitle = (
+                                    None
+                                    if self.shouldSuppressSubtitleForAudioLanguage()
+                                    else self.choice.subtitleStream
+                                )
+                            matched = True
+                            break
+                        cand_start += cand_part.duration.asInt()
+                    if matched:
+                        break
             # The player reads the played file's markers and chapters from the item (decision D16).
             self.item.markers, chapters = server.watchInfo(self.item, file_id, watch.result())
             attempt.partStart = start / 1000.0
@@ -345,7 +401,10 @@ class PlexPlayer(BasePlayer):
         obj.size = part.size and int(part.size) or ''
         obj.isMapped = False
         obj.isRequestToServer = True
-        obj.isTranscoded = not (attempt.delivery == 'original_http' or seekable)
+        obj.isOriginalStream = attempt.delivery == 'original_http'
+        obj.isTranscoded = not (obj.isOriginalStream or seekable)
+        if timeline.get('stream_origin_seconds') is not None:
+            obj.streamOriginSeconds = float(timeline.get('stream_origin_seconds') or 0)
         obj.streamUrls = [attempt.url]
         # path mapping: the original straight from the Kodi source its folder maps to (path_mapping.json), the
         # attempt still Silo's (its progress, markers and subtitles); a remux or transcode is never the file itself
@@ -425,6 +484,7 @@ class PlexPlayer(BasePlayer):
         obj.size = part.size and int(part.size) or ''
         obj.isMapped = False
         obj.isRequestToServer = True
+        obj.isOriginalStream = bool(session.is_direct_play)
         obj.isTranscoded = session.is_transcoded
         obj.streamUrls = [session.url]
         # path mapping: direct play straight from the Kodi source its folder maps to (path_mapping.json);

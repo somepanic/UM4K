@@ -210,7 +210,8 @@
             </control>
             <control type="image">
                 <visible>!String.IsEmpty(Window.Property({{ pfx }}{{ i }}.is.active))</visible>
-                <posx>0</posx>
+                <!-- Inset 12px (24px at 4K) from left edge so OLED pixel shifting never pushes the bar off-screen -->
+                <posx>12</posx>
                 <posy>{{ vscale(24) }}</posy>
                 <width>3</width>
                 <height>{{ vscale(40) }}</height>
