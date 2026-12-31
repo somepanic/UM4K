@@ -401,7 +401,7 @@
         </control>
 
         <control type="list" id="125">
-            <visible allowhiddenfocus="true">(Control.HasFocus(125) | Control.HasFocus(126)) + Integer.IsGreater(Container(100).NumItems,0)</visible>
+            <visible allowhiddenfocus="true">[Control.HasFocus(125) | Control.HasFocus(126)] + Integer.IsGreater(Container(100).NumItems,0)</visible>
             <enable>Integer.IsGreater(Container(100).NumItems,0) + String.IsEmpty(Window.Property(section.about))</enable>
 
             <posx>1383</posx>
