@@ -563,3 +563,10 @@ class DynamicDialogScalingTest(KodiTestCase):
         self.assertEqual(dlg.BAR_X, util.hxi(bar_x))
         self.assertEqual(dlg.BAR_RIGHT, util.hxi(bar_right))
         self.assertEqual(dlg.SEEK_IMAGE_WIDTH, util.hscalei(bar_w))
+
+    def test_fullscreen_click_catcher_stays_full_screen_on_ultrawide(self):
+        for window in ("dropdown", "dropdown_header", "card_list"):
+            with self.subTest(window=window):
+                root = ET.fromstring(_compile_window(self.mktemp(), "modern-2027", window, (3840, 1080)))
+                btn = root.find(".//control[@id='700']")
+                self.assertEqual((float(btn.findtext("posx")), float(btn.findtext("width"))), (0.0, 1920.0))

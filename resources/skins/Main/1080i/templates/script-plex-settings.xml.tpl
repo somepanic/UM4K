@@ -1,5 +1,5 @@
 {% extends "base.xml.tpl" %}
-{% block headers %}<defaultcontrol>300</defaultcontrol>{% endblock %}
+{% block headers %}<defaultcontrol>75</defaultcontrol>{% endblock %}
 {% block controls %}
 <control type="image">
     <posx>0</posx>
@@ -10,12 +10,12 @@
 </control>
 
 <control type="group">
-    <animation effect="slide" end="-582,0" time="200" tween="quadratic" easing="out" condition="Control.HasFocus(125)">Conditional</animation>
+    <animation effect="slide" end="-582,0" time="200" tween="quadratic" easing="out" condition="Control.HasFocus(125) | Control.HasFocus(126)">Conditional</animation>
     <posx>0</posx>
     <posy>0</posy>
     <control type="group">
         <control type="group">
-            <animation effect="slide" end="-297,0" time="200" tween="quadratic" easing="out" condition="Control.HasFocus(125)">Conditional</animation>
+            <animation effect="slide" end="-297,0" time="200" tween="quadratic" easing="out" condition="Control.HasFocus(125) | Control.HasFocus(126)">Conditional</animation>
             <control type="image">
                 <posx>843</posx>
                 <posy>135</posy>
@@ -397,11 +397,11 @@
             <pulseonselect>false</pulseonselect>
             <orientation>vertical</orientation>
             <showonepage>false</showonepage>
-            <onleft>151</onleft>
+            <onleft>100</onleft>
         </control>
 
         <control type="list" id="125">
-            <visible allowhiddenfocus="true">Control.HasFocus(125) + Integer.IsGreater(Container(100).NumItems,0)</visible>
+            <visible allowhiddenfocus="true">(Control.HasFocus(125) | Control.HasFocus(126)) + Integer.IsGreater(Container(100).NumItems,0)</visible>
             <enable>Integer.IsGreater(Container(100).NumItems,0) + String.IsEmpty(Window.Property(section.about))</enable>
 
             <posx>1383</posx>
@@ -510,7 +510,7 @@
             <pulseonselect>false</pulseonselect>
             <orientation>vertical</orientation>
             <showonepage>false</showonepage>
-            <onleft>151</onleft>
+            <onleft>125</onleft>
         </control>
 
     </control>

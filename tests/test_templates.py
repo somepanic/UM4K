@@ -390,3 +390,84 @@ class HomeDrawOrderTest(KodiTestCase):
                         found += 1
                         self.assertLess(controls.index(control), controls.index(header), visible)
         self.assertTrue(found, "no theme's Home has the messages - wrong property names?")
+
+
+class TemplateResilienceTest(KodiTestCase):
+    def test_profile_switch_restores_hub_count_via_manifest(self):
+        from unittest import mock
+        from lib.templating import render
+
+        target = self.mktemp()
+        engine = make_engine(target)
+        settings = {"hub_count": 16}
+
+        with (
+            mock.patch.object(render, "engine", engine),
+            mock.patch.object(render, "ProgressDialog", mock.MagicMock()),
+            mock.patch.object(render, "getSetting", lambda k, d=None: settings.get(k, d)),
+            mock.patch.object(render, "setSetting", lambda k, v: settings.update({k: v})),
+        ):
+            render.render_templates(theme="modern-2027")
+
+            def slots():
+                root = ET.parse(os.path.join(target, "script-plex-home.xml")).getroot()
+                return [n for n in range(400, 416) if root.find(".//control[@id='{0}']".format(n)) is not None]
+
+            self.assertEqual(len(slots()), 16)
+            other = {"hub_count": 6}
+            settings = other
+            render.render_templates(theme="modern-2027")
+            self.assertEqual(len(slots()), 6)
+            settings = {"hub_count": 16, "theme_version": render.THEME_VERSION}
+            render.render_templates(theme="modern-2027")
+            self.assertEqual(len(slots()), 16)
+
+    def test_malformed_saved_resolution_recovers_and_renders(self):
+        from unittest import mock
+        from lib.templating import render
+
+        target = self.mktemp()
+        engine = make_engine(target)
+        settings = {"last_resolution": "unknown"}
+
+        with (
+            mock.patch.object(render, "engine", engine),
+            mock.patch.object(render, "ProgressDialog", mock.MagicMock()),
+            mock.patch.object(render, "getSetting", lambda k, d=None: settings.get(k, d)),
+            mock.patch.object(render, "setSetting", lambda k, v: settings.update({k: v})),
+        ):
+            render.render_templates(theme="classic")
+        self.assertTrue(os.path.exists(os.path.join(target, "script-plex-home.xml")))
+
+    def test_cyclic_theme_lineage_and_stack_terminate(self):
+        import itertools
+        from lib.templating.context import theme_lineage
+        from lib.templating.core import build_stack
+
+        themes = {"a": {"INHERIT": "b"}, "b": {"INHERIT": "a"}}
+        self.assertEqual(list(itertools.islice(theme_lineage("a", themes), 5)), ["a", "b"])
+        with self.assertRaises(ValueError):
+            build_stack({"INHERIT": "a"}, themes)
+
+    def test_failed_write_preserves_existing_window_file(self):
+        from unittest import mock
+        from lib.templating import core
+
+        target = self.mktemp()
+        engine = make_engine(target)
+        path = os.path.join(target, "script-plex-home.xml")
+        before = "<window><controls/></window>"
+        engine.write("home", before)
+        with mock.patch.object(core.xbmcvfs.File, "write", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                engine.write("home", "<window><controls><control/></controls></window>")
+        with open(path, "r", encoding="utf-8") as fp:
+            self.assertEqual(fp.read(), before)
+
+    def test_settings_scrollbars_and_defaultcontrol_target_real_controls(self):
+        rendered = render_theme(make_engine(self.mktemp()), "modern-2027")
+        root = ET.fromstring(rendered["settings"])
+        ids = {c.get("id") for c in root.iter("control") if c.get("id")}
+        self.assertIn(root.findtext("defaultcontrol"), ids)
+        for scrollbar in root.findall(".//control[@type='scrollbar']"):
+            self.assertIn(scrollbar.findtext("onleft"), ids)

@@ -41,7 +41,11 @@ class TemplateLoader(ibis.loaders.FileLoader):
 def build_stack(inheritor, sources):
     inherit_from = inheritor.pop("INHERIT", None)
     data_stack = [inheritor]
+    seen = set()
     while inherit_from:
+        if inherit_from in seen:
+            raise ValueError("Cyclic template inheritance: {}".format(inherit_from))
+        seen.add(inherit_from)
         inheritor = ContextDict(copy.deepcopy(sources[inherit_from]))
         inherit_from = inheritor.pop("INHERIT", None)
         data_stack.append(inheritor)
@@ -231,29 +235,48 @@ class TemplateEngine(object):
                     existing.close()
             except (OSError, UnicodeError):
                 pass
-        f = xbmcvfs.File(fn, "w")
-
+        tmp = fn + ".tmp"
         try:
-            success = f.write(data)
-
-            while not success and count < leeway:
+            f = xbmcvfs.File(tmp, "w")
+            try:
                 success = f.write(data)
+                while not success and count < leeway:
+                    success = f.write(data)
+                    xbmc.sleep(100)
+                    count += 1
+            finally:
+                f.close()
+
+            count = 0
+            exists = ensure_file_exists(tmp, expected_len)
+            while not exists and count < leeway:
                 xbmc.sleep(100)
+                exists = ensure_file_exists(tmp, expected_len)
                 count += 1
-        finally:
-            f.close()
 
-        count = 0
-        exists = ensure_file_exists(fn, expected_len)
-        while not exists and count < leeway:
-            xbmc.sleep(100)
-            exists = ensure_file_exists(fn, expected_len)
-            count += 1
+            if not exists:
+                if retry > 0:
+                    raise OSError("Timed out while waiting for template {} to be saved to disk".format(fn))
+                try:
+                    xbmcvfs.delete(tmp)
+                except Exception:
+                    pass
+                return self.write(template, data, retry=1)
 
-        if not exists:
-            if retry > 0:
-                raise OSError("Timed out while waiting for template {} to be saved to disk".format(fn))
-            return self.write(template, data, retry=1)
+            if os.path.exists(tmp):
+                os.replace(tmp, fn)
+            else:
+                if not xbmcvfs.rename(tmp, fn):
+                    raise OSError("Failed to move temporary template {} into place".format(tmp))
+        except Exception:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                elif xbmcvfs.exists(tmp):
+                    xbmcvfs.delete(tmp)
+            except Exception:
+                pass
+            raise
         return True
 
     def apply(self, theme, update_callback, templates=None):
