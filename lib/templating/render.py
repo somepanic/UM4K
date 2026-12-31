@@ -42,14 +42,14 @@ def _parse_resolution(raw):
 
 def _read_manifest(target_dir):
     path = os.path.join(target_dir, MANIFEST_FILENAME)
+    if not os.path.exists(path):
+        return False, None
     try:
-        if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as fp:
-                data = json.load(fp)
-            return data if isinstance(data, dict) else None
+        with open(path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+        return True, data if isinstance(data, dict) else None
     except (OSError, ValueError, TypeError):
-        return None
-    return None
+        return True, None
 
 
 def _write_manifest(target_dir, manifest):
@@ -180,6 +180,8 @@ def render_templates(theme=None, templates=None, force=False):
     curThemeVer = getSetting('theme_version', 0)
     lastSeenRes = _parse_resolution(getSetting('last_resolution', "1920x1080"))
 
+    manifest_present, existing_manifest = _read_manifest(engine.target_dir)
+
     # a Kodi update can bring its own dither, or Pillow: the Modern (2027) panel's template then draws it another way
     rebuild = (curThemeVer != THEME_VERSION or force or lastSeenRes != list(display_resolution)
                or getSetting('panel_dither', '') != panelDither or addonSettings.alwaysCompileTemplates
@@ -187,14 +189,18 @@ def render_templates(theme=None, templates=None, force=False):
                # another skin or font set: other fonts to stand in for the ones it lacks, other line heights
                or getSetting('skin_font_map', '{}') != fontMapKey
                # another profile sharing the same installation directory wrote different layout inputs
-               or _read_manifest(engine.target_dir) != manifest)
+               or (manifest_present and existing_manifest != manifest))
     if not rebuild:
-        generated = {os.path.basename(path): path for path in
+        generated = {os.path.basename(path) for path in
                      fast_glob(os.path.join(engine.target_dir, "script-plex-*.xml"))}
         for name in engine.templates_for(theme):
             fn = "script-plex-{}.xml".format(name)
-            path = generated.get(fn)
-            if not path or xbmcvfs.Stat(path).st_size() <= 0:
+            full_path = os.path.join(engine.target_dir, fn)
+            try:
+                if fn not in generated or xbmcvfs.Stat(full_path).st_size() <= 0:
+                    rebuild = True
+                    break
+            except OSError:
                 rebuild = True
                 break
     if rebuild:
