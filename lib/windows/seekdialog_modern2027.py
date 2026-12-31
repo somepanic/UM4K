@@ -1269,11 +1269,19 @@ class Modern2027SeekDialog(SeekDialog, SpoilersMixin):
 
                 oldTranscoded = self.player.playerObject.metadata.isTranscoded
 
-                # check if we need to restart
-                self.player.playerObject.rebuild(self.player.video)
+                # Silo and Jellyfin start a new server playback session inside rebuild()/startPlayback();
+                # doing so during direct play revokes Silo's live HTTP stream (HTTP 410) while Kodi keeps
+                # reading the original URL. Direct-play tracks switch locally on Kodi without renegotiation.
+                server = self.player.video.getServer()
+                if not oldTranscoded and hasattr(server, 'startPlayback'):
+                    self.player.playerObject.init(self.player.video, True)
+                    self._syncProviderTrackSelection(server, changed)
+                else:
+                    # check if we need to restart
+                    self.player.playerObject.rebuild(self.player.video)
 
-                # ping server to update activity/session
-                self.player.playerObject.getServerDecision()
+                    # ping server to update activity/session
+                    self.player.playerObject.getServerDecision()
 
                 if oldTranscoded == self.player.playerObject.metadata.isTranscoded:
                     # On CoreELEC changing the audio stream causes the audio to stutter or delay

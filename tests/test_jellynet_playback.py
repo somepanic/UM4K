@@ -754,3 +754,31 @@ class JellyfinPlaybackTest(KodiTestCase):
                 for c in transport.calls
             )
         )
+
+    def test_direct_play_track_switch_keeps_jellyfin_session_and_syncs_indices(self):
+        from lib.windows import seekdialog_modern2027
+        from plexnet import util as pn_util
+
+        transport = FakeSession(playback_info_response())
+        srv = make_server(transport)
+        movie = make_movie(srv)
+        po = plexplayer.PlexPlayer(movie, 0)
+        po.build()
+        self.assertEqual(len(transport.calls), 1)
+        live = srv.timelineSession(movie.ratingKey)
+        self.assertIsNotNone(live)
+
+        dlg = seekdialog_modern2027.Modern2027SeekDialog.__new__(seekdialog_modern2027.Modern2027SeekDialog)
+        dlg.handler = mock.Mock(player=mock.Mock(video=movie, playerObject=po))
+        dlg.useAlternateSeek = False
+        dlg.setSubtitles = mock.Mock()
+        dlg.doSeek = mock.Mock()
+        sub = movie.subtitleStreams[0]
+        dlg.currentSubtitleStream = mock.Mock(return_value=sub)
+        dlg.videoSettingsHaveChanged = mock.Mock(
+            return_value=pn_util.AttributeDict(video=False, audio=False, subtitle=True, reload=False)
+        )
+
+        self.assertTrue(dlg.applyVideoSettingsChanges())
+        self.assertEqual(len(transport.calls), 1)  # no second PlaybackInfo request
+        self.assertEqual(live.subtitle_stream_index, sub.index.asInt())

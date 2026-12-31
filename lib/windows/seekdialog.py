@@ -1810,6 +1810,21 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
             util.LOG("Tried switching embedded subtitle stream to the correct one, but we've waited too long for "
                       "seekOnStart.")
 
+    def _syncProviderTrackSelection(self, server, changed):
+        """Keep a live direct-play provider session's reported track indices in sync without starting a new session."""
+        timeline_fn = getattr(server, 'timelineSession', None)
+        if not callable(timeline_fn):
+            return
+        session = timeline_fn(self.player.video.ratingKey)
+        if session is None:
+            return
+        if changed.audio and hasattr(session, 'audio_stream_index'):
+            audio = self.player.video.selectedAudioStream()
+            session.audio_stream_index = audio.index.asInt() if audio and audio.index else None
+        if changed.subtitle and hasattr(session, 'subtitle_stream_index'):
+            sub = self.currentSubtitleStream()
+            session.subtitle_stream_index = sub.index.asInt() if sub and sub.index else None
+
     def showSettings(self):
         with self.propertyContext('settings.visible'):
             playersettings.showDialog(self.player.video, via_osd=True, parent=self)
@@ -1828,11 +1843,19 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
 
                 oldTranscoded = self.player.playerObject.metadata.isTranscoded
 
-                # check if we need to restart
-                self.player.playerObject.rebuild(self.player.video)
+                # Silo and Jellyfin start a new server playback session inside rebuild()/startPlayback();
+                # doing so during direct play revokes Silo's live HTTP stream (HTTP 410) while Kodi keeps
+                # reading the original URL. Direct-play tracks switch locally on Kodi without renegotiation.
+                server = self.player.video.getServer()
+                if not oldTranscoded and hasattr(server, 'startPlayback'):
+                    self.player.playerObject.init(self.player.video, True)
+                    self._syncProviderTrackSelection(server, changed)
+                else:
+                    # check if we need to restart
+                    self.player.playerObject.rebuild(self.player.video)
 
-                # ping server to update activity/session
-                self.player.playerObject.getServerDecision()
+                    # ping server to update activity/session
+                    self.player.playerObject.getServerDecision()
 
                 if oldTranscoded == self.player.playerObject.metadata.isTranscoded:
                     # On CoreELEC changing the audio stream causes the audio to stutter or delay

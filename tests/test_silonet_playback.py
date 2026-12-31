@@ -550,3 +550,37 @@ class SiloPlayerSeamsTest(KodiTestCase):
         self.assertIn('client_selected_audio_track_v1', sdr_claims)
         self.assertNotIn('client_managed_dynamic_range_v1', sdr_claims)
         self.assertEqual(sdr_body['client_capabilities']['hdr_details']['dolby_vision_profiles'], [])
+
+    def test_direct_play_subtitle_and_audio_switch_do_not_rebuild_silo_session(self):
+        from lib.windows import seekdialog, seekdialog_modern2027
+
+        session = playback_session(ok(decision(), 201))
+        srv = server(session)
+        movie = tile(srv, MOVIE).reload()
+        po = plexplayer.PlexPlayer(movie, 0)
+        po.build()
+        self.assertEqual(len(starts(session)), 1)
+        self.assertFalse(po.metadata.isTranscoded)
+
+        for cls, trigger in (
+            (seekdialog_modern2027.Modern2027SeekDialog, lambda d: d.applyVideoSettingsChanges()),
+            (seekdialog.SeekDialog, lambda d: d.showSettings()),
+        ):
+            with self.subTest(dialog=cls.__name__):
+                dlg = cls.__new__(cls)
+                dlg.handler = mock.Mock(player=mock.Mock(video=movie, playerObject=po))
+                dlg.useAlternateSeek = False
+                dlg.setSubtitles = mock.Mock()
+                dlg.doSeek = mock.Mock()
+                dlg.propertyContext = mock.MagicMock()
+                dlg.videoSettingsHaveChanged = mock.Mock(
+                    return_value=util.AttributeDict(video=False, audio=True, subtitle=True, reload=False)
+                )
+                with mock.patch('lib.windows.playersettings.showDialog'):
+                    res = trigger(dlg)
+                self.assertTrue(res)
+                dlg.setSubtitles.assert_called_once_with(do_sleep=False)
+                dlg.handler.setAudioTrack.assert_called_once_with()
+                dlg.doSeek.assert_not_called()
+                # Crucially: no second POST /playback/start was sent, so the live HTTP session stays valid
+                self.assertEqual(len(starts(session)), 1)
