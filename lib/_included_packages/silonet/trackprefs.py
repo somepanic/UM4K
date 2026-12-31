@@ -12,6 +12,45 @@ from .errors import SiloError
 
 AUDIO, SUBTITLE = '2', '3'  # Plex stream types
 
+SOURCE_PRIORITY = {'embedded': 0, 'external': 1, 'downloaded': 2}
+PGS_CODECS = frozenset(('pgs', 'pgssub', 'hdmv_pgs_subtitle'))
+BITMAP_CODECS = PGS_CODECS | frozenset((
+    'dvd_subtitle',
+    'dvdsub',
+    'vobsub',
+    'dvb_subtitle',
+    'dvbsub',
+    'dvb_teletext',
+))
+TEXT_SUBTITLE_CODECS = frozenset((
+    'srt',
+    'subrip',
+    'vtt',
+    'webvtt',
+    'ass',
+    'ssa',
+    'mov_text',
+    'tx3g',
+    'eia_608',
+    'eia608',
+    'cea_608',
+    'cea608',
+))
+UNDETERMINED_LANGUAGES = frozenset(('und', 'unknown'))
+ORIGINAL_LANGUAGE_ALIASES = frozenset(('x-silo-original', 'original', 'originallanguage'))
+LANGUAGE_TAG_ALIASES = {
+    'arabic': 'ar',
+    'english': 'en',
+    'spanish': 'es',
+    'french': 'fr',
+    'german': 'de',
+    'portuguese': 'pt',
+    'brazilian portuguese': 'pt-br',
+    'portuguese (brazil)': 'pt-br',
+    'chinese (traditional)': 'zh-hant',
+    'traditional chinese': 'zh-hant',
+}
+
 
 def load(client, seriesId):
     """(audio preference, subtitle preference) for the series, each None when Silo remembers none."""
@@ -149,6 +188,237 @@ def _pick_subtitle(subtitles, pref):
         title_of=lambda s: s.get('title') or '',
         codec_of=lambda s: s.get('codec') or '',
     )
+
+
+def _norm(value):
+    return str(value or '').strip().lower()
+
+
+def _canonical_language(value):
+    """Return (canonical_tag, base_code) for a concrete language tag, or (None, None) for unset/und/original."""
+    raw = _norm(value).replace('_', '-')
+    if not raw or raw in UNDETERMINED_LANGUAGES or raw in ORIGINAL_LANGUAGE_ALIASES:
+        return None, None
+    raw = LANGUAGE_TAG_ALIASES.get(raw, raw)
+    parts = [p for p in raw.split('-') if p]
+    if not parts or parts[0] in UNDETERMINED_LANGUAGES:
+        return None, None
+    base = _language(parts[0]) or parts[0]
+    if base in UNDETERMINED_LANGUAGES:
+        return None, None
+    tag = '-'.join([base] + parts[1:])
+    return tag, base
+
+
+def _language_match_rank(candidate, preferred):
+    """Exact BCP-47 tag (0) < bare base language (1) < other regional variant (2); -1 for no match."""
+    cand_tag, cand_base = _canonical_language(candidate)
+    pref_tag, pref_base = _canonical_language(preferred)
+    if not cand_tag or not pref_tag:
+        return -1
+    if cand_tag == pref_tag:
+        return 0
+    if cand_base != pref_base:
+        return -1
+    return 2 if '-' in cand_tag else 1
+
+
+def _same_language(left, right):
+    _, left_base = _canonical_language(left)
+    _, right_base = _canonical_language(right)
+    return bool(left_base) and left_base == right_base
+
+
+def _signature_language_matches(track_lang, sig_lang):
+    track_tag, _ = _canonical_language(track_lang)
+    sig_tag, _ = _canonical_language(sig_lang)
+    if track_tag or sig_tag:
+        return track_tag == sig_tag
+    left = _norm(track_lang)
+    right = _norm(sig_lang)
+    left = '' if left == 'unknown' else left
+    right = '' if right == 'unknown' else right
+    return left == right
+
+
+def is_deliverable_subtitle_codec(codec):
+    """True when Silo can deliver this subtitle codec (mirrors Silo v0.24.0 subtitleCodecs.ts)."""
+    normalized = _norm(codec)
+    if not normalized:
+        return True
+    return normalized in TEXT_SUBTITLE_CODECS or normalized in BITMAP_CODECS
+
+
+def _stream_source(stream):
+    explicit = _norm(stream.get('subtitleSource'))
+    if explicit in SOURCE_PRIORITY:
+        return explicit
+    return 'external' if stream.get('key') else 'embedded'
+
+
+def _stream_needs_burn_in(stream, source):
+    explicit = stream.get('burnIn')
+    if explicit == '1':
+        return True
+    if explicit == '0':
+        return False
+    codec = _norm(stream.get('codec'))
+    if codec not in BITMAP_CODECS:
+        return False
+    return not (codec in PGS_CODECS and source == 'embedded')
+
+
+def _stream_priority(stream):
+    """Canonical Silo subtitle auto-select priority (lower is better):
+    burn-in (32) > forced (16) > hearing_impaired (8) > bitmap (4) > source (embedded 0, external 1, downloaded 2)."""
+    source = _stream_source(stream)
+    codec = _norm(stream.get('codec'))
+    return (
+        (32 if _stream_needs_burn_in(stream, source) else 0)
+        + (16 if _is_flag(stream, 'forced') else 0)
+        + (8 if _is_flag(stream, 'hearingImpaired') else 0)
+        + (4 if codec in BITMAP_CODECS else 0)
+        + SOURCE_PRIORITY.get(source, 0)
+    )
+
+
+def _stream_language_raw(stream):
+    return stream.get('languageTag') or stream.get('languageCode') or ''
+
+
+def _signature_exact_match(streams, signature):
+    if not isinstance(signature, dict) or not signature:
+        return None
+    sig_source = _norm(signature.get('source'))
+    sig_lang = signature.get('language')
+    sig_codec = _norm(signature.get('codec'))
+    sig_label = _norm(signature.get('label'))
+    sig_forced = bool(signature.get('forced'))
+    sig_hi = bool(signature.get('hearing_impaired'))
+    first = None
+    unnamed = None
+    for stream in streams:
+        if _stream_source(stream) != sig_source:
+            continue
+        if not _signature_language_matches(_stream_language_raw(stream), sig_lang):
+            continue
+        if _norm(stream.get('codec')) != sig_codec:
+            continue
+        label = _norm(stream.get('title'))
+        if sig_label and label != sig_label:
+            continue
+        if _is_flag(stream, 'forced') != sig_forced:
+            continue
+        if _is_flag(stream, 'hearingImpaired') != sig_hi:
+            continue
+        if first is None:
+            first = stream
+        if not label and unnamed is None:
+            unnamed = stream
+    return unnamed if unnamed is not None else first
+
+
+def _signature_fallback_score(stream, signature):
+    if not isinstance(signature, dict) or not signature:
+        return 0
+    score = 0
+    if _stream_source(stream) == _norm(signature.get('source')):
+        score += 4
+    if _is_flag(stream, 'forced') == bool(signature.get('forced')):
+        score += 2
+    if _is_flag(stream, 'hearingImpaired') == bool(signature.get('hearing_impaired')):
+        score += 2
+    if _norm(stream.get('codec')) == _norm(signature.get('codec')):
+        score += 1
+    if _norm(stream.get('title')) == _norm(signature.get('label')):
+        score += 1
+    return score
+
+
+def _find_preferred_stream(streams, language, signature=None):
+    best = None
+    best_rank = 3
+    best_score = -1
+    best_priority = 10**9
+    for stream in streams:
+        rank = _language_match_rank(_stream_language_raw(stream), language)
+        if rank < 0:
+            continue
+        score = _signature_fallback_score(stream, signature)
+        priority = _stream_priority(stream)
+        if (
+            best is None
+            or rank < best_rank
+            or (rank == best_rank and (score > best_score or (score == best_score and priority < best_priority)))
+        ):
+            best = stream
+            best_rank = rank
+            best_score = score
+            best_priority = priority
+    return best
+
+
+def resolve_subtitle_auto_select(
+    subtitles,
+    mode,
+    preferred_language,
+    audio_language,
+    show_forced=True,
+    signature=None,
+):
+    """Canonical Silo cross-client subtitle auto-selection (matches Silo v0.24.0 subtitleSort.ts and
+    contracts/playback/subtitle-selection-conformance.json)."""
+    playable = [
+        s for s in subtitles
+        if not _is_flag(s, 'unplayable') and is_deliverable_subtitle_codec(s.get('codec'))
+    ]
+    if not playable:
+        return None
+    normalized_mode = _norm(mode) or 'auto'
+    pref_tag, _ = _canonical_language(preferred_language)
+    audio_tag, _ = _canonical_language(audio_language)
+
+    def forced_for_audio():
+        if not show_forced or not audio_tag:
+            return None
+        forced_tracks = [s for s in playable if _is_flag(s, 'forced')]
+        return _find_preferred_stream(forced_tracks, audio_tag)
+
+    if normalized_mode in ('off', 'none'):
+        return forced_for_audio()
+
+    if normalized_mode == 'always':
+        exact = _signature_exact_match(playable, signature)
+        if exact is not None:
+            return exact
+        if not preferred_language:
+            return None
+        return _find_preferred_stream(playable, preferred_language, signature)
+
+    if normalized_mode == 'forced':
+        exact = _signature_exact_match(playable, signature)
+        if exact is not None:
+            return exact
+        target_lang = pref_tag or audio_tag
+        if not target_lang:
+            return None
+        forced_tracks = [s for s in playable if _is_flag(s, 'forced')]
+        return _find_preferred_stream(forced_tracks, target_lang, signature)
+
+    if normalized_mode == 'auto':
+        exact = _signature_exact_match(playable, signature)
+        if exact is not None:
+            return exact
+        if preferred_language == '':
+            return None
+        if not pref_tag or _same_language(audio_tag, pref_tag):
+            return forced_for_audio()
+        chosen = _find_preferred_stream(playable, preferred_language, signature)
+        if chosen is not None:
+            return chosen
+        return forced_for_audio()
+
+    return None
 
 
 def apply(root, audio, subtitle):

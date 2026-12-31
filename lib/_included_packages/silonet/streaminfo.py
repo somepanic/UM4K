@@ -38,7 +38,7 @@ def sessionElement(attempt):
     plan = attempt.plan
     delivery = plan.get('delivery') or ''
     recipe = plan.get('effective_recipe') or {}
-    fileId = attempt.request.get('file_id')
+    fileId = getattr(attempt, 'effectiveFileId', None) or attempt.request.get('file_id')
     audioIndex = ((plan.get('selected_tracks') or {}).get('audio') or {}).get('index')
     if audioIndex is None:
         audioIndex = attempt.request.get('audio_track_index')

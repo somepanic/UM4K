@@ -139,7 +139,6 @@ def startBody(
         'quality_preference': quality or 'auto',
         'subtitle_fidelity_preference': 'preserve',
         'progress_persistence': 'server',
-        'start_position': round(max(0.0, position), 3),
         'client_capabilities': {
             'video_evidence': 'declared',
             'audio_evidence': 'declared',
@@ -171,6 +170,8 @@ def startBody(
             },
         },
     }
+    if position is not None:
+        body['start_position'] = round(max(0.0, position), 3)
     if bandwidthCap:
         body['bandwidth_cap_kbps'] = int(bandwidthCap)
     if audioIndex is not None:
@@ -188,14 +189,23 @@ class Attempt:
         self.client = client
         self.installationId = installationId
         self.request = request or {}  # the start request: its attempt id, capabilities and context, for a replan
-        self.position = float(self.request.get('start_position') or 0)
+        self.timeline = plan.get('timeline') or {}
+        req_position = self.request.get('start_position')
+        self.position = float(
+            req_position if req_position is not None else (self.timeline.get('player_start_seconds') or 0)
+        )
         self.partStart = 0.0  # where this file starts on the presentation's timeline, which Kodi's timelines count
         self.sessionId = decision['session_id']
         self.plan = plan
+        self.effectiveFileId = str(
+            plan.get('effective_media_file_id')
+            or (plan.get('source') or {}).get('media_file_id')
+            or self.request.get('file_id')
+            or ''
+        )
         self.delivery = plan.get('delivery') or ''
         url = (plan.get('stream') or {}).get('url') or ''
         self.url = client.baseUrl + url if url.startswith('/') else url
-        self.timeline = plan.get('timeline') or {}
         self.sequence = 0
         self.ended = False
         self._subtitleFiles = {}
@@ -358,20 +368,23 @@ class Playback:
         bandwidthCap=None,
         hdr=True,
         pinned=False,
+        resume=False,
     ):
         """Starts an attempt for the item (key: its ratingKey) and returns it; PlaybackRefused for a terminal. pinned:
-        a watch party's file, which Silo keeps to (allow_alternate_versions false), as every member plays it."""
+        a watch party's file, which Silo keeps to (allow_alternate_versions false), as every member plays it. resume:
+        omit start_position when multipart_item_timeline_v1 is negotiated so Silo resolves the saved part/position."""
         with self._attemptsLock:
             previous = self.attempts.pop(key, None)
         if previous is not None:
             previous.stop()
         for fresh in (False, True):
             installationId, serverFeatures = self.capabilities(fresh)
+            start_pos = None if (resume and 'multipart_item_timeline_v1' in serverFeatures) else position
             body = startBody(
                 installationId,
                 self.client.credentials.profileId,
                 fileId,
-                position,
+                start_pos,
                 audioIndex,
                 subtitleIndex,
                 quality,
@@ -404,8 +417,9 @@ class Playback:
         """The attempt playing the file (the latest), or None."""
         with self._attemptsLock:
             attempts = list(self.attempts.values())  # start() and timeline() change it on other threads
+        target = str(fileId)
         for attempt in reversed(attempts):
-            if str(attempt.request.get('file_id')) == str(fileId):
+            if target in (str(attempt.request.get('file_id') or ''), attempt.effectiveFileId):
                 return attempt
         return None
 

@@ -363,6 +363,187 @@ class SiloStreamDetailTest(KodiTestCase):
         subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
         self.assertEqual([s.isSelected() for s in subs], [False, False, False])
 
+    def test_missing_subtitle_mode_defaults_to_auto(self):
+        # Silo's settings manifest defaults playback.subtitle_mode to "auto" (and "" means unset).
+        for missing_mode in ('__omit__', None, ''):
+            with self.subTest(mode=missing_mode):
+                detail = copy.deepcopy(MOVIE)
+                detail['versions'][0]['audio_tracks'][0]['language'] = 'ja'
+                detail['versions'][0]['subtitle_tracks'] = [
+                    {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+                    {'index': 4, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+                ]
+                detail['effective_subtitle_language'] = 'en'
+                if missing_mode != '__omit__':
+                    detail['effective_subtitle_mode'] = missing_mode
+                subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+                self.assertEqual([s.isSelected() for s in subs], [False, True])
+
+    def test_silo_subtitle_selection_conformance_suite(self):
+        # All 15 canonical cases from Silo v0.24.0 contracts/playback/subtitle-selection-conformance.json
+        cases = [
+            (
+                'off_without_forced_disables',
+                'off', 'en', False, 'en', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                ],
+                None,
+            ),
+            (
+                'off_with_show_forced_selects_forced_matching_audio',
+                'off', 'fr', True, 'en', None,
+                [
+                    {'index': 0, 'language': 'fr', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                    {'index': 2, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                2,
+            ),
+            (
+                'off_with_show_forced_and_unknown_audio_disables',
+                'off', 'en', True, 'und', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                None,
+            ),
+            (
+                'auto_same_language_without_forced_disables',
+                'auto', 'en', False, 'en', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                None,
+            ),
+            (
+                'auto_same_language_with_show_forced_selects_forced_not_full',
+                'auto', 'en', True, 'en', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                1,
+            ),
+            (
+                'auto_foreign_audio_selects_full_over_forced_and_sdh',
+                'auto', 'en', True, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'hearing_impaired': True},
+                    {'index': 2, 'language': 'en', 'codec': 'srt', 'source': 'external', 'external': True},
+                    {'index': 3, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                ],
+                3,
+            ),
+            (
+                'auto_prefers_non_burn_in_over_burn_in',
+                'auto', 'en', False, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'dvd_subtitle', 'source': 'embedded', 'burn_in': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'external', 'external': True, 'burn_in': False},
+                ],
+                1,
+            ),
+            (
+                'auto_empty_preferred_language_disables',
+                'auto', '', True, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                ],
+                None,
+            ),
+            (
+                'always_with_show_forced_still_selects_full_dialogue',
+                'always', 'en', True, 'en', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                ],
+                1,
+            ),
+            (
+                'always_exact_track_signature_wins_even_for_forced_or_sdh',
+                'always', 'en', False, 'en',
+                {
+                    'source': 'embedded', 'language': 'en', 'codec': 'srt',
+                    'label': 'English (SDH)', 'forced': False, 'hearing_impaired': True,
+                },
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'title': 'English'},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'title': 'English (SDH)', 'hearing_impaired': True},
+                ],
+                1,
+            ),
+            (
+                'auto_exact_track_signature_wins_over_same_language_suppression',
+                'auto', 'en', False, 'en',
+                {
+                    'source': 'embedded', 'language': 'en', 'codec': 'srt',
+                    'label': 'English (SDH)', 'forced': False, 'hearing_impaired': True,
+                },
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'title': 'English'},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'title': 'English (SDH)', 'hearing_impaired': True},
+                ],
+                1,
+            ),
+            (
+                'source_priority_embedded_beats_external_beats_downloaded',
+                'always', 'en', False, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'downloaded', 'external': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'external', 'external': True},
+                    {'index': 2, 'language': 'en', 'codec': 'srt', 'source': 'embedded'},
+                ],
+                2,
+            ),
+            (
+                'unplayable_tracks_are_never_selected',
+                'always', 'en', False, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'arib_caption', 'source': 'embedded', 'unplayable': True},
+                    {'index': 1, 'language': 'en', 'codec': 'srt', 'source': 'external', 'external': True},
+                ],
+                1,
+            ),
+            (
+                'auto_no_preferred_match_ignores_unrelated_forced_track',
+                'auto', 'es', True, 'ja', None,
+                [
+                    {'index': 0, 'language': 'en', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                None,
+            ),
+            (
+                'auto_no_preferred_match_keeps_audio_language_forced_track',
+                'auto', 'en', True, 'de', None,
+                [
+                    {'index': 0, 'language': 'fr', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                    {'index': 1, 'language': 'de', 'codec': 'srt', 'source': 'embedded', 'forced': True},
+                ],
+                1,
+            ),
+        ]
+        for name, mode, pref_lang, show_forced, audio_lang, signature, tracks, expected in cases:
+            with self.subTest(case=name):
+                detail = copy.deepcopy(MOVIE)
+                detail['versions'][0]['audio_tracks'] = [
+                    {'index': 0, 'language': audio_lang, 'codec': 'aac', 'default': True}
+                ]
+                detail['versions'][0]['subtitle_tracks'] = tracks
+                detail['effective_subtitle_mode'] = mode
+                detail['effective_subtitle_language'] = pref_lang
+                detail['effective_show_forced_subtitles'] = show_forced
+                if signature is not None:
+                    detail['effective_subtitle_track_signature'] = signature
+                subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+                selected = [s.index.asInt() for s in subs if s.isSelected()]
+                self.assertEqual(selected[0] if selected else None, expected)
+
 
 class MissingItemTest(KodiTestCase):
     def test_an_item_silo_cannot_give_is_none(self):
