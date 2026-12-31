@@ -526,3 +526,27 @@ class SiloPlayerSeamsTest(KodiTestCase):
         cleaned = util.cleanToken('http://silo.lan:8090/api/v2/stream/S1?st=eyJhbGci.secret&seek=5')
 
         self.assertEqual(cleaned, 'http://silo.lan:8090/api/v2/stream/S1?st=****&seek=5')
+
+    def test_original_http_claims_client_managed_dynamic_range_and_multipart_timeline(self):
+        from silonet import playback as silo_playback
+
+        hdr_body = silo_playback.startBody(
+            'inst-1',
+            'prof-1',
+            '241',
+            hdr=True,
+            serverFeatures=('subrip_sidecar_v1', 'multipart_item_timeline_v1'),
+        )
+        orig_claims = hdr_body['client_playback_context']['deliveries']['original_http']['validated_claims']
+        self.assertIn('client_selected_audio_track_v1', orig_claims)
+        self.assertIn('client_managed_dynamic_range_v1', orig_claims)
+        self.assertEqual(hdr_body['client_capabilities']['hdr_details']['dolby_vision_profiles'], [5, 7, 8, 10])
+        self.assertIn('multipart_item_timeline_v1', hdr_body['client_features'])
+        self.assertIn('subrip_sidecar_v1', hdr_body['client_features'])
+
+        # When Disable HDR is enabled (hdr=False), do not claim client-managed dynamic range so Silo tone-maps.
+        sdr_body = silo_playback.startBody('inst-1', 'prof-1', '241', hdr=False)
+        sdr_claims = sdr_body['client_playback_context']['deliveries']['original_http']['validated_claims']
+        self.assertIn('client_selected_audio_track_v1', sdr_claims)
+        self.assertNotIn('client_managed_dynamic_range_v1', sdr_claims)
+        self.assertEqual(sdr_body['client_capabilities']['hdr_details']['dolby_vision_profiles'], [])

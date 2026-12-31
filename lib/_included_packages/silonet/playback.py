@@ -18,9 +18,11 @@ from .errors import SiloError
 
 PROTOCOL = 3
 # Optional protocol-v3 features UM4K supports when advertised by GET /api/v2/playback/capabilities:
-# subrip_sidecar_v1 asks Silo for external and downloaded .srt tracks as the original SubRip file rather than WebVTT,
-# so Kodi honors Subtitle position = Bottom of video instead of applying WebVTT's forced screen-relative margins.
-OPTIONAL_CLIENT_FEATURES = ('subrip_sidecar_v1',)
+# - subrip_sidecar_v1 asks Silo for external and downloaded .srt tracks as the original SubRip file rather than
+#   WebVTT, so Kodi honors Subtitle position = Bottom of video instead of WebVTT's forced screen-relative margins.
+# - multipart_item_timeline_v1 tells Silo this client maps whole-item resume positions to part-local offsets and
+#   reports part-local positions, so Silo persists progress, history, and watched state for multipart items.
+OPTIONAL_CLIENT_FEATURES = ('subrip_sidecar_v1', 'multipart_item_timeline_v1')
 # What Kodi's player (FFmpeg, with the platform's hardware decoders) plays itself, as Silo's codec and container names
 VIDEO_CODECS = [
     'h264',
@@ -81,7 +83,7 @@ SUBTITLES = {
     'sidecar_bitmap': False,
     'font_attachments': True,
 }
-HDR = {'hdr10': True, 'hdr10_plus': True, 'hlg': True, 'dolby_vision_profiles': [5, 7, 8]}
+HDR = {'hdr10': True, 'hdr10_plus': True, 'hlg': True, 'dolby_vision_profiles': [5, 7, 8, 10]}
 
 
 class PlaybackRefused(Exception):
@@ -157,8 +159,13 @@ def startBody(
             'device': {'platform': 'kodi'},
             'output': {},
             'deliveries': {
-                # the original's every audio track is Kodi's to pick, so a chosen one needs no remux
-                'original_http': delivery(claims=('client_selected_audio_track_v1',)),
+                # the original's every audio track is Kodi's to pick, so a chosen one needs no remux; when HDR is
+                # enabled, Kodi also manages source dynamic range (HDR10/HDR10+/HLG/DV, including DV7 MEL/FEL) itself
+                'original_http': delivery(
+                    claims=('client_selected_audio_track_v1', 'client_managed_dynamic_range_v1')
+                    if hdr
+                    else ('client_selected_audio_track_v1',)
+                ),
                 'progressive': delivery(),
                 'hls': delivery(HLS_CONTAINERS),
             },

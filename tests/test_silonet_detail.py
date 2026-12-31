@@ -325,6 +325,44 @@ class SiloStreamDetailTest(KodiTestCase):
 
         self.assertEqual(stream.videoCodecRendering, 'DV P8.1/HDR')
 
+    def test_movie_applies_effective_subtitle_and_audio_preferences(self):
+        # Always mode with English prefers non-forced English subtitle over forced/French
+        detail = copy.deepcopy(MOVIE)
+        detail['versions'][0]['effective_audio_track_index'] = 1
+        detail['versions'][0]['subtitle_tracks'] = [
+            {'index': 3, 'language': 'en', 'codec': 'subrip', 'title': 'English (Forced)', 'forced': True},
+            {'index': 4, 'language': 'en', 'codec': 'subrip', 'title': 'English'},
+            {'index': 5, 'language': 'fr', 'codec': 'subrip', 'title': 'French'},
+        ]
+        detail['effective_subtitle_mode'] = 'always'
+        detail['effective_subtitle_language'] = 'en'
+
+        part = self.part(detail)
+        audios = [s for s in part.streams if s.streamType.asInt() == 2]
+        subs = [s for s in part.streams if s.streamType.asInt() == 3]
+        self.assertEqual([a.isSelected() for a in audios], [False, True])
+        self.assertEqual([s.isSelected() for s in subs], [False, True, False])
+
+        # Auto mode with same-language English audio picks forced English when show_forced is True, none when False
+        detail['effective_subtitle_mode'] = 'auto'
+        detail['effective_show_forced_subtitles'] = True
+        subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+        self.assertEqual([s.isSelected() for s in subs], [True, False, False])
+
+        detail['effective_show_forced_subtitles'] = False
+        subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+        self.assertEqual([s.isSelected() for s in subs], [False, False, False])
+
+        # Auto mode with foreign (Japanese) audio picks full English subtitle
+        detail['versions'][0]['audio_tracks'][1]['language'] = 'ja'
+        subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+        self.assertEqual([s.isSelected() for s in subs], [False, True, False])
+
+        # Off mode with show_forced=False disables all subtitles
+        detail['effective_subtitle_mode'] = 'off'
+        subs = [s for s in self.part(detail).streams if s.streamType.asInt() == 3]
+        self.assertEqual([s.isSelected() for s in subs], [False, False, False])
+
 
 class MissingItemTest(KodiTestCase):
     def test_an_item_silo_cannot_give_is_none(self):

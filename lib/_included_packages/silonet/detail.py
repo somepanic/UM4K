@@ -132,7 +132,15 @@ def mediaElement(version):
     videoTracks = version.get('video_tracks') or []
     audioTracks = version.get('audio_tracks') or []
     video = videoTracks[0] if videoTracks else {}
-    mainAudio = next((a for a in audioTracks if a.get('default')), audioTracks[0] if audioTracks else {})
+    effectiveAudio = version.get('effective_audio_track_index')
+    if (
+        isinstance(effectiveAudio, int)
+        and not isinstance(effectiveAudio, bool)
+        and 0 <= effectiveAudio < len(audioTracks)
+    ):
+        mainAudio = audioTracks[effectiveAudio]
+    else:
+        mainAudio = next((a for a in audioTracks if a.get('default')), audioTracks[0] if audioTracks else {})
     width, height = video.get('width'), video.get('height')
     resolution = version.get('resolution')
     duration = ms(version['duration']) if version.get('duration') else None
@@ -437,7 +445,75 @@ def detailElement(detail):
     themes = (detail.get('themes') or {}).get('items') or []
     if themes and themes[0].get('id'):
         root.set('theme', str(themes[0]['id']))
+    _applyEffectivePrefs(root, detail)
     return root
+
+
+def _applyEffectivePrefs(root, detail):
+    """Apply Silo's item-level effective subtitle preferences (effective_subtitle_mode, effective_subtitle_language,
+    effective_show_forced_subtitles, effective_subtitle_track_signature) so movies — and episodes without per-series
+    overrides — honour the viewer's Silo profile settings."""
+    raw_mode = detail.get('effective_subtitle_mode')
+    if raw_mode is None:
+        return
+    mode = str(raw_mode).strip().lower()
+    sub_lang = detail.get('effective_subtitle_language')
+    raw_show_forced = detail.get('effective_show_forced_subtitles')
+    show_forced = True if raw_show_forced is None else bool(raw_show_forced)
+    signature = detail.get('effective_subtitle_track_signature')
+    if not isinstance(signature, dict):
+        signature = None
+
+    from . import trackprefs  # imports this module
+
+    for part in root.iter('Part'):
+        streams = list(part.iter('Stream'))
+        audios = [s for s in streams if s.get('streamType') == trackprefs.AUDIO]
+        subtitles = [s for s in streams if s.get('streamType') == trackprefs.SUBTITLE]
+        if not subtitles:
+            continue
+        sel_audio = next((a for a in audios if a.get('selected') == '1'), audios[0] if audios else None)
+        audio_lang = sel_audio.get('languageCode') if sel_audio is not None else None
+
+        def pick_forced(lang):
+            if not show_forced:
+                return None
+            if lang:
+                return trackprefs._pick_subtitle(subtitles, {'subtitle_mode': 'forced', 'subtitle_language': lang})
+            return trackprefs._pick_subtitle(subtitles, {'subtitle_mode': 'forced'})
+
+        chosen = None
+        if mode in ('off', 'none'):
+            chosen = pick_forced(audio_lang)
+        elif mode == 'always':
+            if sub_lang or signature:
+                pref = {'subtitle_mode': 'always', 'subtitle_language': sub_lang or ''}
+                if signature:
+                    pref['track_signature'] = signature
+                chosen = trackprefs._pick_subtitle(subtitles, pref)
+        elif mode == 'forced':
+            pref = {'subtitle_mode': 'forced', 'subtitle_language': sub_lang or audio_lang or ''}
+            if signature:
+                pref['track_signature'] = signature
+            chosen = trackprefs._pick_subtitle(subtitles, pref)
+        elif mode == 'auto':
+            if signature:
+                sig_pref = {'subtitle_mode': 'always', 'track_signature': signature}
+                if sub_lang:
+                    sig_pref['subtitle_language'] = sub_lang
+                chosen = trackprefs._pick_subtitle(subtitles, sig_pref)
+            if chosen is None and sub_lang != '':
+                wanted_lang = trackprefs._language(sub_lang) if sub_lang else None
+                if not wanted_lang or (audio_lang and audio_lang == wanted_lang):
+                    chosen = pick_forced(audio_lang)
+                else:
+                    pref = {'subtitle_mode': 'always', 'subtitle_language': sub_lang}
+                    chosen = trackprefs._pick_subtitle(subtitles, pref)
+                    if chosen is None:
+                        chosen = pick_forced(audio_lang)
+        else:
+            continue
+        trackprefs._select(subtitles, chosen)
 
 
 def itemDetail(client, contentIds, params=None):
