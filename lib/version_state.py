@@ -39,10 +39,20 @@ def _load():
         _UNREADABLE = False
         return _CACHE
     store = OrderedDict()
+    expected_size = cache_key[1][1] if cache_key[1] is not None else None
     if cache_key[1] is not None or xbmcvfs.exists(path):
         try:
             with xbmcvfs.File(path, 'r') as fh:
                 text = fh.read()
+            if isinstance(text, bytes):
+                raw_len = len(text)
+                text = text.decode('utf-8')
+            else:
+                raw_len = len(text.encode('utf-8')) if isinstance(text, str) else 0
+            if expected_size is not None and expected_size > 0 and raw_len < expected_size:
+                util.DEBUG_LOG('version_state.json short VFS read; preserving existing file')
+                _UNREADABLE = True
+                return store
             if text and text.strip():
                 raw = json.loads(text)
                 if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):

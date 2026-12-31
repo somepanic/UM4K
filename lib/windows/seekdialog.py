@@ -641,6 +641,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         if getattr(self, '_classicPreviewsStarted', False):
             self._classicPreviewsStarted = False
             self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
+            self._classicMarkerGen = getattr(self, '_classicMarkerGen', 0) + 1
             previews.store.clear()
         self.setBoolProperty("initialized", True)
 
@@ -1170,6 +1171,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         if getattr(self, '_classicPreviewsStarted', False):
             self._classicPreviewsStarted = False
             self._classicPreviewGen = getattr(self, '_classicPreviewGen', 0) + 1
+            self._classicMarkerGen = getattr(self, '_classicMarkerGen', 0) + 1
             previews.store.clear()
         if delete:
             server = getattr(self, '_timelineServer', None)
@@ -2036,20 +2038,29 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                     if skipMarker:
                         continue
 
-                    bifUrl = self._resolveClassicPreviewUrl(offset)
+                    bifUrl = self._resolveClassicPreviewUrl(offset, schedule=False)
                     if bifUrl and "blur_chapters" in self.no_spoilers:
-                        bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
-                                                                               *PlaylistDialog.LI_AR16X9_THUMB_DIM,
-                                                                               **thumb_opts)
+                        if bifUrl.startswith('special://'):
+                            bifUrl = None
+                        else:
+                            bifUrl = self.player.video.server.getImageTranscodeURL(bifUrl,
+                                                                                   *PlaylistDialog.LI_AR16X9_THUMB_DIM,
+                                                                                   **thumb_opts)
                     chaps.append((offset, bifUrl,
-                                  label.format(" #{}".format(credCnt) if credits and creditsCounter > 1 else "")))
+                                  label.format(" #{}".format(credCnt) if credits and creditsCounter > 1 else ""),
+                                  bifUrl is None))
 
                     if credits:
                         credCnt += 1
 
-            for offset, thumb, label in sorted(chaps):
+            self._classicMarkerGen = getattr(self, '_classicMarkerGen', 0) + 1
+            for entry in sorted(chaps):
+                offset, thumb, label = entry[0], entry[1], entry[2]
+                needs_async = entry[3] if len(entry) > 3 else False
                 mli = kodigui.ManagedListItem(data_source=offset, thumbnailImage=thumb, label=label)
                 items.append(mli)
+                if needs_async:
+                    self._resolveClassicPreviewUrl(offset, on_ready=mli.setThumbnailImage)
 
         else:
             div = int(self.duration / 12)
@@ -2197,7 +2208,11 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         except RuntimeError:  # Not playing
             return 1
 
-    def _resolveClassicPreviewUrl(self, offset, bifx=None):
+    def _resolveClassicPreviewUrl(self, offset, bifx=None, on_ready=None, schedule=True):
+        gen = None
+        if bifx is not None:
+            gen = getattr(self, '_classicPreviewGen', 0) + 1
+            self._classicPreviewGen = gen
         playerObject = self.handler.player.playerObject
         if not playerObject:
             return None
@@ -2223,20 +2238,31 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
         cached, ready = previews.store.peek(*found)
         if cached:
             return cached
-        if ready and bifx is not None and "blur_chapters" not in self.no_spoilers:
-            gen = getattr(self, '_classicPreviewGen', 0) + 1
-            self._classicPreviewGen = gen
+        if ready and schedule and "blur_chapters" not in self.no_spoilers:
+            if bifx is not None:
+                def _fetch():
+                    if getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized or util.MONITOR.abortRequested():
+                        return
+                    pic = previews.store.picture(*found)
+                    if not pic or getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized:
+                        return
+                    self.setProperty('bif.image', pic)
+                    self.bifImageControl.setPosition(bifx, 752)
 
-            def _fetch():
-                if getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized or util.MONITOR.abortRequested():
-                    return
-                pic = previews.store.picture(*found)
-                if not pic or getattr(self, '_classicPreviewGen', 0) != gen or not self.initialized:
-                    return
-                self.setProperty('bif.image', pic)
-                self.bifImageControl.setPosition(bifx, 752)
+                threading.Thread(target=_fetch, name='SeekDialog.classicPreview', daemon=True).start()
+            else:
+                marker_gen = getattr(self, '_classicMarkerGen', 0)
 
-            threading.Thread(target=_fetch, name='SeekDialog.classicPreview', daemon=True).start()
+                def _fetch_marker():
+                    if getattr(self, '_classicMarkerGen', 0) != marker_gen or not self.initialized or util.MONITOR.abortRequested():
+                        return
+                    pic = previews.store.picture(*found)
+                    if not pic or getattr(self, '_classicMarkerGen', 0) != marker_gen or not self.initialized:
+                        return
+                    if callable(on_ready):
+                        on_ready(pic)
+
+                threading.Thread(target=_fetch_marker, name='SeekDialog.classicMarkerPreview', daemon=True).start()
         return None
 
     def updateProgress(self, set_to_current=True, offset=None, onlyTimeIndicator=False, no_osd=False):

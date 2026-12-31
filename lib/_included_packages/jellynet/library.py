@@ -324,7 +324,16 @@ def _countItems(client, params):
     return int(answer.get('TotalRecordCount') or 0)
 
 
-def jumpBar(client, library_id, args, section_type='', collection_type='', cache=None, filter_params=None):
+def jumpBar(
+    client,
+    library_id,
+    args,
+    section_type='',
+    collection_type='',
+    cache=None,
+    filter_params=None,
+    generation_getter=None,
+):
     """Answer /library/sections/<id>/firstCharacter with '#' and A-Z counts via Jellyfin nameLessThan & limit=0.
     Counts are computed by cumulative differences so they always sum to the section total, and cached per
     (library_id, item_types, filters)."""
@@ -336,7 +345,8 @@ def jumpBar(client, library_id, args, section_type='', collection_type='', cache
     descending = (args.get('sort') or '').split(',')[0].endswith(':desc')
     viewer_gen = getattr(client, 'viewer_generation', 0)
     viewer_id = getattr(client, 'user_id', None) or getattr(client, 'token', None)
-    cache_key = (viewer_gen, viewer_id, library_id, include_types, tuple(sorted(extra_filters.items())))
+    jump_gen = generation_getter() if callable(generation_getter) else 0
+    cache_key = (viewer_gen, jump_gen, viewer_id, library_id, include_types, tuple(sorted(extra_filters.items())))
 
     buckets = cache.get(cache_key) if cache is not None else None
     if buckets is None:
@@ -371,7 +381,8 @@ def jumpBar(client, library_id, args, section_type='', collection_type='', cache
             z_size = max(0, total - prev_cum)
             if z_size:
                 buckets.append(('Z', z_size))
-        if cache is not None and getattr(client, 'viewer_generation', 0) == viewer_gen:
+        same_jump = (generation_getter() == jump_gen) if callable(generation_getter) else True
+        if cache is not None and getattr(client, 'viewer_generation', 0) == viewer_gen and same_jump:
             cache[cache_key] = buckets
 
     ordered = list(reversed(buckets)) if descending else list(buckets)
@@ -448,13 +459,20 @@ def latestPage(client, library_id, fields, start, size):
     items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
     supported = [item for item in items if isSupportedItem(item)]
     if size == 0:
-        return container(totalSize=len(supported), offset=start)
+        extra = {'totalIsLowerBound': '1'} if len(items) >= params['limit'] else {}
+        return container(totalSize=len(supported), offset=start, **extra)
     end = None if size is None else start + size
     while end is not None and len(supported) <= end and _latestWindowMayGrow(client, params, items):
         params['limit'] *= 2
         items, _ = itemsAndTotal(client.get('/Items/Latest', params=params))
         supported = [item for item in items if isSupportedItem(item)]
-    return container(itemElements(supported[start:end], section_id=library_id), totalSize=len(supported), offset=start)
+    extra = {'totalIsLowerBound': '1'} if len(items) >= params['limit'] else {}
+    return container(
+        itemElements(supported[start:end], section_id=library_id),
+        totalSize=len(supported),
+        offset=start,
+        **extra,
+    )
 
 
 def libraryRows(client, library_id, count=None, section_type='', collection_type=''):

@@ -1011,3 +1011,121 @@ class SyncPlayRegressionTest(KodiTestCase):
         self.assertEqual(left, ['start', 'join'])
         run_g.assert_not_called()
         self.assertEqual(len(join_session.calls), 1)  # /SyncPlay/List only; Join never called
+
+    def test_obsolete_lookup_is_discarded_and_failed_lookup_preserves_new_queue(self):
+        player = FakePlayer('a')
+        ctrl, _ = make_controller(
+            player=player,
+            playlist=[{'ItemId': 'a', 'PlaylistItemId': 'entry-a'}],
+            state='Playing',
+        )
+        sess = mock.Mock(active=True, controller=ctrl)
+
+        def lookup(path):
+            if path.endswith('/a'):
+                ctrl.on_group_update(
+                    {
+                        'Type': 'PlayQueue',
+                        'Data': {
+                            'Playlist': [{'ItemId': 'b', 'PlaylistItemId': 'entry-b'}],
+                            'PlayingItemIndex': 0,
+                            'IsPlaying': True,
+                            'StartPositionTicks': 0,
+                        },
+                    }
+                )
+            return path
+
+        sess.server.getObject.side_effect = lookup
+        seen = []
+
+        def play(video, offset):
+            seen.append(video)
+            sess.active = False
+
+        syncplay.run_group(sess, play)
+        self.assertEqual(seen, ['/library/metadata/b'])
+
+        # Failed lookup for replaced item must not clear the newly arrived queue
+        ctrl2, _ = make_controller(
+            player=FakePlayer('a'),
+            playlist=[{'ItemId': 'a', 'PlaylistItemId': 'entry-a'}],
+            state='Playing',
+        )
+        sess2 = mock.Mock(active=True, controller=ctrl2)
+
+        def failing_lookup(path):
+            ctrl2.on_group_update(
+                {
+                    'Type': 'PlayQueue',
+                    'Data': {
+                        'Playlist': [{'ItemId': 'b', 'PlaylistItemId': 'entry-b'}],
+                        'PlayingItemIndex': 0,
+                        'IsPlaying': True,
+                        'StartPositionTicks': 0,
+                    },
+                }
+            )
+            sess2.active = False
+            return None
+
+        sess2.server.getObject.side_effect = failing_lookup
+        syncplay.run_group(sess2, mock.Mock())
+        self.assertIsNotNone(ctrl2.selection())
+
+    def test_stop_and_local_stop_cancel_scheduled_unpause_and_allow_next_ready(self):
+        scheduled = []
+        http_session = FakeSession(ok(None, 204))
+        player = FakePlayer('a')
+        ctrl, clk = make_controller(
+            player=player,
+            session=http_session,
+            playlist=[{'ItemId': 'a', 'PlaylistItemId': 'entry-a'}],
+            state='Playing',
+        )
+        ctrl.later = lambda delay, fn: scheduled.append(fn)
+
+        # Remote Stop cancels an already scheduled Unpause
+        ctrl.on_command({'Command': 'Unpause', 'PlaylistItemId': 'entry-a', 'PositionTicks': 0})
+        ctrl.on_command({'Command': 'Stop', 'PlaylistItemId': 'entry-a'})
+        scheduled.pop()()  # Stop runs
+        scheduled.pop()()  # Stale Unpause runs
+        self.assertIsNone(ctrl.selection())
+
+        # Next entry arrives within ECHO window -> Ready is still sent
+        ctrl.on_group_update(
+            {
+                'Type': 'PlayQueue',
+                'Data': {
+                    'Playlist': [{'ItemId': 'b', 'PlaylistItemId': 'entry-b'}],
+                    'PlayingItemIndex': 0,
+                    'IsPlaying': True,
+                    'StartPositionTicks': 0,
+                },
+            }
+        )
+        player.key = 'b'
+        clk.now += 0.5
+        ctrl.on_local_start()
+        self.assertEqual(len(http_session.calls), 1)
+        self.assertEqual(http_session.calls[0]['url'], BASE + '/SyncPlay/Ready')
+
+        # Local mark_stopped() also cancels scheduled Unpause
+        ctrl.on_command({'Command': 'Unpause', 'PlaylistItemId': 'entry-b', 'PositionTicks': 0})
+        ctrl.mark_stopped()
+        scheduled.pop()()
+        self.assertIsNone(ctrl.selection())
+
+    def test_late_command_for_old_entry_cannot_stop_provisional_queue(self):
+        scheduled = []
+        player = FakePlayer('b')
+        ctrl, _ = make_controller(
+            player=player,
+            playlist=[{'ItemId': 'a', 'PlaylistItemId': 'entry-a'}],
+            state='Playing',
+        )
+        ctrl.later = lambda delay, fn: scheduled.append(fn)
+        ctrl.adopt_queue(['b'])
+        ctrl.on_command({'Command': 'Stop', 'PlaylistItemId': 'entry-a'})
+        scheduled.pop()()
+        self.assertEqual(player.key, 'b')

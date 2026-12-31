@@ -77,6 +77,14 @@ def _containerTotal(items):
         return None
 
 
+def _isLowerBound(items):
+    container = getattr(items, 'container', None)
+    if container is None and items:
+        container = getattr(items[0], 'container', None)
+    raw_data = getattr(container, 'data', None) if container is not None else None
+    return bool(raw_data is not None and getattr(raw_data, 'attrib', {}).get('totalIsLowerBound') == '1')
+
+
 class HubGridWindow(SeeMoreWindow, SpoilersMixin):
     """A Home row's every item, from its See more pill (HomeWindow.openSeeMore()): the row's whole list from the
     server, in the row's tile shape."""
@@ -209,7 +217,7 @@ class HubGridWindow(SeeMoreWindow, SpoilersMixin):
                 self.gridControl.addItems(extra, preserve_selection=True)
                 self.total = container_total
                 grew = True
-            elif container_total is not None and container_total < self.total:
+            elif container_total is not None and container_total < self.total and not _isLowerBound(items):
                 self.total = container_total
                 self._requested = {s for s in self._requested if s < self.total}
                 if pages:

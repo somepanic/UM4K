@@ -204,7 +204,10 @@ class JellyfinAccount:
         return JellyfinUser(data, base_url=self.client.base_url)
 
     def updateHomeUsers(self, refreshSubscription=False):
-        data = self.client.get('/Users/Public') or []
+        if hasattr(self.client, 'sessionLock'):
+            data = self.client.get('/Users/Public', authenticated=False) or []
+        else:
+            data = self.client.get('/Users/Public') or []
         public_users = []
         changed = False
         for entry in data:

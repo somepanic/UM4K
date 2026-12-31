@@ -69,6 +69,8 @@ class SyncPlayController:
         self._turn_lock = threading.Lock()  # see _new_turn()
         self._converging_token = None
         self._echo_until = 0.0
+        self._echo_item = None
+        self._stop_epoch = 0
         self._pending_ready = False
         self._lock = threading.RLock()
         self._stop = threading.Event()
@@ -107,6 +109,8 @@ class SyncPlayController:
         with self._lock:
             self._new_turn()
             self._converging_token = None
+            self._echo_until = 0.0
+            self._echo_item = None
             self.playlist = [{'ItemId': str(item_id), 'PlaylistItemId': ''} for item_id in item_ids]
             self.playing_item_index = int(playing_position) if self.playlist else -1
             self.start_position_ticks = seconds_to_ticks(start_seconds)
@@ -121,6 +125,9 @@ class SyncPlayController:
     def mark_stopped(self):
         """Mark the group idle after a local Stop-for-everyone action."""
         with self._lock:
+            self._new_turn()
+            self._converging_token = None
+            self._stop_epoch += 1
             self.state = 'Idle'
             self.is_playing = False
             self._pending_ready = False
@@ -163,7 +170,11 @@ class SyncPlayController:
         self._converging_token = self._token if value else None
 
     def _echo(self):
-        return self._converging or self.clock() < self._echo_until
+        if self._converging:
+            return True
+        if self.clock() >= self._echo_until:
+            return False
+        return self._echo_item is None or self._echo_item == self.selected_item_id
 
     def _over(self):
         return self.ended is not None or self._stop.is_set()
@@ -264,6 +275,8 @@ class SyncPlayController:
             if new_item_id != prev_item_id or (prev_pli and new_pli != prev_pli):
                 self._new_turn()
                 self._converging_token = None
+                self._echo_until = 0.0
+                self._echo_item = None
                 self.queue_revision += 1
                 self._pending_ready = False
             elif self._pending_ready and new_pli and self._group_item_playing():
@@ -280,9 +293,17 @@ class SyncPlayController:
             return
         with self._lock:
             scheduled_rev = self.queue_revision
+            scheduled_stop_epoch = self._stop_epoch
         when = jf_syncplay.parse_iso(command.get('When'))
         delay = 0.0 if when is None or self.link is None else when - self.link.server_time()
-        self.later(max(0.0, delay), lambda: self._apply_command(command, scheduled_rev=scheduled_rev))
+        self.later(
+            max(0.0, delay),
+            lambda: self._apply_command(
+                command,
+                scheduled_rev=scheduled_rev,
+                scheduled_stop_epoch=scheduled_stop_epoch,
+            ),
+        )
 
     def _new_turn(self):
         """The next command's turn: an older command's convergence sees it and stops. Commands run on timer threads,
@@ -291,24 +312,28 @@ class SyncPlayController:
             self._token += 1
             return self._token
 
-    def _apply_command(self, command, scheduled_rev=None):
+    def _apply_command(self, command, scheduled_rev=None, scheduled_stop_epoch=None):
         if self._over():
             return
         with self._lock:
             if scheduled_rev is not None and scheduled_rev != self.queue_revision:
+                return
+            if scheduled_stop_epoch is not None and scheduled_stop_epoch != self._stop_epoch:
                 return
             cmd_group = command.get('GroupId')
             if cmd_group and self.group_id and str(cmd_group) != self.group_id:
                 return
             cmd_pli = command.get('PlaylistItemId')
             cur_pli = self.selected_playlist_item_id
-            if cmd_pli and cur_pli and str(cmd_pli) != cur_pli:
+            if cmd_pli and str(cmd_pli) != cur_pli:
                 return
         action = command.get('Command')
         if action == 'Stop':
             self._new_turn()
             self._converging_token = None
             with self._lock:
+                stopped_item = self.selected_item_id
+                self._stop_epoch += 1
                 self.state = 'Idle'
                 self.is_playing = False
                 self.last_command = command
@@ -317,6 +342,7 @@ class SyncPlayController:
                 self.changed.set()
             if self._group_item_playing():
                 self._echo_until = self.clock() + ECHO
+                self._echo_item = stopped_item
                 self.player.stop()
             return
 
@@ -744,13 +770,18 @@ def run_group(session, play, screen=None, ask=None):
             if how is None and session.controller.selection() is None:
                 return
             continue
-        item_id, _playlist_item_id, seconds = selection
+        item_id, _playlist_item_id, _seconds = selection
         revision = session.controller.queue_revision
         video = server.getObject('/library/metadata/' + item_id)
+        if not session.active:
+            return
+        current_sel = session.controller.selection()
+        if current_sel is None or session.controller.queue_revision != revision or current_sel[0] != item_id:
+            continue
         if video is None:
             session.controller.mark_stopped()
             continue
-        play(video, seconds)
+        play(video, current_sel[2])
         if not session.active:
             return
         if session.controller.selection() is None or session.controller.queue_revision != revision:

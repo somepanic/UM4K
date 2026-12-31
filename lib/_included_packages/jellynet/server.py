@@ -96,6 +96,7 @@ class JellyfinServer(ProviderServer):
         self._collectionTypes = {}
         self._itemSections = {}
         self._jumpBarCache = {}
+        self._jumpBarGeneration = 0
         self._versionIndex = {}
         self._versionIndexLock = Lock()
         self._itemTypes = {}
@@ -118,6 +119,7 @@ class JellyfinServer(ProviderServer):
         """Clear viewer-specific caches when the signed-in Jellyfin user changes."""
         self._virtualFolders = None
         self._foldersRefused = False
+        self._jumpBarGeneration += 1
         self._jumpBarCache.clear()
         self._favorites.clear()
         self._subtitlePolicy = None
@@ -130,6 +132,12 @@ class JellyfinServer(ProviderServer):
         self._trickplayMeta.clear()
         self._versionIndex = {}
         self.trackPrefs.clear()
+
+    def _watchStateChange(self, route, args):
+        result = watchstate.change(self.client, route, args)
+        self._jumpBarGeneration += 1
+        self._jumpBarCache.clear()
+        return result
 
     def __repr__(self):
         return f'<JellyfinServer {self.uuid}>'
@@ -172,7 +180,7 @@ class JellyfinServer(ProviderServer):
             for key in ('key', 'ratingKey', 'time', 'state'):
                 if kwargs.get(key) is not None and key not in ws_args:
                     ws_args[key] = str(kwargs[key])
-            handler = functools.partial(watchstate.change, self.client, route, ws_args)
+            handler = functools.partial(self._watchStateChange, route, ws_args)
         if handler is None and route in (lists.FAVORITES_PATH, lists.FAVORITES_ROW_KEY):
             handler = functools.partial(
                 lists.favorites,
@@ -221,6 +229,7 @@ class JellyfinServer(ProviderServer):
                     section_type=section_type,
                     collection_type=collection_type,
                     cache=self._jumpBarCache,
+                    generation_getter=lambda: self._jumpBarGeneration,
                 )
             else:
                 handler = functools.partial(

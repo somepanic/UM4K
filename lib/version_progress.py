@@ -29,12 +29,7 @@ def _match_media(candidates, media):
 def active(choices, item):
     local = [s for s in choices if s.item is item]
     if item.mediaChoice and item.mediaChoice.media:
-        found = _match_media(local, item.mediaChoice.media)
-        if found:
-            return found
-        # If multiple local sources share the media ID ambiguously, avoid attributing to the first one.
-        if sum(1 for s in local if s.media.id == item.mediaChoice.media.id) > 1:
-            return None
+        return _match_media(local, item.mediaChoice.media)
     return local[0] if local else None
 
 
@@ -69,7 +64,11 @@ def record(item, progress, source=None):
         return
     if isinstance(item.versionScope, tuple) and item.versionScope != versions.scope(item):
         return
-    source = source or active(sources.sources(item), item)
+    if source is None:
+        has_explicit = bool(item.mediaChoice and item.mediaChoice.media)
+        source = active(sources.sources(item, offline=True), item)
+        if has_explicit and source is None:
+            return
     edition = source.edition_id if source else str(item.get('editionTitle'))
     completed = progress is True
     data = {
@@ -120,8 +119,18 @@ def adopt_layout(item):
 
 def local(item, edition):
     data = state.get(item, 'progress', (state.title(item), edition))
+    if not data:
+        return {}
+    if not (
+        isinstance(data.get('at'), (int, float))
+        and isinstance(data.get('offset'), (int, float))
+        and isinstance(data.get('count'), int)
+    ):
+        return {}
     ids = sources.external_ids(item)
     known = data.get('ids', {})
+    if not isinstance(known, dict):
+        known = {}
     if ids.keys() & known.keys() and not sources.compatible(ids, known):
         return {}
     stamp = marked(item)
@@ -135,7 +144,11 @@ def marked(item):
     keys = [marked_key(item)]
     if getattr(item, 'TYPE', None) == 'episode':
         keys += [str(key) for key in (item.get('parentRatingKey'), item.get('grandparentRatingKey')) if key]
-    return max(state.get(item, 'marked', key).get('at', 0) for key in keys)
+    stamps = []
+    for key in keys:
+        at = state.get(item, 'marked', key).get('at', 0)
+        stamps.append(at if isinstance(at, (int, float)) else 0)
+    return max(stamps) if stamps else 0
 
 
 def marks(item):
@@ -161,7 +174,11 @@ def server(item):
 def same_file(source, data):
     # a history from before the part IDs were kept is unverified, not exact
     parts = tuple(data.get('parts') or ())
-    return data['item'] == str(source.item.ratingKey) and data['file'] == str(source.media.id) and parts == source.parts
+    return (
+        data.get('item') == str(source.item.ratingKey)
+        and data.get('file') == str(source.media.id)
+        and parts == source.parts
+    )
 
 
 def transferable(length, data):
@@ -230,7 +247,7 @@ def reconcile(choices):
         matched = next((s for s in local_choices if last_file and last_file in s.parts), None)
         original = matched or local_choices[0]
         prior = state.get(item, 'played', str(item.ratingKey))
-        if prior and not last_file:
+        if prior and not last_file and isinstance(prior.get('edition'), str):
             original = next((s for s in local_choices if s.edition_id == prior['edition']), original)
         data = server(item)
         data.update(file=str(original.media.id), parts=list(original.parts), duration=duration(original))

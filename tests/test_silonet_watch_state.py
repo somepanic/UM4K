@@ -297,3 +297,24 @@ class WatchStateTest(KodiTestCase):
                     (session.calls[0]['method'], session.calls[0]['path']),
                     ('DELETE', '/api/v2/progress/episode-7-1-2/position'),
                 )
+
+    def test_remove_nested_user_data_progress_uses_dismissal_put(self):
+        stamp = '2026-12-10T12:00:00.000Z'
+        data = movie(
+            1,
+            item_source='in_progress',
+            user_data={'position_seconds': 600, 'progress_updated_at': stamp},
+        )
+        data.pop('position_seconds', None)
+        item, session = _hub_item(
+            'continue_watching',
+            data,
+            {
+                'PUT /api/v2/home/dismissals/continue_watching/movie-1': None,
+                'DELETE /api/v2/progress/movie-1/position': None,
+            },
+        )
+        self.assertEqual(item.viewOffset.asInt(), 600000)
+        item.removeFromContinueWatching()
+        self.assertEqual(session.calls[0]['method'], 'PUT')
+        self.assertEqual(session.calls[0]['json'], {'progress_updated_at': stamp})

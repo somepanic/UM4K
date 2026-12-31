@@ -86,7 +86,7 @@ def itemElement(item):
         if position:
             attrs['viewOffset'] = ms(position)
         setIf(attrs, 'siloItemSource', item.get('item_source'))
-        setIf(attrs, 'siloProgressUpdatedAt', item.get('progress_updated_at'))
+        setIf(attrs, 'siloProgressUpdatedAt', item.get('progress_updated_at') or progress.get('progress_updated_at'))
         if state.get('played') or progress.get('played'):
             attrs['viewCount'] = '1'
         if kind == 'episode':

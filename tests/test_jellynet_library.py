@@ -609,3 +609,17 @@ class ActionsTest(KodiTestCase):
         self.assertEqual([e.get('type') for e in root], ['movie', 'show'])
         asked = session.asked('GET /Items')[0]
         self.assertEqual((asked['isFavorite'], asked['includeItemTypes']), ('true', 'Movie,Series,Season,Episode'))
+
+    def test_jump_bar_invalidates_after_scrobble(self):
+        from unittest import mock
+
+        unseen = [1, 2]
+        server, _ = make_server()
+        route = f'/library/sections/{FILMS}/firstCharacter?type=1&unwatched=1'
+        with (
+            mock.patch.object(server.client, 'get', side_effect=lambda p, params: {'TotalRecordCount': len(unseen)}),
+            mock.patch.object(server.client, 'post', side_effect=lambda p: unseen.pop()),
+        ):
+            self.assertEqual(sum(int(n.get('size')) for n in server.query(route)), 2)
+            server.query('/:/scrobble?key=2')
+            self.assertEqual(sum(int(n.get('size')) for n in server.query(route)), 1)

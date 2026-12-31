@@ -806,3 +806,50 @@ class ProgressTest(KodiTestCase):
             progress.record(self.movie(), 2000)
         with open(path, 'r', encoding='utf-8') as fh:
             self.assertEqual(fh.read(), '["unreadable record"]')
+
+    def test_short_vfs_read_preserves_nonempty_history_file(self):
+        import os
+        from lib import version_progress as progress, version_state
+
+        directory = self.mktemp()
+        path = os.path.join(directory, 'version_state.json')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('{"saved":{"value":1}}')
+        with (
+            mock.patch.object(version_state, '_store_path', return_value=(directory, path)),
+            mock.patch.object(version_state.xbmcvfs.File, 'read', return_value=''),
+        ):
+            progress.record(self.movie(), 1000)
+        with open(path, 'r', encoding='utf-8') as fh:
+            self.assertEqual(fh.read(), '{"saved":{"value":1}}')
+
+    def test_offline_selected_edition_progress_does_not_write_to_other_edition(self):
+        from lib import version_progress as progress
+
+        original = film('a', edition='Original')
+        cut = film('a', edition='Extended')
+        cut[0].set('id', 'different')
+        cut[0][0].set('id', 'otherpart')
+        cut[0].set('editionTitle', 'Extended')
+        cut[0][0].set('exists', '0')
+        original.append(cut[0])
+        item = video.Movie(original, server=self.server)
+        item.mediaChoice = mock.Mock(media=item.media[1])
+        progress.record(item, 45000)
+        self.assertFalse(progress.local(item, 'Original'))
+        self.assertEqual(progress.local(item, 'Extended').get('offset'), 45000)
+
+    def test_incomplete_played_record_does_not_abort_reconcile(self):
+        import json
+        import os
+        from lib import version_progress as progress, version_state
+
+        directory = self.mktemp()
+        path = os.path.join(directory, 'version_state.json')
+        item = self.movie('a')
+        key = version_state.key(item, 'played', 'a')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(json.dumps({key: {'at': 1}}))
+        with mock.patch.object(version_state, '_store_path', return_value=(directory, path)):
+            progress.reconcile(version_sources.sources(item))
+        self.assertEqual(item.viewOffset.asInt(), 0)

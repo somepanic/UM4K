@@ -563,35 +563,37 @@ def load(window, row=None, retry=False, same_visit=False):
                 window.versionDeferred = True
                 window.versionPending = False
                 return
-            window.versionChoices = results
-            if row is not None:
-                from lib import version_tv
+            try:
+                window.versionChoices = results
+                if row is not None:
+                    from lib import version_tv
 
-                window.versionPreferences = version_tv.preferences(video)
-            before = video.viewOffset.asInt(), video.viewCount.asInt()
-            progress.reconcile(results)
-            eligible, edition = editions(results, video, across)
-            if eligible and not window.playBtnClicked and not getattr(window, 'fromPlayback', False):
-                # a one-time choice (Open from, a resume on another file) outranks the saved one for this visit
-                once = vars(video).get('resumeVersion')
-                record = version_state.saved(video, edition) if across and not once else {}
-                choice = version_state.match(eligible, record) if record else None
-                if record:
-                    window.versionMissing = choice is None
+                    window.versionPreferences = version_tv.preferences(video)
+                before = video.viewOffset.asInt(), video.viewCount.asInt()
+                progress.reconcile(results)
+                eligible, edition = editions(results, video, across)
+                if eligible and not window.playBtnClicked and not getattr(window, 'fromPlayback', False):
+                    # a one-time choice (Open from, a resume on another file) outranks the saved one for this visit
+                    once = vars(video).get('resumeVersion')
+                    record = version_state.saved(video, edition) if across and not once else {}
+                    choice = version_state.match(eligible, record) if record else None
+                    if record:
+                        window.versionMissing = choice is None
+                        if choice:
+                            align(choice.item, choice.media)
+                    elif not request and not video.viewOffset.asInt() and len(eligible) > 1:
+                        choice = ranking.apply_automatic(results, window.versionPreferences, item=video)
                     if choice:
-                        align(choice.item, choice.media)
-                elif not request and not video.viewOffset.asInt() and len(eligible) > 1:
-                    choice = ranking.apply_automatic(results, window.versionPreferences, item=video)
-                if choice:
-                    progress.activate(choice)
-                    refresh(window, choice)
-                elif before != (video.viewOffset.asInt(), video.viewCount.asInt()):
-                    current_source = selected(results, video)
-                    if current_source:
-                        refresh(window, current_source)
-            show_button(window)
-            window.versionReconciled = True
-            window.versionPending = False
+                        progress.activate(choice)
+                        refresh(window, choice)
+                    elif before != (video.viewOffset.asInt(), video.viewCount.asInt()):
+                        current_source = selected(results, video)
+                        if current_source:
+                            refresh(window, current_source)
+                show_button(window)
+                window.versionReconciled = True
+            finally:
+                window.versionPending = False
 
     if across:
         setattr(finish, 'version_lookup', True)

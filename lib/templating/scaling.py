@@ -132,6 +132,29 @@ def _is_full_bleed_image(ctrl):
     return False
 
 
+def _is_full_bleed_button(ctrl):
+    if ctrl.get("type") != "button":
+        return False
+    if ctrl.find("right") is not None:
+        return False
+    x = _parse_num(ctrl.findtext("posx"))
+    if x is None:
+        x = _parse_num(ctrl.findtext("left"))
+    y = _parse_num(ctrl.findtext("posy"))
+    if y is None:
+        y = _parse_num(ctrl.findtext("top"))
+    w = _parse_num(ctrl.findtext("width"))
+    h = _parse_num(ctrl.findtext("height"))
+    return (
+        (x is None or abs(x) < 1e-6)
+        and (y is None or abs(y) < 1e-6)
+        and w is not None
+        and w >= 1920.0
+        and h is not None
+        and h >= 1080.0
+    )
+
+
 def _has_horizontal_slide(ctrl):
     for anim in ctrl.findall("animation"):
         if anim.get("effect") == "slide":
@@ -236,7 +259,7 @@ def _scale_existing_zoom(ctrl, zx, zy):
 
 
 def _transform_control_h(ctrl, h_ratio, x_offset, shifted, parent_w=None, in_horiz_grouplist=False, font_zx=1.0):
-    if not shifted and _is_full_bleed_image(ctrl):
+    if not shifted and (_is_full_bleed_image(ctrl) or _is_full_bleed_button(ctrl)):
         _scale_borders(ctrl, h_ratio, 1.0)
         return
 

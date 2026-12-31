@@ -869,3 +869,31 @@ class PartySyncRegressionTest(KodiTestCase):
 
         self.assertEqual(player.calls, [('seek', 200.0)])
         self.assertEqual(p.link.sent, [])
+
+    def test_run_party_discards_obsolete_lookup_when_room_moves_on(self):
+        p = party()
+        sess = mock.Mock(party=p, active=True)
+        sess.server.pinnedFiles = {}
+
+        def lookup(path):
+            if not path.endswith('/new'):
+                p.adopt(
+                    dict(
+                        PLAYING,
+                        generation=6,
+                        selection_revision=3,
+                        selected_content_id='new',
+                        selected_file_id=42,
+                    )
+                )
+            return path
+
+        sess.server.getObject.side_effect = lookup
+        seen = []
+
+        def play(video, offset):
+            seen.append(video)
+            sess.active = False
+
+        watch_together.runParty(sess, play)
+        self.assertEqual(seen, ['/library/metadata/new'])

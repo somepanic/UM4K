@@ -257,6 +257,8 @@ TEMPLATE_CONTEXTS = {
 
 def theme_lineage(theme, definitions):
     """Search a theme first, then its parents, in the same order as context overrides."""
-    while theme:
+    seen = set()
+    while theme and theme not in seen:
+        seen.add(theme)
         yield theme
         theme = definitions.get(theme, {}).get("INHERIT")
