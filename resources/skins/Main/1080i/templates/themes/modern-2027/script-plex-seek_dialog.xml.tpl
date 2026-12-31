@@ -572,21 +572,21 @@
     </control>
 </control>
 
-<!-- SKIP MARKER BUTTON: neutral translucent dark bordered pill (height=38px) with gold skip icon and
-     crisp white label anchored at right=16 (32px 4K) directly above the inline bar (y=944..982, 10px above
+<!-- SKIP MARKER BUTTON: neutral translucent dark bordered pill (height=46px) with gold skip icon and
+     crisp white label anchored at right=16 (32px 4K) directly above the inline bar (y=936..982, 10px above
      bar top at 992). Without the OSD (and not seeking), slides down 52px so its foot rests at 1034. -->
 <control type="group">
     <visible>!String.IsEmpty(Window.Property(initialized))</visible>
     <right>16</right>
-    <posy>{{ vscale(136) }}r</posy>
+    <posy>{{ vscale(144) }}r</posy>
     <width>1670</width>
-    <height>{{ vscale(92) }}</height>
+    <height>{{ vscale(100) }}</height>
     <control type="grouplist" id="790">
         <ondown>403</ondown>
         <right>0</right>
         <top>0</top>
         <width>1670</width>
-        <height>{{ vscale(92) }}</height>
+        <height>{{ vscale(100) }}</height>
         <align>right</align>
         <orientation>horizontal</orientation>
         <control type="button" id="791">
@@ -598,13 +598,13 @@
                 <effect type="slide" end="0,{{ vscale(52) }}" time="100" delay="100"></effect>
             </animation>
             <width>auto</width>
-            <height>{{ vscale(38) }}</height>
+            <height>{{ vscale(46) }}</height>
             <align>right</align>
             <right>0</right>
             <top>0</top>
             <texturefocus colordiffuse="E03A3A40" border="12">script.plex/menu/row-focus-10.png</texturefocus>
             <texturenofocus colordiffuse="CC1E1E22" border="12">script.plex/menu/row-focus-10.png</texturenofocus>
-            <textoffsetx>29</textoffsetx>
+            <textoffsetx>36</textoffsetx>
             <aligny>center</aligny>
             <font>font10</font>
             <textcolor>FFFFFFFF</textcolor>
@@ -623,16 +623,16 @@
         <right>0</right>
         <top>0</top>
         <width>1670</width>
-        <height>{{ vscale(92) }}</height>
+        <height>{{ vscale(100) }}</height>
         <align>right</align>
         <orientation>horizontal</orientation>
         <usecontrolcoords>true</usecontrolcoords>
         <control type="group">
-            <width>22</width>
-            <height>{{ vscale(38) }}</height>
+            <width>24</width>
+            <height>{{ vscale(46) }}</height>
             <control type="image">
                 <posx>0</posx>
-                <posy>{{ vscale(12) }}</posy>
+                <posy>{{ vscale(16) }}</posy>
                 <width>14</width>
                 <height>{{ vscale(14) }}</height>
                 <aspectratio>keep</aspectratio>
@@ -642,15 +642,15 @@
         </control>
         <control type="label">
             <width>auto</width>
-            <height>{{ vscale(38) }}</height>
+            <height>{{ vscale(46) }}</height>
             <font>font10</font>
             <textcolor>00000000</textcolor>
             <shadowcolor>00000000</shadowcolor>
             <label>$INFO[Window.Property(skipMarkerName)]</label>
         </control>
         <control type="group">
-            <width>29</width>
-            <height>{{ vscale(38) }}</height>
+            <width>36</width>
+            <height>{{ vscale(46) }}</height>
         </control>
     </control>
     <!-- 1px hairline border matching button 791's auto width and slide animation -->
@@ -658,7 +658,7 @@
         <right>0</right>
         <top>0</top>
         <width>1670</width>
-        <height>{{ vscale(92) }}</height>
+        <height>{{ vscale(100) }}</height>
         <align>right</align>
         <orientation>horizontal</orientation>
         <control type="button">
@@ -670,13 +670,13 @@
                 <effect type="slide" end="0,{{ vscale(52) }}" time="100" delay="100"></effect>
             </animation>
             <width>auto</width>
-            <height>{{ vscale(38) }}</height>
+            <height>{{ vscale(46) }}</height>
             <align>right</align>
             <right>0</right>
             <top>0</top>
             <texturefocus>-</texturefocus>
             <texturenofocus colordiffuse="38FFFFFF" border="12">script.plex/menu/row-border-10.png</texturenofocus>
-            <textoffsetx>29</textoffsetx>
+            <textoffsetx>36</textoffsetx>
             <aligny>center</aligny>
             <font>font10</font>
             <disabledcolor>00000000</disabledcolor>
@@ -688,7 +688,7 @@
         <right>0</right>
         <top>0</top>
         <width>1670</width>
-        <height>{{ vscale(92) }}</height>
+        <height>{{ vscale(100) }}</height>
         <align>right</align>
         <orientation>horizontal</orientation>
         <control type="button">
@@ -700,13 +700,13 @@
                 <effect type="slide" end="0,{{ vscale(52) }}" time="100" delay="100"></effect>
             </animation>
             <width>auto</width>
-            <height>{{ vscale(38) }}</height>
+            <height>{{ vscale(46) }}</height>
             <align>right</align>
             <right>0</right>
             <top>0</top>
             <texturefocus>-</texturefocus>
             <texturenofocus colordiffuse="59FFFFFF" border="12">script.plex/menu/row-border-10.png</texturenofocus>
-            <textoffsetx>29</textoffsetx>
+            <textoffsetx>36</textoffsetx>
             <aligny>center</aligny>
             <font>font10</font>
             <disabledcolor>00000000</disabledcolor>

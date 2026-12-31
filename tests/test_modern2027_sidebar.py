@@ -383,6 +383,32 @@ class HomeSidebarTest(KodiTestCase):
                 self.assertIsNotNone(btn1)
                 self.assertEqual(btn1.findtext('onup'), '9500')
 
+    def test_sidebar_active_bar_respects_oled_safe_zone(self):
+        # Active library/hub indicator bar must sit clear of the left display edge (OLED pixel-shift keep-out)
+        # while staying to the left of the section icon (posx=26).
+        for theme in ('modern-2027', 'modern-2027-compact'):
+            with self.subTest(theme=theme):
+                target = self.mktemp()
+                engine = make_engine(target)
+                engine.apply(theme, lambda *args: None)
+                checked = 0
+                for name in ('script-plex-home.xml', 'script-plex-pre_play.xml', 'script-plex-posters.xml'):
+                    group = ET.parse(os.path.join(target, name)).find(".//control[@id='9000']")
+                    bars = [
+                        c for c in group.iter('control')
+                        if c.get('type') == 'image'
+                        and c.findtext('texture') == 'script.plex/white-square.png'
+                        and 'is.active' in (c.findtext('visible') or '')
+                    ]
+                    self.assertGreater(len(bars), 0, (theme, name))
+                    for bar in bars:
+                        posx = int(bar.findtext('posx'))
+                        width = int(bar.findtext('width'))
+                        self.assertGreaterEqual(posx, 10, (theme, name, posx))
+                        self.assertLessEqual(posx + width, 24, (theme, name, posx, width))
+                    checked += 1
+                self.assertEqual(checked, 3)
+
     def test_sidebar_omits_legacy_server_iconmod_badges(self):
         # BUG-16: Home and all subscreens show the same clean server icon without 14x12 LAN/secure badges.
         target = self.mktemp()

@@ -312,7 +312,9 @@ class InlineOsdLayoutAndFocusTest(KodiTestCase):
 
         # Skip pill is neutral translucent dark bordered with gold skip icon and crisp white text
         skip = root.find(".//control[@id='791']")
-        self.assertEqual(skip.findtext('height'), '38')
+        self.assertEqual(skip.findtext('height'), '46')
+        self.assertEqual(skip.findtext('textoffsetx'), '36')
+        self.assertEqual(skip.findtext('font'), 'font10')
         self.assertEqual(skip.find('texturefocus').get('colordiffuse'), 'E03A3A40')
         self.assertEqual(skip.find('texturenofocus').get('colordiffuse'), 'CC1E1E22')
         self.assertEqual(skip.findtext('textcolor'), 'FFFFFFFF')
