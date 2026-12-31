@@ -782,3 +782,4 @@ class JellyfinPlaybackTest(KodiTestCase):
         self.assertTrue(dlg.applyVideoSettingsChanges())
         self.assertEqual(len(transport.calls), 1)  # no second PlaybackInfo request
         self.assertEqual(live.subtitle_stream_index, sub.index.asInt())
+        self.assertEqual(live.subtitle_stream_id, str(sub.id))

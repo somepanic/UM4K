@@ -451,8 +451,8 @@ def detailElement(detail):
 
 def _applyEffectivePrefs(root, detail):
     """Apply Silo's item-level effective subtitle preferences (effective_subtitle_mode, effective_subtitle_language,
-    effective_show_forced_subtitles, effective_subtitle_track_signature) so movies — and episodes without per-series
-    overrides — honour the viewer's Silo profile settings."""
+    effective_show_forced_subtitles, effective_subtitle_track_signature) so movies - and episodes without per-series
+    overrides - honour the viewer's Silo profile settings."""
     raw_mode = detail.get('effective_subtitle_mode')
     if raw_mode is None:
         return

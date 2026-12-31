@@ -1811,19 +1811,37 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                       "seekOnStart.")
 
     def _syncProviderTrackSelection(self, server, changed):
-        """Keep a live direct-play provider session's reported track indices in sync without starting a new session."""
+        """Keep a live direct-play provider session's reported track indices and IDs in sync without a new session."""
         timeline_fn = getattr(server, 'timelineSession', None)
         if not callable(timeline_fn):
             return
         session = timeline_fn(self.player.video.ratingKey)
         if session is None:
             return
-        if changed.audio and hasattr(session, 'audio_stream_index'):
+        if changed.audio:
             audio = self.player.video.selectedAudioStream()
-            session.audio_stream_index = audio.index.asInt() if audio and audio.index else None
-        if changed.subtitle and hasattr(session, 'subtitle_stream_index'):
+            if hasattr(session, 'audio_stream_index'):
+                session.audio_stream_index = audio.index.asInt() if audio and audio.index else None
+            if hasattr(session, 'audio_stream_id'):
+                session.audio_stream_id = str(audio.id) if audio and audio.id else None
+        if changed.subtitle:
             sub = self.currentSubtitleStream()
-            session.subtitle_stream_index = sub.index.asInt() if sub and sub.index else None
+            if hasattr(session, 'subtitle_stream_index'):
+                session.subtitle_stream_index = sub.index.asInt() if sub and sub.index else None
+            if hasattr(session, 'subtitle_stream_id'):
+                session.subtitle_stream_id = str(sub.id) if sub and sub.id else None
+
+    def _applyDirectPlayProviderTrackChange(self, oldTranscoded, changed):
+        """Apply direct-play audio/subtitle switches locally on Silo/Jellyfin without rebuilding the server session."""
+        if oldTranscoded:
+            return False
+        get_server = getattr(self.player.video, 'getServer', None)
+        server = get_server() if callable(get_server) else getattr(self.player.video, 'server', None)
+        if not callable(getattr(type(server), 'startPlayback', None)):
+            return False
+        self.player.playerObject.init(self.player.video, True)
+        self._syncProviderTrackSelection(server, changed)
+        return True
 
     def showSettings(self):
         with self.propertyContext('settings.visible'):
@@ -1846,11 +1864,7 @@ class SeekDialog(kodigui.BaseDialog, windowutils.GoHomeMixin, PlexSubtitleDownlo
                 # Silo and Jellyfin start a new server playback session inside rebuild()/startPlayback();
                 # doing so during direct play revokes Silo's live HTTP stream (HTTP 410) while Kodi keeps
                 # reading the original URL. Direct-play tracks switch locally on Kodi without renegotiation.
-                server = self.player.video.getServer()
-                if not oldTranscoded and hasattr(server, 'startPlayback'):
-                    self.player.playerObject.init(self.player.video, True)
-                    self._syncProviderTrackSelection(server, changed)
-                else:
+                if not self._applyDirectPlayProviderTrackChange(oldTranscoded, changed):
                     # check if we need to restart
                     self.player.playerObject.rebuild(self.player.video)
 
